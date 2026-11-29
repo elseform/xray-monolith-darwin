@@ -32,11 +32,11 @@ void CRender::render_lights(light_Package& LP)
 	//////////////////////////////////////////////////////////////////////////
 
 	{
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		PIX_EVENT(SHADOWED_LIGHTS);
 #endif
 		{
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 			PIX_EVENT(PHASE_VIS_UPDATE);
 #endif
 			xr_vector<light*>& source = LP.v_shadowed;
@@ -75,7 +75,7 @@ void CRender::render_lights(light_Package& LP)
 		}
 
 		{
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 			PIX_EVENT(PHASE_CALC_POOLS);
 #endif
 			xr_vector<light*>& source = LP.v_shadowed;
@@ -124,7 +124,7 @@ void CRender::render_lights(light_Package& LP)
 			// if (has_spot_shadowed)
 			static xr_vector<light*> L_spot_s;
 			{
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 				PIX_EVENT(GENERATE_SHMAPS);
 #endif
 				// generate spot shadowmap
@@ -140,7 +140,7 @@ void CRender::render_lights(light_Package& LP)
 					source.pop_back();
 					// render
 					phase = PHASE_SMAP;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 					PIX_EVENT(RENDER_SHADOWS);
 #endif
 					bool decorative_light = false;
@@ -223,8 +223,8 @@ void CRender::render_lights(light_Package& LP)
 						PIX_EVENT(ACCUM_VOLUMETRIC);
 #endif
 #ifdef USE_DX11
-						float w = float(Device.dwWidth);
-						float h = float(Device.dwHeight);
+						float w = float(Target->get_scene_width());
+						float h = float(Target->get_scene_height());
 
 						if (RImplementation.o.ssfx_volumetric)
 							Target->set_viewport_size(HW.pContext, w / RImplementation.o.volsize, h / RImplementation.o.volsize);
@@ -249,13 +249,13 @@ void CRender::render_lights(light_Package& LP)
 	}
 
 	{
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		PIX_EVENT(UNSHADOWED_LIGHTS);
 #else
         PROF_EVENT("UNSHADOWED_LIGHTS");
 #endif
 		{
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 			PIX_EVENT(POINT_LIGHTS_ACCUM_UNSH);
 #endif
 			// Point lighting (unshadowed, if left)
@@ -275,7 +275,7 @@ void CRender::render_lights(light_Package& LP)
 			}
 		}
 		{
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 			PIX_EVENT(SPOT_LIGHTS_ACCUM_UNSH);
 #endif
 			// Spot lighting (unshadowed, if left)

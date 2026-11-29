@@ -14,6 +14,8 @@ enum EGameIDs
 	eGameIDCaptureTheArtefact = u32(1) << 4,
 	eGameIDDominationZone = u32(1) << 5,
 	eGameIDTeamDominationZone = u32(1) << 6,
+	eGameIDCapturePoints = u32(1) << 6,
+	eGameIDFreeMP = u32(1) << 7,
 };
 
 class PropValue;

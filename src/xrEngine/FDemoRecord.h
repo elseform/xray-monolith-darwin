@@ -24,8 +24,15 @@ private:
 		Fvector d;
 	} g_direction;
 
-	int iCount;
-	IWriter* file;
+	xr_vector<Fmatrix> m_points; // view matrices, as stored in .xrdemo
+	string_path m_file_name;
+	bool m_valid;
+	bool m_editor; // demo_record / demo_edit: path overlay and editor panel
+	bool m_dirty;
+	int m_selected;
+	bool m_preview;
+	float m_preview_time;
+	static CDemoRecord* s_editor;
 	Fvector m_HPB;
 	Fvector m_Position;
 	Fvector m_Actor_Position;
@@ -55,6 +62,8 @@ private:
 	float m_fAngSpeed3;
 	float m_fCameraBoundary;
 	float m_fGroundPosition;
+	float m_fly_scale; // multiplies the active demo_record speed tier; not saved
+	float m_seconds_per_point; // preview and playback; written to the sidecar
 
 	BOOL isInputBlocked;
 	xr_unordered_set<CDemoRecord*>* pDemoRecords;
@@ -66,9 +75,20 @@ private:
 	void MakeCubemap();
 	void MakeScreenshot();
 	void MakeLevelMapScreenshot(BOOL bHQ);
+	void SetCameraFromView(const Fmatrix& view);
+	void CurrentView(Fmatrix& view) const;
+	void Save();
+	void LoadSidecar();
+	void WriteSidecar() const;
+	void UndoKey();
+	void StartPreview(int from);
+	bool PreviewView(Fmatrix& view);
+	void StopPreview();
+	void DrawOverlay();
+	void DrawPanel();
 public:
 	CDemoRecord(const char* name, float life_time = 60 * 60 * 1000, BOOL return_ctrl_inputs = 0);
-	CDemoRecord(const char* name, xr_unordered_set<CDemoRecord*>* pDemoRecords, BOOL isInputBlocked = 0, float life_time = 60 * 60 * 1000, BOOL return_ctrl_inputs = 0);
+	CDemoRecord(const char* name, xr_unordered_set<CDemoRecord*>* pDemoRecords, BOOL isInputBlocked = 0, float life_time = 60 * 60 * 1000, BOOL return_ctrl_inputs = 0, BOOL edit_existing = 0);
 	virtual ~CDemoRecord();
 
 	virtual void IR_OnKeyboardPress(int dik);
@@ -89,6 +109,16 @@ public:
 	static void GetGlobalDirection(Fvector& d) { d.set(g_direction.d); }
 	BOOL m_b_redirect_input_to_level;
 	virtual void OnRender();
+	// Called by the ImGui layer every frame; draws the active editor's path and panel.
+	static void ImGuiFrame(bool editor_shown);
 };
+
+struct DemoSidecar
+{
+	bool has_seconds;
+	float seconds;
+};
+
+ENGINE_API bool demo_read_sidecar(const char* demo_path, DemoSidecar& out);
 
 #endif // !defined(AFX_FDEMORECORD_H__D7638760_FB61_11D3_B4E3_4854E82A090D__INCLUDED_)

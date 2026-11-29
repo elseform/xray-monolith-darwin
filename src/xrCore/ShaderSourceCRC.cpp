@@ -84,7 +84,11 @@ void addShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderP
 
 u32 getShaderSourceCrc32(const void* sourceData, u32 sourceSize, LPCSTR shaderPath)
 {
+#ifdef __APPLE__
+	u32 crc = DARWIN_SHADER_COMPILER_REVISION;
+#else
 	u32 crc = 0;
+#endif
 	addShaderSourceCrc32(sourceData, sourceSize, shaderPath, crc);
 	return crc;
 }

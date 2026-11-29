@@ -29,6 +29,7 @@ SOFTWARE.
 #include "stdafx.h"
 #pragma hdrstop
 #include "dx10GpuTimeline.h"
+#include "../../xrCore/DarwinEnv.h"
 #include "../xrRender/HW.h"
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -898,6 +899,9 @@ namespace
 	// Current refresh of the monitor holding the game window, the rate a windowed vsync paces to
 	float window_refresh(float fallback)
 	{
+#ifdef __APPLE__
+		return fallback;
+#else
 		MONITORINFOEXA mi = {};
 		mi.cbSize = sizeof(mi);
 		DEVMODEA dm = {};
@@ -906,6 +910,7 @@ namespace
 			EnumDisplaySettingsA(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) && dm.dmDisplayFrequency > 1)
 			return float(dm.dmDisplayFrequency);
 		return fallback;
+#endif
 	}
 
 	// The pause and menu cap waits on the device refresh, a windowed vsync on the monitor's current one
@@ -2206,6 +2211,15 @@ void request_log()
 
 void destroy()
 {
+	// Flush armed gpu_timeline logs on shutdown only when DARWIN_DEBUG=1 telemetry is enabled.
+	if (darwin_env::debug() && log_armed && log_frames > 0)
+		write_log();
+	log_requested = false;
+	log_armed = false;
+	for (log_stat& l : log_acc)
+		l = log_stat();
+	log_frames = 0;
+	log_dropped = 0;
 	for (frame_slot& s : slots)
 	{
 		_RELEASE(s.disjoint);

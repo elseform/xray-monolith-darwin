@@ -1,5 +1,4 @@
 #pragma once
-#include "../xrGame/ParticlesObject.h"
 
 class CPS_Instance;
 
@@ -20,5 +19,5 @@ public:
 	CParticlesAsync();
 
 private:
-	volatile bool IsStarted = false;
+	xr_atomic_bool IsStarted{false};
 };

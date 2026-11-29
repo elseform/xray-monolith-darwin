@@ -35,22 +35,10 @@ CFontManager::CFontManager()
 {
 	Device.seqDeviceReset.Add(this, REG_PRIORITY_HIGH);
 
-	m_all_fonts.push_back(&pFontMedium); // used cpp
-	m_all_fonts.push_back(&pFontDI); // used cpp
-	m_all_fonts.push_back(&pFontArial14); // used xml
-	m_all_fonts.push_back(&pFontGraffiti19Russian);
-	m_all_fonts.push_back(&pFontGraffiti22Russian);
-	m_all_fonts.push_back(&pFontLetterica16Russian);
-	m_all_fonts.push_back(&pFontLetterica18Russian);
-	m_all_fonts.push_back(&pFontGraffiti32Russian);
-	m_all_fonts.push_back(&pFontGraffiti50Russian);
-	m_all_fonts.push_back(&pFontLetterica25);
-	m_all_fonts.push_back(&pFontStat);
-
-	FONTS_VEC_IT it = m_all_fonts.begin();
-	FONTS_VEC_IT it_e = m_all_fonts.end();
-	for (; it != it_e; ++it)
-		(**it) = NULL;
+    pFontMedium = pFontDI = pFontArial14 = nullptr;
+    pFontGraffiti19Russian = pFontGraffiti22Russian = nullptr;
+    pFontLetterica16Russian = pFontLetterica18Russian = nullptr;
+    pFontGraffiti32Russian = pFontGraffiti50Russian = pFontLetterica25 = pFontStat = nullptr;
 
 	InitializeFonts();
 }
@@ -77,15 +65,23 @@ void CFontManager::InitializeFont(CGameFont*& F, LPCSTR section, u32 flags)
 {
 	LPCSTR font_tex_name = GetFontTexName(section);
 	R_ASSERT(font_tex_name);
-	LPCSTR sh_name = pSettings->r_string(section, "shader");
-	if (!F)
-		F = xr_new<CGameFont>(sh_name, font_tex_name, flags);
-	else
-		F->Initialize(sh_name, font_tex_name);
+    LPCSTR sh_name = READ_IF_EXISTS(pSettings, r_string, section, "shader", "font");
+    if (!F)
+    {
+        F = xr_new<CGameFont>(sh_name, font_tex_name, flags, section);
+        m_all_fonts.push_back(F);
+    }
+    else F->Initialize(sh_name, font_tex_name, section);
+}
 
-#ifdef DEBUG
-    F->m_font_name = section;
-#endif
+CGameFont* CFontManager::InitializeCustomFont(LPCSTR section, u32 flags)
+{
+    R_ASSERT2(section && *section, "empty custom font section");
+    if (auto* font = font_support::find_font(m_all_fonts, section)) return font;
+    CGameFont* font = nullptr;
+    InitializeFont(font, section, flags);
+    font->m_bCustom = true;
+    return font;
 }
 
 CFontManager::~CFontManager()
@@ -94,7 +90,7 @@ CFontManager::~CFontManager()
 	FONTS_VEC_IT it = m_all_fonts.begin();
 	FONTS_VEC_IT it_e = m_all_fonts.end();
 	for (; it != it_e; ++it)
-		xr_delete(**it);
+		xr_delete(*it);
 }
 
 void CFontManager::Render()
@@ -102,12 +98,15 @@ void CFontManager::Render()
 	FONTS_VEC_IT it = m_all_fonts.begin();
 	FONTS_VEC_IT it_e = m_all_fonts.end();
 	for (; it != it_e; ++it)
-		(**it)->OnRender();
+		(*it)->OnRender();
 }
 
 void CFontManager::OnDeviceReset()
 {
-	InitializeFonts();
+    InitializeFonts();
+    for (auto* font : m_all_fonts)
+        if (font->m_bCustom) font->Initialize(READ_IF_EXISTS(pSettings, r_string, font->m_font_name.c_str(), "shader", "font"),
+            GetFontTexName(font->m_font_name.c_str()), font->m_font_name.c_str());
 }
 
 //--------------------------------------------------------------------

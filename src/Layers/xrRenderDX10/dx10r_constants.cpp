@@ -14,11 +14,6 @@
 
 #include "../xrRenderDX10/dx10ConstantBuffer.h"
 
-IC bool p_sort(ref_constant C1, ref_constant C2)
-{
-	return xr_strcmp(C1->name, C2->name) < 0;
-}
-
 BOOL R_constant_table::parseConstants(ID3DShaderReflectionConstantBuffer* pTable, u32 destination)
 {
 	//VERIFY(_desc);
@@ -325,7 +320,7 @@ IC u32 dest_to_shift_value(u32 destination)
 		return RC_dest_vertex_cb_index_shift;
 	case RC_dest_pixel:
 		return RC_dest_pixel_cb_index_shift;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	case RC_dest_geometry:
 		return RC_dest_geometry_cb_index_shift;
 #	ifdef USE_DX11
@@ -351,7 +346,7 @@ IC u32 dest_to_cbuf_type(u32 destination)
 		return CB_BufferVertexShader;
 	case RC_dest_pixel:
 		return CB_BufferPixelShader;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	case RC_dest_geometry:
 		return CB_BufferGeometryShader;
 #	ifdef USE_DX11
@@ -400,7 +395,11 @@ BOOL R_constant_table::parse(void* _desc, u32 destination)
 					? CB_BufferVertexShader : CB_BufferGeometryShader;*/
 
 				parseConstants(pTable, updatedDest);
+#ifdef _EDITOR
+				ref_cbuffer tempBuffer = DEV->_CreateConstantBuffer(pTable);
+#else
 				ref_cbuffer tempBuffer = dxRenderDeviceRender::Instance().Resources->_CreateConstantBuffer(pTable);
+#endif
 				m_CBTable.push_back(cb_table_record(uiBufferIndex, tempBuffer));
 			}
 		}
@@ -411,6 +410,6 @@ BOOL R_constant_table::parse(void* _desc, u32 destination)
 		parseResources(pReflection, ShaderDesc.BoundResources, destination);
 	}
 
-	std::sort(table.begin(), table.end(), p_sort);
+	std::sort(table.begin(), table.end(), p_sort_constants);
 	return TRUE;
 }

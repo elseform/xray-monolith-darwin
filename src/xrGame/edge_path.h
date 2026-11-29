@@ -16,7 +16,7 @@ template <
 >
 struct CEdgePath
 {
-	template <template <typename _T> class T1>
+	template <template <typename> class T1>
 	struct DataStorageEdgePath
 	{
 		template <typename T2>
@@ -31,15 +31,15 @@ struct CEdgePath
 		};
 	};
 
-	template <template <typename _T> class _vertex>
-	class CDataStorage : public CVertexPath<bEuclidianHeuristics>::template CDataStorage<DataStorageEdgePath<_vertex>::
+	template <template <typename> class _vertex>
+	class CDataStorage : public CVertexPath<bEuclidianHeuristics>::template CDataStorage<DataStorageEdgePath<_vertex>::template
 			_vertex>
 	{
 	public:
 		typedef typename CVertexPath<
 			bEuclidianHeuristics
 		>::template CDataStorage<
-			DataStorageEdgePath<_vertex>::_vertex
+			DataStorageEdgePath<_vertex>::template _vertex
 		> inherited;
 		typedef typename inherited::CGraphVertex CGraphVertex;
 		typedef typename CGraphVertex::_index_type _index_type;

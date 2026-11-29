@@ -1,6 +1,11 @@
 #ifndef __Q__
 #define __Q__
 
+#include <type_traits>
+#if defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
+
 /***************************************************************************
  The quatern module contains basic support for a quaternion object.
 
@@ -215,6 +220,15 @@ public:
 
 	IC SelfRef add(SelfCRef q1, SelfCRef q2)
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			float32x4_t a = vld1q_f32(&q1.x);
+			float32x4_t b = vld1q_f32(&q2.x);
+			vst1q_f32(&x, vaddq_f32(a, b));
+			return *this;
+		}
+#endif
 		x = q1.x + q2.x;
 		y = q1.y + q2.y;
 		z = q1.z + q2.z;
@@ -224,6 +238,15 @@ public:
 
 	IC SelfRef sub(SelfCRef q1, SelfCRef q2)
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			float32x4_t a = vld1q_f32(&q1.x);
+			float32x4_t b = vld1q_f32(&q2.x);
+			vst1q_f32(&x, vsubq_f32(a, b));
+			return *this;
+		}
+#endif
 		x = q1.x - q2.x;
 		y = q1.y - q2.y;
 		z = q1.z - q2.z;
@@ -233,6 +256,15 @@ public:
 
 	IC SelfRef add(SelfCRef q)
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			float32x4_t a = vld1q_f32(&x);
+			float32x4_t b = vld1q_f32(&q.x);
+			vst1q_f32(&x, vaddq_f32(a, b));
+			return *this;
+		}
+#endif
 		x += q.x;
 		y += q.y;
 		z += q.z;
@@ -242,6 +274,15 @@ public:
 
 	IC SelfRef sub(SelfCRef q)
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			float32x4_t a = vld1q_f32(&x);
+			float32x4_t b = vld1q_f32(&q.x);
+			vst1q_f32(&x, vsubq_f32(a, b));
+			return *this;
+		}
+#endif
 		x -= q.x;
 		y -= q.y;
 		z -= q.z;
@@ -272,15 +313,21 @@ public:
 	// normalizes Q to be a unit geQuaternion
 	IC SelfRef normalize(void)
 	{
-		T m, one_over_magnitude;
-
-		m = _sqrt(magnitude());
+		T m = _sqrt(magnitude());
 
 		if ((m < QZERO_TOLERANCE) && (m > -QZERO_TOLERANCE))
 			return *this;
 
-		one_over_magnitude = 1.0f / m;
+		T one_over_magnitude = 1.0f / m;
 
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			float32x4_t v = vld1q_f32(&x);
+			vst1q_f32(&x, vmulq_n_f32(v, one_over_magnitude));
+			return *this;
+		}
+#endif
 		w *= one_over_magnitude;
 		x *= one_over_magnitude;
 		y *= one_over_magnitude;
@@ -318,6 +365,13 @@ public:
 	// square length
 	IC T magnitude(void)
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			float32x4_t v = vld1q_f32(&x);
+			return vaddvq_f32(vmulq_f32(v, v));
+		}
+#endif
 		return w * w + x * x + y * y + z * z;
 	}
 

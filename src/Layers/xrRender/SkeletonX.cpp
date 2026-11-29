@@ -3,6 +3,9 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#if defined(__APPLE__) && RENDER == R_R4 && !defined(_EDITOR)
+#include "../xrRenderPC_R4/r4_rendertarget.h"
+#endif
 #pragma hdrstop
 
 #pragma warning(disable:4995)
@@ -50,9 +53,9 @@ void CSkeletonX::_Copy(CSkeletonX* B)
 	RMS_boneid = B->RMS_boneid;
 	RMS_bonecount = B->RMS_bonecount;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	m_Indices = B->m_Indices;
-#endif	//	USE_DX10
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -60,10 +63,31 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 {
 	xrCriticalSectionGuard guard(&Parent->UCalc_Mutex);
 	Fmatrix p_WV, p_WVP;
+#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+    const bool main_temporal = RImplementation.Target->temporal.submit && ps_drwn_upscale_mode != 0;
+    const bool secondary = Device.m_SecondViewport.IsSVPFrame();
+    const auto& history = RImplementation.Target->temporal.history;
+    if (main_temporal && !secondary &&
+        (!Parent->temporalWorld.cursor.valid || Parent->temporalWorld.cursor.candidateFrame != Device.dwFrame))
+    {
+        const bool promote = Parent->temporalWorld.cursor.promote(history.acceptedFrame);
+        for (u16 b = 0; b < Parent->LL_BoneCount(); ++b)
+        {
+            auto& bone = Parent->LL_GetBoneInstance(b);
+            if (promote) bone.mRenderTransform_prev = bone.mRenderTransform_temp;
+            bone.mRenderTransform_temp = bone.mRenderTransform;
+        }
+        Parent->temporalWorld.stage(RCache.xforms.m_w, Device.dwFrame, history);
+    }
+    const bool current_bones = main_temporal && (secondary || Parent->temporalWorld.use_current(history));
+#endif
 
-#ifdef USE_DX11 //
+#if defined(USE_DX11) && !defined(_EDITOR)
 	if (RImplementation.o.ssfx_motionvectors)
 	{
+#if defined(__APPLE__) && RENDER == R_R4
+        if (!main_temporal && !secondary)
+#endif
 		if (Device.dwFrame > Parent->CurrentFrame)
 		{
 			// Save current frame
@@ -82,23 +106,35 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 			}
 		}
 
+        const Fmatrix* previous_world = &Parent->Matrix_Prev;
+#if defined(__APPLE__) && RENDER == R_R4
+        if (main_temporal)
+            previous_world = secondary ? &RCache.xforms.m_w :
+                &Parent->temporalWorld.previous(RCache.xforms.m_w, history);
+#endif
 		// Build previous WV & WVP
 		if (RenderMode == 1)
 		{
 			// RM_SINGLE
 			Fmatrix Bone_Prev;
-			Bone_Prev.mul_43(Parent->Matrix_Prev, Parent->LL_GetBoneInstance(u16(RMS_boneid)).mRenderTransform_prev);
+            auto& bone = Parent->LL_GetBoneInstance(u16(RMS_boneid));
+            const Fmatrix* previous_bone = &bone.mRenderTransform_prev;
+#if defined(__APPLE__) && RENDER == R_R4
+            if (current_bones) previous_bone = &bone.mRenderTransform;
+#endif
+            Bone_Prev.mul_43(*previous_world, *previous_bone);
 			p_WV.mul_43(RCache.xforms.m_v_prev, Bone_Prev);
 			p_WVP.mul(RCache.xforms.m_p_prev, p_WV);
 		}
 		else
 		{
 			// RM_SKINNING_1B ~ RM_SKINNING_4B
-			p_WV.mul_43(RCache.xforms.m_v_prev, Parent->Matrix_Prev);
+			p_WV.mul_43(RCache.xforms.m_v_prev, *previous_world);
 			p_WVP.mul(RCache.xforms.m_p_prev, p_WV);
 		}
 
-		RCache.set_c("m_wvp_prev", p_WVP); // Apply prev matrix
+		static const shared_str str_m_wvp_prev("m_wvp_prev");
+		RCache.set_c(str_m_wvp_prev, p_WVP); // Apply prev matrix
 	}
 #endif
 
@@ -140,13 +176,17 @@ void CSkeletonX::_Render(ref_geom& hGeom, u32 vCount, u32 iOffset, u32 pCount)
 					RCache.set_ca(&*array, id + 1, M._12, M._22, M._32, M._42);
 					RCache.set_ca(&*array, id + 2, M._13, M._23, M._33, M._43);
 
-#ifdef USE_DX11
+#if defined(USE_DX11) && !defined(_EDITOR)
 					if (RImplementation.phase == RImplementation.PHASE_NORMAL)
 					{
 						if (RImplementation.o.ssfx_motionvectors)
 						{
 							// Save previous transform
-							Fmatrix& Mprev = Parent->LL_GetBoneInstance(u16(mid)).mRenderTransform_prev;
+							Fmatrix& Mprev =
+#if defined(__APPLE__) && RENDER == R_R4
+                                current_bones ? M :
+#endif
+                                Parent->LL_GetBoneInstance(u16(mid)).mRenderTransform_prev;
 							RCache.set_ca(&*array_prev, id + 0, Mprev._11, Mprev._21, Mprev._31, Mprev._41);
 							RCache.set_ca(&*array_prev, id + 1, Mprev._12, Mprev._22, Mprev._32, Mprev._42);
 							RCache.set_ca(&*array_prev, id + 2, Mprev._13, Mprev._23, Mprev._33, Mprev._43);
@@ -749,7 +789,7 @@ void CSkeletonX::_FillVerticesSoft4W(const Fmatrix& view, CSkeletonWallmark& wm,
 	}
 }
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 void CSkeletonX::_DuplicateIndices(const char* N, IReader* data)
 {
 	//	We will have trouble with container since don't know were to take readable indices
@@ -763,4 +803,4 @@ void CSkeletonX::_DuplicateIndices(const char* N, IReader* data)
 	u32 crc = crc32(data->pointer(), size);
 	m_Indices.create(crc, iCount, (u16*)data->pointer());
 }
-#endif	//	USE_DX10
+#endif

@@ -8,6 +8,7 @@
 void CResourceManager::OnDeviceDestroy(BOOL)
 {
 	if (RDEVICE.b_is_Ready) return;
+	WaitTextureLoads();
 	m_textures_description.UnLoad();
 
 	// Matrices
@@ -44,9 +45,7 @@ void CResourceManager::OnDeviceDestroy(BOOL)
 	m_td.clear();
 
 	// scripting
-#ifndef _EDITOR
 	LS_Unload();
-#endif
 }
 
 void CResourceManager::OnDeviceCreate(IReader* F)
@@ -55,10 +54,8 @@ void CResourceManager::OnDeviceCreate(IReader* F)
 
 	string256 name;
 
-#ifndef _EDITOR
 	// scripting
 	LS_Load();
-#endif
 	IReader* fs = 0;
 	// Load constants
 	fs = F->open_chunk(0);

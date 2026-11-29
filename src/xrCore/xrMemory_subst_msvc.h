@@ -105,14 +105,18 @@ void XRCORE_API mem_alloc_clear_stats();
 template <typename T>
 struct xr_allocator_shared_helper {
     using value_type = T;
-    xr_allocator_shared_helper() = default;
-    template <class U> xr_allocator_shared_helper(const xr_allocator_shared_helper<U>&) {}
+    xr_allocator_shared_helper() noexcept = default;
+    template <class U> xr_allocator_shared_helper(const xr_allocator_shared_helper<U>&) noexcept {}
     T* allocate(std::size_t n) {
         return static_cast<T*>(Memory.mem_alloc(n * sizeof(T)));
     }
     void deallocate(T* p, std::size_t) noexcept {
         Memory.mem_free(p);
     }
+    template <class U>
+    bool operator==(const xr_allocator_shared_helper<U>&) const noexcept { return true; }
+    template <class U>
+    bool operator!=(const xr_allocator_shared_helper<U>&) const noexcept { return false; }
 };
 
 template<typename T>

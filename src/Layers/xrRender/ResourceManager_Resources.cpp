@@ -482,8 +482,7 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 		T->Preload();
 		if (Device.b_is_Ready)
 		{
-			static DWORD this_thread_id = 0;
-			this_thread_id = GetCurrentThreadId();
+			const DWORD this_thread_id = GetCurrentThreadId();
 			textures_load_tasks.run([=]()
 			{
 				if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
@@ -520,7 +519,36 @@ CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
 	xr_strcpy(Name, _Name);
 	fix_texture_name(Name);
 
-	map_TextureIt I = m_textures.find(LPSTR(Name));
+	map_TextureIt I = m_textures.find(std::string_view(Name));
+	return I != m_textures.end() ? I->second : 0;
+}
+
+CTexture* CResourceManager::_FindTexture(const shared_str& _Name)
+{
+	if (!_Name || 0 == _Name.size() || 0 == _Name.c_str()[0]) return 0;
+	if (_Name.equal("null")) return 0;
+
+	xrCriticalSectionGuard guard(creationGuard);
+	string_path Name;
+	xr_strcpy(Name, _Name.c_str());
+	fix_texture_name(Name);
+
+	map_TextureIt I = m_textures.find(std::string_view(Name));
+	return I != m_textures.end() ? I->second : 0;
+}
+
+CTexture* CResourceManager::_FindTexture(std::string_view _Name)
+{
+	if (_Name.empty() || _Name == "null") return 0;
+
+	xrCriticalSectionGuard guard(creationGuard);
+	string_path Name;
+	size_t len = std::min(_Name.size(), sizeof(Name) - 1);
+	std::memcpy(Name, _Name.data(), len);
+	Name[len] = 0;
+	fix_texture_name(Name);
+
+	map_TextureIt I = m_textures.find(std::string_view(Name));
 	return I != m_textures.end() ? I->second : 0;
 }
 

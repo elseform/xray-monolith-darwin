@@ -8,6 +8,10 @@
 #include "../xrRender/dxRenderDeviceRender.h"
 
 #include "../xrRender/tss.h"
+#ifdef __APPLE__
+#include "../xrRender/temporal_composition.h"
+#include "dx10StateUtils.h"
+#endif
 
 void fix_texture_name(LPSTR fn);
 
@@ -262,9 +266,65 @@ void CBlender_Compile::r_ComputePass(LPCSTR cs)
 
 void CBlender_Compile::r_End()
 {
+#if defined(__APPLE__) && RENDER == R_R4
+	D3D_BLEND_DESC blend{};
+	D3D_DEPTH_STENCIL_DESC depth{};
+	{
+		dx10StateUtils::ResetDescription(blend);
+		dx10StateUtils::ResetDescription(depth);
+		RS.GetContainer().UpdateDesc(blend);
+		RS.GetContainer().UpdateDesc(depth);
+		const char* ps_name = dest.ps ? *dest.ps->cName : nullptr;
+		const char* rejected_reason = nullptr;
+		// Only E[4] (l_special) populates the P2/P9 distortion buffer. Normal/HUD scripts
+		// (models_scope_reticle, models_reflex_reticle*, pda_overlay) commonly set :distort(true)
+		// without defining l_special and must still classify for P9 late optics.
+		const bool is_distort_pass = (iElement == 4 && SH->flags.bDistort != FALSE);
+		const bool verified = temporal_classify_late_shader(
+			ps_name,
+			blend.RenderTarget[0].BlendEnable != FALSE,
+			depth.DepthWriteMask != D3D_DEPTH_WRITE_MASK_ZERO,
+			SH->flags.bAfterUpscalingRequested != FALSE,
+			SH->flags.iScopeLense,
+			is_distort_pass,
+			rejected_reason);
+		if (verified)
+		{
+			SH->flags.bAfterUpscaling = TRUE;
+		}
+		else
+		{
+			SH->flags.bAfterUpscaling = FALSE;
+			if (rejected_reason)
+			{
+				static xr_set<shared_str> reported_rejections;
+				const shared_str key(ps_name ? ps_name : "(null)");
+				if (reported_rejections.insert(key).second)
+					Msg("* [temporal-late] keeping '%s' in scene phase (%s)", key.c_str(), rejected_reason);
+			}
+		}
+	}
+#endif
 	SetMapping();
 	dest.constants = DEV->_CreateConstantTable(ctable);
 	dest.state = DEV->_CreateState(RS.GetContainer());
+#if defined(__APPLE__) && RENDER == R_R4
+	if (dest.state && dest.state->state)
+	{
+		const bool stencil_replace =
+			depth.FrontFace.StencilPassOp == D3D_STENCIL_OP_REPLACE ||
+			depth.BackFace.StencilPassOp == D3D_STENCIL_OP_REPLACE;
+		if (temporal_is_scope_stencil_writer(
+			SH->flags.iScopeLense,
+			depth.StencilEnable != FALSE,
+			depth.StencilWriteMask,
+			stencil_replace,
+			dest.state->state->GetStencilRef()))
+		{
+			SH->flags.bScopeStencilWriter = TRUE;
+		}
+	}
+#endif
 	dest.T = DEV->_CreateTextureList(passTextures);
 	dest.C = 0;
 	ref_matrix_list temp(0);

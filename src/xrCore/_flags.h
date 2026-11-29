@@ -4,6 +4,8 @@
 #include <bitset>
 #include <map>
 #include <string_view>
+#include <bit>
+#include <type_traits>
 #include "../3rd party/magic_enum/magic_enum.hpp"
 
 template <class T>
@@ -96,7 +98,16 @@ public:
 
 	IC BOOL equal(const Self& f) const { return flags == f.flags; }
 	IC BOOL equal(const Self& f, const T mask) const { return (flags & mask) == (f.flags & mask); }
+
+	IC u32 count() const { return (u32)std::popcount(std::make_unsigned_t<T>(flags)); }
+	IC u32 count_trailing_zeros() const { return flags ? (u32)std::countr_zero(std::make_unsigned_t<T>(flags)) : (u32)(sizeof(T) * 8); }
+	IC u32 count_leading_zeros() const { return flags ? (u32)std::countl_zero(std::make_unsigned_t<T>(flags)) : (u32)(sizeof(T) * 8); }
 };
+
+template <class T>
+IC bool operator==(const _flags<T>& a, const _flags<T>& b) { return a.flags == b.flags; }
+template <class T>
+IC bool operator!=(const _flags<T>& a, const _flags<T>& b) { return a.flags != b.flags; }
 
 typedef _flags<u8> Flags8;
 typedef _flags<u8> flags8;

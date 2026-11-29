@@ -7,7 +7,7 @@ using namespace luabind;
 
 void BoosterForEach(CActorCondition* conditions, const ::luabind::functor<bool> &funct)
 {
-	CEntityCondition::BOOSTER_MAP& cur_booster_influences = conditions->GetCurBoosterInfluences();
+	CEntityCondition::BOOSTER_MAP cur_booster_influences = conditions->GetCurBoosterInfluences();
 	CEntityCondition::BOOSTER_MAP::const_iterator it = cur_booster_influences.begin();
 	CEntityCondition::BOOSTER_MAP::const_iterator it_e = cur_booster_influences.end();
 	for (; it != it_e; ++it)
@@ -24,14 +24,7 @@ bool ApplyBooster_script(CActorCondition* cond, const SBooster& B, LPCSTR sect)
 
 void ClearAllBoosters(CActorCondition* conditions)
 {
-	CEntityCondition::BOOSTER_MAP& cur_booster_influences = conditions->GetCurBoosterInfluences();
-	CEntityCondition::BOOSTER_MAP::const_iterator it = cur_booster_influences.begin();
-	CEntityCondition::BOOSTER_MAP::const_iterator it_e = cur_booster_influences.end();
-	for (; it != it_e; ++it)
-	{
-		conditions->DisableBoostParameters((*it).second);
-	}
-	cur_booster_influences.clear();
+	conditions->ClearAllBoosters();
 }
 
 void WoundForEach(CActorCondition* conditions, const ::luabind::functor<bool> &funct)
@@ -140,7 +133,7 @@ void CActorCondition::script_register(lua_State *L)
 
 			class_<CActorCondition, CEntityCondition>("CActorCondition")
 			//.def(constructor<>())
-			.def("ClearAllBoosters", &ClearAllBoosters)
+			.def("ClearAllBoosters", &::ClearAllBoosters)
 			.def("ApplyBooster", &ApplyBooster_script)
 			.def("BoosterForEach", &BoosterForEach)
 			.def("WoundForEach", &WoundForEach)

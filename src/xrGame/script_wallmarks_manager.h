@@ -5,7 +5,9 @@
 struct ScriptWallmarksArray
 {
 	FactoryPtr<IWallMarkArray>* m_wallmarks;
-	LPCSTR m_section;
+	// Owned copy: the section name arrives as a Lua string whose memory is gone once the script engine is
+	// recreated on a level load, while this manager outlives it.
+	shared_str m_section;
 
 	ScriptWallmarksArray(LPCSTR section);
 };

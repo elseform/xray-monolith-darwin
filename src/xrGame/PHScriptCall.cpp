@@ -3,6 +3,9 @@
 
 #include "PHScriptCall.h"
 #include "PHCommander.h"
+#ifdef __APPLE__
+#include "PHCallTrace.h"
+#endif
 
 
 #include "../xrEngine/xr_object.h"
@@ -32,6 +35,9 @@ CPHScriptCondition::~CPHScriptCondition()
 
 bool CPHScriptCondition::is_true()
 {
+#ifdef __APPLE__
+    ph_call_trace::LuaScope trace(m_lua_function->lua_state());
+#endif
 	return (*m_lua_function)();
 }
 
@@ -60,6 +66,9 @@ CPHScriptAction::~CPHScriptAction()
 
 void CPHScriptAction::run()
 {
+#ifdef __APPLE__
+    ph_call_trace::LuaScope trace(m_lua_function->lua_state());
+#endif
 	(*m_lua_function)();
 	b_obsolete = true;
 }
@@ -96,6 +105,9 @@ bool CPHScriptObjectAction::compare(const CPHScriptObjectAction* v) const
 
 void CPHScriptObjectAction::run()
 {
+#ifdef __APPLE__
+    ph_call_trace::LuaScope trace(m_lua_object->lua_state());
+#endif
 	::luabind::call_member<void>(*m_lua_object, *m_method_name);
 	b_obsolete = true;
 }
@@ -130,6 +142,9 @@ bool CPHScriptObjectCondition::compare(const CPHScriptObjectCondition* v) const
 
 bool CPHScriptObjectCondition::is_true()
 {
+#ifdef __APPLE__
+    ph_call_trace::LuaScope trace(m_lua_object->lua_state());
+#endif
 	return ::luabind::call_member<bool>(*m_lua_object, *m_method_name);
 }
 
@@ -152,6 +167,9 @@ CPHScriptObjectActionN::~CPHScriptObjectActionN()
 
 void CPHScriptObjectActionN::run()
 {
+#ifdef __APPLE__
+    ph_call_trace::LuaScope trace(m_callback.diagnostic_lua_state());
+#endif
 	m_callback();
 	b_obsolete = true;
 }
@@ -174,6 +192,9 @@ CPHScriptObjectConditionN::~CPHScriptObjectConditionN()
 
 bool CPHScriptObjectConditionN::is_true()
 {
+#ifdef __APPLE__
+    ph_call_trace::LuaScope trace(m_callback.diagnostic_lua_state());
+#endif
 	return m_callback();
 }
 

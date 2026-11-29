@@ -4,6 +4,7 @@
 #include "../Include/xrRender/ParticleCustom.h"
 #include "../Include/xrRender/RenderVisual.h"
 #include "../xrEngine/IGame_Persistent.h"
+#include "../xrEngine/PS_instance.h"
 
 static CParticlesAsync Instance;
 

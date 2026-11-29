@@ -10,7 +10,7 @@
 
 namespace StalkerDecisionSpace
 {
-	enum EWorldProperties
+	enum EWorldProperties : int
 	{
 		eWorldPropertyAlive = u32(0),
 		eWorldPropertyDead,

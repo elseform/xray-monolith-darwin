@@ -4,6 +4,7 @@
 // r3xx code-path (MRT)
 #define		r2_RT_depth			"$user$depth"			      // MRT
 #define		r2_RT_MSAAdepth	"$user$msaadepth"	         // MRT
+#define		r2_RT_scenedepth	"$user$scenedepth"
 #define		r2_RT_P				"$user$position"		      // MRT
 #define		r2_RT_N				"$user$normal"			      // MRT
 #define		r2_RT_albedo		"$user$albedo"			      // MRT
@@ -121,6 +122,35 @@
 #define		r2_RT_ssfx_taa				"$user$ssfx_taa" // TAA
 #define		r2_RT_ssfx_prev_frame		"$user$ssfx_prev_frame" // Prev Frame
 #define		r2_RT_ssfx_motion_vectors	"$user$ssfx_motion_vectors" // Motion vectors
+#define		r2_RT_temporal_color		"$user$temporal_color"
+#define		r2_RT_temporal_aux			"$user$temporal_aux"
+#define		r2_RT_temporal_depth		"$user$temporal_depth"
+#define		r2_RT_temporal_motion		"$user$temporal_motion"
+#define		r2_RT_temporal_reactive		"$user$temporal_reactive"
+#define r2_RT_temporal_reactive_snapshot "$user$temporal_reactive_snapshot"
+#define r2_RT_sorted_hud_scene "$user$sorted_hud_scene"
+#define r2_RT_temporal_hud_depth "$user$temporal_hud_depth"
+#define r2_RT_temporal_position "$user$temporal_position"
+#define r2_RT_temporal_post_position "$user$temporal_post_position"
+#define r2_RT_temporal_distort "$user$temporal_distort"
+#define r2_RT_temporal_heat "$user$temporal_heat"
+#define r2_RT_temporal_output_depth "$user$temporal_output_depth"
+#define r2_RT_temporal_output_motion "$user$temporal_output_motion"
+#define r2_RT_temporal_output_flags "$user$temporal_output_flags"
+#define r2_RT_temporal_scene "$user$temporal_scene"
+#define r2_RT_temporal_fog_q "$user$temporal_fog_q"
+#define r2_RT_temporal_fog_h "$user$temporal_fog_h"
+#define r2_RT_temporal_fog "$user$temporal_fog"
+#define r2_RT_temporal_distort_scene "$user$temporal_distort_scene"
+#define r2_RT_temporal_sharp "$user$temporal_sharp"
+#define r2_RT_temporal_world "$user$temporal_world"
+#define r2_RT_temporal_world_blur "$user$temporal_world_blur"
+#define r2_RT_temporal_world_motion "$user$temporal_world_motion"
+#define r2_RT_temporal_composed "$user$temporal_composed"
+#define r2_RT_temporal_pres_scratch "$user$temporal_pres_scratch"
+#define r2_RT_temporal_final "$user$temporal_final"
+#define r2_RT_temporal_scope_blur_h "$user$temporal_scope_blur_h"
+#define r2_RT_temporal_scope_blur "$user$temporal_scope_blur"
 
 #define		r2_RT_ssfx_prevPos		"$user$ssfx_prev_p" // Prev Position
 

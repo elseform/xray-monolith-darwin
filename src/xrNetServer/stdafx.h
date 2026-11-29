@@ -11,6 +11,12 @@
 
 #include "../xrCore/xrCore.h"
 
+#ifdef __APPLE__
+// DirectPlay and Winsock are not available natively; only the in-process
+// direct-connect path (psNET_direct_connect) of single player works.
+#define XR_NET_NO_DIRECTPLAY
+#endif
+
 #pragma warning(push)
 #pragma warning(disable:4995)
 #include <DPlay/dplay8.h>

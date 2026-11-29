@@ -12,6 +12,9 @@ unsigned short int mbhMulti2Wide
 
 extern ENGINE_API BOOL g_bRendering;
 ENGINE_API Fvector2 g_current_font_scale = {1.0f, 1.0f};
+ENGINE_API float g_fontWidthScale = 1.f;
+ENGINE_API float g_fontHeightScale = 1.f;
+ENGINE_API Flags32 g_fontFlags = {0};
 
 #include "../Include/xrAPI/xrAPI.h"
 #include "../Include/xrRender/RenderFactory.h"
@@ -53,22 +56,23 @@ static u32 parse_rung_height(LPCSTR key)
 	return v;
 }
 
-static void resolve_font_texture(LPCSTR base, string_path& out)
+static void resolve_font_texture(LPCSTR base, string_path& out, LPCSTR section = nullptr)
 {
 	LPCSTR _lang = pSettings->r_string("string_table", "font_prefix");
 	const bool is_di = strstr(base, "ui_font_hud_01") || strstr(base, "ui_font_hud_02") ||
 		strstr(base, "ui_font_console_02");
 
-	if (_lang && !is_di)
+	const bool skip_prefix = section && READ_IF_EXISTS(pSettings, r_bool, section, "skip_prefix", false);
+	if (_lang && !is_di && !skip_prefix)
 		strconcat(sizeof(out), out, base, _lang);
 	else
 		xr_strcpy(out, sizeof(out), base);
 }
 
-static bool font_atlas_exists(LPCSTR base)
+static bool font_atlas_exists(LPCSTR base, LPCSTR section)
 {
 	string_path resolved, buf, fn;
-	resolve_font_texture(base, resolved);
+	resolve_font_texture(base, resolved, section);
 	xr_strcpy(buf, sizeof(buf), resolved);
 	if (strext(buf))
 		*strext(buf) = 0;
@@ -146,7 +150,7 @@ ENGINE_API LPCSTR GetFontTextureName(LPCSTR section)
 		cands[best].tried = true;
 
 		LPCSTR tex = pSettings->r_string(section, cands[best].key);
-		if (font_atlas_exists(tex))
+		if (font_atlas_exists(tex, section))
 		{
 			Msg("* [font] h=%u [%s] %s = %s (authored %u, %+.1f%%)", h, section, cands[best].key, tex,
 			    cands[best].authored, 100.f * (float(cands[best].authored) / float(h) - 1.f));
@@ -160,45 +164,41 @@ ENGINE_API LPCSTR GetFontTextureName(LPCSTR section)
 }
 
 CGameFont::CGameFont(LPCSTR section, u32 flags)
+    : CGameFont(READ_IF_EXISTS(pSettings, r_string, section, "shader", "font"), GetFontTextureName(section), flags, section)
 {
-	pFontRender = RenderFactory->CreateFontRender();
-	fCurrentHeight = 0.0f;
-	fXStep = 0.0f;
-	fYStep = 0.0f;
-	uFlags = flags;
-	nNumChars = 0x100;
-	TCMap = NULL;
-
-	Initialize(pSettings->r_string(section, "shader"), GetFontTextureName(section));
-	if (pSettings->line_exist(section, "size"))
-	{
-		float sz = pSettings->r_float(section, "size");
-		if (uFlags & fsDeviceIndependent) SetHeightI(sz);
-		else SetHeight(sz);
-	}
-	if (pSettings->line_exist(section, "interval"))
-		SetInterval(pSettings->r_fvector2(section, "interval"));
 }
 
-CGameFont::CGameFont(LPCSTR shader, LPCSTR texture, u32 flags)
+CGameFont::CGameFont(LPCSTR shader, LPCSTR texture, u32 flags, LPCSTR section)
 {
-	pFontRender = RenderFactory->CreateFontRender();
-	fCurrentHeight = 0.0f;
-	fXStep = 0.0f;
-	fYStep = 0.0f;
-	uFlags = flags;
-	nNumChars = 0x100;
-	TCMap = NULL;
-	Initialize(shader, texture);
+    pFontRender = RenderFactory->CreateFontRender();
+    fCurrentHeight = fCurrentX = fCurrentY = 0.f;
+    dwCurrentColor = 0xffffffff;
+    fXStep = fYStep = 0.f;
+    uFlags = flags;
+    nNumChars = 0x100;
+    TCMap = nullptr;
+    Initialize(shader, texture, section);
 }
 
-void CGameFont::Initialize(LPCSTR cShader, LPCSTR cTextureName)
+void CGameFont::Initialize(LPCSTR cShader, LPCSTR cTextureName, LPCSTR section)
 {
 	string_path cTexture;
 
-	resolve_font_texture(cTextureName, cTexture);
+	if (section) m_font_name = section;
+	section = m_font_name.size() ? m_font_name.c_str() : nullptr;
+	resolve_font_texture(cTextureName, cTexture, section);
 
-	uFlags &= ~fsValid;
+	uFlags &= ~(fsValid | fsMultibyte);
+	fXStep = fYStep = 0.f;
+	fXScale = fYScale = 1.f;
+	m_encoding = font_support::Encoding::automatic;
+	if (section)
+	{
+		LPCSTR encoding = READ_IF_EXISTS(pSettings, r_string, section, "font_encoding", "auto");
+		if (!xr_strcmp(encoding, "cp1251")) m_encoding = font_support::Encoding::cp1251;
+		else if (!xr_strcmp(encoding, "utf8")) m_encoding = font_support::Encoding::utf8;
+		else R_ASSERT3(!xr_strcmp(encoding, "auto"), "unknown font_encoding", encoding);
+	}
 	vTS.set(1.f, 1.f); // обязательно !!!
 
 	eCurrentAlignment = alLeft;
@@ -212,6 +212,7 @@ void CGameFont::Initialize(LPCSTR cShader, LPCSTR cTextureName)
 	if (strext(buf)) *strext(buf) = 0;
 	R_ASSERT2(FS.exist(fn, "$game_textures$", buf, ".ini"), fn);
 	CInifile* ini = CInifile::Create(fn);
+	const float correction = READ_IF_EXISTS(ini, r_float, "font_width_correction", "value", 0.f);
 
 	nNumChars = 0x100;
 	TCMap = (Fvector*)xr_realloc((void*)TCMap, nNumChars * sizeof(Fvector));
@@ -232,7 +233,7 @@ void CGameFont::Initialize(LPCSTR cShader, LPCSTR cTextureName)
 		if (ini->line_exist("mb_symbol_coords", "09608"))
 		{
 			Fvector v = ini->r_fvector3("mb_symbol_coords", "09608");
-			vFirstValid.set(v.x, v.y, 1 + v[2] - v[0]);
+			vFirstValid.set(v.x, v.y, v[2] - v[0] + correction);
 		}
 		else
 			for (u32 i = 0; i < nNumChars; i++)
@@ -241,7 +242,7 @@ void CGameFont::Initialize(LPCSTR cShader, LPCSTR cTextureName)
 				if (ini->line_exist("mb_symbol_coords", buf))
 				{
 					Fvector v = ini->r_fvector3("mb_symbol_coords", buf);
-					vFirstValid.set(v.x, v.y, 1 + v[2] - v[0]);
+					vFirstValid.set(v.x, v.y, v[2] - v[0] + correction);
 					break;
 				}
 			}
@@ -254,11 +255,17 @@ void CGameFont::Initialize(LPCSTR cShader, LPCSTR cTextureName)
 			if (ini->line_exist("mb_symbol_coords", buf))
 			{
 				Fvector v = ini->r_fvector3("mb_symbol_coords", buf);
-				TCMap[i].set(v.x, v.y, 1 + v[2] - v[0]);
+				TCMap[i].set(v.x, v.y, v[2] - v[0] + correction);
+				if (i == 0x20) fXStep = TCMap[i].z;
 			}
 			else
 				TCMap[i] = vFirstValid; // "unassigned" unprintable characters
 		}
+
+		// Bender-Bold has no em dash; retain a visible punctuation fallback.
+		if (!ini->line_exist("mb_symbol_coords", "08212")) TCMap[0x2014] = TCMap[0x2d];
+		const bool bridge = READ_IF_EXISTS(pSettings, r_bool, "features", "enable_ansi_aupport_for_mb_fonts", true);
+		if (bridge && m_encoding != font_support::Encoding::utf8) font_support::remap_cp1251(TCMap);
 
 		// Special case for space
 		TCMap[0x0020].set(0, 0, 0);
@@ -267,7 +274,7 @@ void CGameFont::Initialize(LPCSTR cShader, LPCSTR cTextureName)
 	}
 	else if (ini->section_exist("symbol_coords"))
 	{
-		float d = 0.0f;
+		float d = correction;
 		//. if(ini->section_exist("width_correction"))
 		//. d = ini->r_float("width_correction", "value");
 
@@ -304,6 +311,21 @@ void CGameFont::Initialize(LPCSTR cShader, LPCSTR cTextureName)
 	}
 
 	fCurrentHeight = fHeight;
+    strings.clear_not_free();
+    if (section)
+    {
+        fXScale = READ_IF_EXISTS(pSettings, r_float, section, "scale_x", 1.f);
+        fYScale = READ_IF_EXISTS(pSettings, r_float, section, "scale_y", 1.f);
+        R_ASSERT3(std::isfinite(fXScale) && fXScale > 0.f && std::isfinite(fYScale) && fYScale > 0.f,
+            "invalid font scale", section);
+        if (pSettings->line_exist(section, "size"))
+        {
+            const float size = pSettings->r_float(section, "size");
+            if (uFlags & fsDeviceIndependent) SetHeightI(size);
+            else SetHeight(size);
+        }
+        if (pSettings->line_exist(section, "interval")) SetInterval(pSettings->r_fvector2(section, "interval"));
+    }
 
 	CInifile::Destroy(ini);
 
@@ -336,7 +358,7 @@ void CGameFont::OutSetI(float x, float y)
 
 u32 CGameFont::smart_strlen(const char* S)
 {
-	return (IsMultibyte() ? mbhMulti2Wide(NULL, NULL, 0, S) : xr_strlen(S));
+	return DecodeText(nullptr, nullptr, 0, S);
 }
 
 void CGameFont::OnRender()
@@ -353,15 +375,12 @@ u16 CGameFont::GetCutLengthPos(float fTargetWidth, const char* pszText)
 	wide_char wsStr[MAX_MB_CHARS], wsPos[MAX_MB_CHARS];
 	float fCurWidth = 0.0f, fDelta = 0.0f;
 
-	u16 len = mbhMulti2Wide(wsStr, wsPos, MAX_MB_CHARS, pszText);
+	u16 len = DecodeText(wsStr, wsPos, MAX_MB_CHARS, pszText);
 	u16 i = 1;
 
 	for (; i <= len; i++)
 	{
-		fDelta = GetCharTC(wsStr[i]).z - 2;
-
-		if (IsNeedSpaceCharacter(wsStr[i]))
-			fDelta += fXStep;
+		fDelta = CharAdvance(wsStr[i]) * GetWidthScale() * vInterval.x;
 
 		if ((fCurWidth + fDelta) > fTargetWidth)
 			break;
@@ -380,14 +399,11 @@ u16 CGameFont::SplitByWidth(u16* puBuffer, u16 uBufferSize, float fTargetWidth, 
 	float fCurWidth = 0.0f, fDelta = 0.0f;
 	u16 nLines = 0;
 
-	u16 len = mbhMulti2Wide(wsStr, wsPos, MAX_MB_CHARS, pszText);
+	u16 len = DecodeText(wsStr, wsPos, MAX_MB_CHARS, pszText);
 
 	for (u16 i = 1; i <= len; i++)
 	{
-		fDelta = GetCharTC(wsStr[i]).z - 2;
-
-		if (IsNeedSpaceCharacter(wsStr[i]))
-			fDelta += fXStep;
+		fDelta = CharAdvance(wsStr[i]) * GetWidthScale() * vInterval.x;
 
 		if (
 			((fCurWidth + fDelta) > fTargetWidth) && // overlength
@@ -468,57 +484,57 @@ void CGameFont::OutSkip(float val)
 	fCurrentY += val * CurrentHeight_();
 }
 
-float CGameFont::SizeOf_(const char cChar)
+u16 CGameFont::DecodeText(wide_char* text, wide_char* positions, u16 capacity, LPCSTR source) const
 {
-	return (GetCharTC((u16)(u8)(((IsMultibyte() && cChar == ' ')) ? 0 : cChar)).z * WidthScale() * vInterval.x);
+    return static_cast<u16>(font_support::decode(text, positions, capacity, source, m_encoding, !!(uFlags & fsMultibyte)));
 }
 
-float CGameFont::SizeOf_(LPCSTR s)
+float CGameFont::CharAdvance(u16 character) const
 {
-	if (!(s && s[0]))
-		return 0;
-
-	if (IsMultibyte())
-	{
-		wide_char wsStr[MAX_MB_CHARS];
-
-		mbhMulti2Wide(wsStr, NULL, MAX_MB_CHARS, s);
-
-		return SizeOf_(wsStr);
-	}
-
-	int len = xr_strlen(s);
-	float X = 0;
-	if (len)
-		for (int j = 0; j < len; j++)
-			X += GetCharTC((u16)(u8)s[j]).z;
-
-	return (X * WidthScale() * vInterval.x);
+    return TCMap[character].z + ((uFlags & fsMultibyte) && IsNeedSpaceCharacter(character) ? fXStep : 0.f);
 }
 
-float CGameFont::SizeOf_(const wide_char* wsStr)
+float CGameFont::GetWidthScale(float height) const
 {
-	if (!(wsStr && wsStr[0]))
-		return 0;
+    return font_support::width_scale(height, fHeight, !!(uFlags & fsDeviceIndependent), fXScale, g_fontWidthScale);
+}
 
-	unsigned int len = wsStr[0];
-	float X = 0.0f, fDelta = 0.0f;
+float CGameFont::GetHeightScale() const
+{
+    return font_support::height_scale(!!(uFlags & fsDeviceIndependent), fYScale, g_fontHeightScale);
+}
 
-	if (len)
-		for (unsigned int j = 1; j <= len; j++)
-		{
-			fDelta = GetCharTC(wsStr[j]).z - 2;
-			if (IsNeedSpaceCharacter(wsStr[j]))
-				fDelta += fXStep;
-			X += fDelta;
-		}
+float CGameFont::SizeOf_(const char character)
+{
+    return CharAdvance(static_cast<u8>(character)) * GetWidthScale() * vInterval.x;
+}
 
-	return (X * WidthScale() * vInterval.x);
+float CGameFont::SizeOf_(LPCSTR source)
+{
+    if (!source || !*source) return 0.f;
+    // ANSI measurements are not limited by the renderer's queued-string capacity.
+    if (!IsMultibyte())
+    {
+        float width = 0.f;
+        for (const auto* p = reinterpret_cast<const u8*>(source); *p; ++p) width += CharAdvance(*p);
+        return width * GetWidthScale() * vInterval.x;
+    }
+    wide_char text[MAX_MB_CHARS] = {};
+    DecodeText(text, nullptr, MAX_MB_CHARS, source);
+    return SizeOf_(text);
+}
+
+float CGameFont::SizeOf_(const wide_char* text)
+{
+    if (!text) return 0.f;
+    float width = 0.f;
+    for (unsigned i = 1; i <= text[0]; ++i) width += CharAdvance(text[i]);
+    return width * GetWidthScale() * vInterval.x;
 }
 
 float CGameFont::CurrentHeight_()
 {
-	return fCurrentHeight * vInterval.y;
+    return fCurrentHeight * vInterval.y * GetHeightScale();
 }
 
 void CGameFont::SetHeightI(float S)
@@ -529,6 +545,6 @@ void CGameFont::SetHeightI(float S)
 
 void CGameFont::SetHeight(float S)
 {
-	VERIFY(uFlags&fsDeviceIndependent);
+	// Pixel heights are also used to restore device-independent fonts.
 	fCurrentHeight = S;
 };

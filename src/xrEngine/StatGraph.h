@@ -89,7 +89,7 @@ protected:
 	// virtual void RenderMarkers ( FVF::TL0uv** ppv, MarkersDeq* pmarkers );
 public:
 	CStatGraph();
-	~CStatGraph();
+	virtual ~CStatGraph();
 	virtual void OnRender();
 	void OnDeviceCreate();
 	void OnDeviceDestroy();

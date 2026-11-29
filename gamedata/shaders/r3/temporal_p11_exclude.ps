@@ -1,0 +1,22 @@
+Texture2D s_pre;
+Texture2D s_post;
+Texture2D<float> s_scope_mask;
+SamplerState smp_rtlinear;
+uniform float4 temporal_exclude_params; // x=0 restore pre where scope coverage > 0.5; x=1 mask bloom by (1 - scope coverage)
+
+// P11 PresentationEffects: enforce outputFlags.g scope/late exclusions after
+// DOF/NVG/heat or on bloom buffers without modifying external mod shaders.
+float4 main(float4 hpos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
+{
+	if (temporal_exclude_params.x > 0.5f)
+	{
+		float scope = s_scope_mask.SampleLevel(smp_rtlinear, uv, 0);
+		float4 bloom = s_pre.SampleLevel(smp_rtlinear, uv, 0);
+		return bloom * (1.0f - step(0.25f, scope));
+	}
+	int2 px = int2(hpos.xy);
+	float4 pre = s_pre.Load(int3(px, 0));
+	float4 post = s_post.Load(int3(px, 0));
+	float mask = step(0.5f, s_scope_mask.Load(int3(px, 0)));
+	return lerp(post, pre, mask);
+}

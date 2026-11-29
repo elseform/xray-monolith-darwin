@@ -13,7 +13,8 @@
         bus_force <id> x y z w // Force a lane to finite values until bus_release, a console debug path, the lua write path still needs the token
         bus_release <id> // Stop forcing the lane, the pending value returns on the next frame
 
-        env_mods_reload // Re-read environment modifiers for the current level from configs\environment\env_mods\<level>.ltx, see docs/env_mods.md
+        env_mods_reload // Re-read environment modifiers for the current level from configs\environment\env_mods\<level>.ltx
+        // https://github.com/themrdemonized/xray-monolith/blob/all-in-one-vs2022-wpo-mt/docs/env_mods.md
 
         snd_doppler_power [0; 5] // Adjust power of doppler effect
         snd_doppler_smoothing [1; 100] // Adjust smoothness of pitch shifting in doppler effect
@@ -634,7 +635,7 @@
 		eDXE_undefined = 4,
     }
 
-    shader_bus { -- float4 lanes bound to hlsl constants called bus_<id>, see docs/shader_bus.md
+    shader_bus { -- float4 lanes bound to hlsl constants called bus_<id>, see docs/modding/shader_bus.md
         number version() -- 7
         number register(string id, string owner, string description) -- the write token, fatal when the id is registered with a different owner, nil for an id starting engine_ or cvar_
         number try_register(string id, string owner, string description) -- nil instead of the fatal

@@ -3,28 +3,45 @@
 //////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "DarwinEnv.h"
 #pragma hdrstop
 
+#ifdef _WIN32
 #pragma warning(disable:4995)
 #include <direct.h>
 #include <fcntl.h>
 #include <sys\stat.h>
 #include <filesystem>
 #pragma warning(default:4995)
+#else
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <filesystem>
+namespace fs = std::filesystem;
+#endif
 
 #include "FS_internal.h"
 #include "stream_reader.h"
 #include "file_stream_reader.h"
+#if defined(__APPLE__)
+#include "darwin/mod_runtime.h"
+#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#endif
 
 const u32 BIG_FILE_READER_WINDOW_SIZE = 1024 * 1024;
 
 //typedef void DUMMY_STUFF (const void*,const u32&,void*);
 //XRCORE_API DUMMY_STUFF *g_temporary_stuff = 0;
 
+#ifdef _WIN32
 # pragma warning(push)
 # pragma warning(disable:4995)
 # include <malloc.h>
 # pragma warning(pop)
+#endif
 
 CLocatorAPI* xr_FS = NULL;
 
@@ -238,6 +255,9 @@ void CLocatorAPI::Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real
 	desc.modif = modif & (~u32(0x3));
 	// Msg("registering file %s - %d", name, size_real);
 	// if file already exist - update info
+#if defined(__APPLE__)
+	xr_mod::PhaseTimer find_insert(!m_Flags.is(flReady) ? &xr_mod::overlay_stats().register_find_insert_ns : nullptr);
+#endif
 	check_pathes();
 	// Keep file and parent-folder registration atomic. Do not call exist()
 	// here: it would acquire this nonrecursive SRW lock again.
@@ -262,6 +282,10 @@ void CLocatorAPI::Register(LPCSTR name, u32 vfs, u32 crc, u32 ptr, u32 size_real
 		// otherwise insert file
 		m_files.insert(desc);
 	}
+#if defined(__APPLE__)
+	find_insert.stop();
+	xr_mod::PhaseTimer exist_loop(!m_Flags.is(flReady) ? &xr_mod::overlay_stats().register_exist_ns : nullptr);
+#endif
 
 	// Try to register folder(s)
 	string_path temp;
@@ -429,6 +453,10 @@ void CLocatorAPI::LoadArchive(archive& A, LPCSTR entrypoint)
 		u32 ptr = *(u32*)buffer;
 		buffer += sizeof(ptr);
 
+#if defined(__APPLE__)
+        if (xr_mod::runtime_path_excluded(name))
+            continue;
+#endif
 		strconcat(sizeof(full), full, fs_entry_point, name);
 
 		Register(full, A.vfs_idx, crc, ptr, size_real, size_compr, 0);
@@ -445,7 +473,13 @@ void CLocatorAPI::archive::open()
 	if (hSrcFile && hSrcMap)
 		return;
 
-	hSrcFile = CreateFile(*path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, 0, 0);
+#if defined(__APPLE__)
+	const std::string provider = xr_mod_read_path(*path);
+	hSrcFile = CreateFile(provider.c_str(), GENERIC_READ,
+#else
+	hSrcFile = CreateFile(*path, GENERIC_READ,
+#endif
+ FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_EXISTING, 0, 0);
 	R_ASSERT(hSrcFile != INVALID_HANDLE_VALUE);
 	hSrcMap = CreateFileMapping(hSrcFile, 0, PAGE_READONLY, 0, 0, 0);
 	R_ASSERT(hSrcMap != NULL);
@@ -479,6 +513,9 @@ void CLocatorAPI::ProcessArchive(LPCSTR _path)
 	A.vfs_idx = m_archives.size() - 1;
 	A.path = path;
 
+#if defined(__APPLE__)
+	xr_mod::PhaseTimer archive_open(!m_Flags.is(flReady) ? &xr_mod::overlay_stats().archive_open_ns : nullptr);
+#endif
 	A.open();
 
 	// Read header
@@ -497,6 +534,9 @@ void CLocatorAPI::ProcessArchive(LPCSTR _path)
 	}
 	// g_temporary_stuff = g_temporary_stuff_subst;
 
+#if defined(__APPLE__)
+	archive_open.stop();
+#endif
 	if (bProcessArchiveLoading || Core.ParamsData.test(ECoreParams::auto_load_arch))
 		LoadArchive(A);
 	else
@@ -572,7 +612,8 @@ void CLocatorAPI::ProcessOne(LPCSTR path, const _finddata_t& entry)
 	}
 	else
 	{
-		if (strext(N) && (0 == strncmp(strext(N), ".db", 3) || 0 == strncmp(strext(N), ".xdb", 4)))
+		if (strext(N) && (0 == strncmp(strext(N), ".db", 3) || 0 == strncmp(strext(N), ".xdb", 4))
+			&& !xr_editor_owns_path(N))
 			ProcessArchive(N);
 		else
 			Register(N, 0xffffffff, 0, 0, entry.size, entry.size, (u32)entry.time_write);
@@ -619,10 +660,44 @@ bool CLocatorAPI::Recurse(const char* path)
 	xr_strcpy(scanPath, sizeof(scanPath), path);
 	xr_strcat(scanPath, ".xrignore");
 	struct stat buffer;
-	if (!stat(scanPath, &buffer))
+#if defined(__APPLE__)
+	const std::string ignore_provider = xr_mod_read_path(scanPath);
+	if (!stat(xr_native_path(ignore_provider.c_str()), &buffer))
+#else
+	if (!stat(xr_native_path(scanPath), &buffer))
+#endif
 		return true;
 	xr_strcpy(scanPath, sizeof(scanPath), path);
 	xr_strcat(scanPath, "*.*");
+#if defined(__APPLE__)
+	std::vector<xr_mod::Entry> merged;
+	std::string native_directory = path;
+	std::replace(native_directory.begin(), native_directory.end(), '\\', '/');
+	bool managed_directory = false;
+	try { managed_directory = xr_mod_overlay().active() && !xr_save_path_suffix(path) && xr_mod_overlay().list(native_directory, merged); }
+	catch (const std::exception& error) { CHECK_OR_EXIT(false, error.what()); }
+	if (managed_directory)
+	{
+		xr_vector<_finddata_t> entries;
+		for (const auto& item : merged)
+		{
+			// The overlay's launch index already carries size and time for indexed files.
+			struct stat st;
+			if (!item.has_stat && stat(item.physical.c_str(), &st) != 0)
+				continue;
+			_finddata_t data = {};
+			xr_strcpy(data.name, sizeof(data.name), item.name.c_str());
+			data.attrib = item.directory ? _A_SUBDIR : _A_NORMAL;
+			data.size = item.has_stat ? item.size : st.st_size;
+			data.time_write = item.has_stat ? item.mtime : st.st_mtime;
+			if (!ignore_name(data.name)) entries.push_back(data);
+		}
+		std::sort(entries.begin(), entries.end(), pred_str_ff);
+		for (const auto& entry : entries) ProcessOne(path, entry);
+		Register(path, 0xffffffff, 0, 0, 0, 0, 0);
+		return true;
+	}
+#endif
 	_finddata_t findData;
 	intptr_t handle = _findfirst(scanPath, &findData);
 	if (handle == -1)
@@ -740,14 +815,24 @@ IReader* CLocatorAPI::setup_fs_ltx(LPCSTR fs_name)
 	fsRoot = fsRoot.parent_path();
 
 	Msg("using fs-ltx %s", fs_path);
+#if defined(__APPLE__)
+	std::string mo2_error;
+	CHECK_OR_EXIT(xr_mod_initialize_from_mo2(fsRoot.generic_string(), mo2_error), mo2_error.c_str());
+	if (xr_mod_overlay().active())
+		Msg("FS: direct MO2 profile '%s', instance '%s'", xr_mod_overlay().profile().c_str(), xr_mod_overlay().instance().c_str());
+	const std::string fs_provider = xr_mod_read_path(fs_path);
+	const char* fs_source = fs_provider.c_str();
+#else
+	const char* fs_source = fs_path;
+#endif
 
 	int file_handle;
 	u32 file_size;
 	IReader* result = nullptr;
-	CHECK_OR_EXIT(file_handle_internal(fs_path, file_size, file_handle),
+	CHECK_OR_EXIT(file_handle_internal(fs_source, file_size, file_handle),
 	              make_string("Cannot open file \"%s\".\nCheck your working folder.", fs_name));
 
-	void* buffer = FileDownload(fs_path, file_handle, file_size);
+	void* buffer = FileDownload(fs_source, file_handle, file_size);
 	result = new CTempReader(buffer, (int)file_size, 0);
 
 #ifdef DEBUG
@@ -767,6 +852,9 @@ void CLocatorAPI::_initialize(u32 flags, LPCSTR target_folder, LPCSTR fs_name)
 	if (m_Flags.is(flReady))return;
 	CTimer t;
 	t.Start();
+#if defined(__APPLE__)
+	xr_mod::PhaseTimer fs_init(&xr_mod::overlay_stats().fs_init_ns);
+#endif
 	Log("Initializing File System...");
 	size_t M1 = Memory.mem_usage();
 
@@ -831,6 +919,7 @@ void CLocatorAPI::_initialize(u32 flags, LPCSTR target_folder, LPCSTR fs_name)
 			lp_def = (cnt >= 5) ? def : nullptr;
 			lp_capt = (cnt >= 6) ? capt : nullptr;
 
+
 			auto p_it = pathes.find(root);
 
 			if (p_it == pathes.end() && xr_strcmp(root, "$fs_root$") == 0)
@@ -843,7 +932,8 @@ void CLocatorAPI::_initialize(u32 flags, LPCSTR target_folder, LPCSTR fs_name)
 				p_it = pathes.find(root);
 			}
 
-			FS_Path* P = new FS_Path((p_it != pathes.end()) ? p_it->second->m_Path : root, lp_add, lp_def, lp_capt, fl);
+			LPCSTR const resolved_root = (p_it != pathes.end()) ? p_it->second->m_Path : root;
+			FS_Path* P = new FS_Path(resolved_root, lp_add, lp_def, lp_capt, fl);
 			bNoRecurse = !(fl & FS_Path::flRecurse);
 			Recurse(P->m_Path);
 			auto I = pathes.insert(std::make_pair(xr_strdup(id), P));
@@ -865,6 +955,10 @@ void CLocatorAPI::_initialize(u32 flags, LPCSTR target_folder, LPCSTR fs_name)
 	m_Flags.set(flReady, TRUE);
 
 	Msg("Init FileSystem %f sec", t.GetElapsed_sec());
+#if defined(__APPLE__)
+	fs_init.stop();
+	xr_mod_stats_report("fs scan");
+#endif
 	//-----------------------------------------------------------
 	if (Core.ParamsData.test(ECoreParams::overlaypath))
 	{
@@ -890,6 +984,57 @@ void CLocatorAPI::_initialize(u32 flags, LPCSTR target_folder, LPCSTR fs_name)
 		xrLogger::OpenLogFile();
 	}
 }
+
+#if defined(__APPLE__)
+size_t CLocatorAPI::catalog_size() const
+{
+	xrSRWLockGuard guard(m_files_lock, true);
+	return m_files.size();
+}
+
+void CLocatorAPI::dump_mod_scan_catalog(const char* path) const
+{
+	if (!path || !path[0]) return;
+	struct catalog_entry
+	{
+		xr_string name;
+		xr_string archive;
+		u32 vfs;
+		u32 size_real;
+		u32 size_compressed;
+		u32 modif;
+		bool directory;
+	};
+	xr_vector<catalog_entry> entries;
+	{
+		xrSRWLockGuard guard(m_files_lock, true);
+		entries.reserve(m_files.size());
+		for (const auto& entry : m_files)
+		{
+			catalog_entry copy;
+			copy.name = entry.name ? entry.name : "";
+			copy.directory = !copy.name.empty() && copy.name.back() == '\\';
+			copy.vfs = entry.vfs;
+			copy.size_real = entry.size_real;
+			copy.size_compressed = entry.size_compressed;
+			copy.modif = entry.modif;
+			if (entry.vfs != 0xffffffff && entry.vfs < m_archives.size())
+				copy.archive = *m_archives[entry.vfs].path;
+			entries.push_back(std::move(copy));
+		}
+	}
+	FILE* out = std::fopen(path, "w");
+	if (!out) return;
+	std::fprintf(out, "name\ttype\tvfs\tsize_real\tsize_compressed\tmodif\tarchive\n");
+	for (const auto& entry : entries)
+	{
+		std::fprintf(out, "%s\t%s\t%u\t%u\t%u\t%u\t%s\n",
+			entry.name.c_str(), entry.directory ? "dir" : "file",
+			entry.vfs, entry.size_real, entry.size_compressed, entry.modif, entry.archive.c_str());
+	}
+	std::fclose(out);
+}
+#endif
 
 void CLocatorAPI::_destroy()
 {
@@ -970,6 +1115,16 @@ xr_vector<char*>* CLocatorAPI::file_list_open(const char* _path, u32 flags)
 	else
 		xr_strcpy(N, sizeof(N), _path);
 
+#if defined(__APPLE__)
+	if (N[0] != '/')
+	{
+		for (char* p = N; *p; ++p)
+		{
+			if (*p == '/') *p = '\\';
+		}
+	}
+#endif
+
 	file desc;
 	desc.name = N;
 	xrSRWLockGuard guard(m_files_lock, true);
@@ -1031,6 +1186,16 @@ int CLocatorAPI::file_list(FS_FileSet& dest, LPCSTR path, u32 flags, LPCSTR mask
 		update_path(N, path, "");
 	else
 		xr_strcpy(N, sizeof(N), path);
+
+#if defined(__APPLE__)
+	if (N[0] != '/')
+	{
+		for (char* p = N; *p; ++p)
+		{
+			if (*p == '/') *p = '\\';
+		}
+	}
+#endif
 
 	file desc;
 	desc.name = N;
@@ -1174,7 +1339,15 @@ void CLocatorAPI::check_cached_files(LPSTR fname, const u32& fname_size, const f
 
 void CLocatorAPI::file_from_cache_impl(IReader*& R, LPSTR fname, const file& desc)
 {
-	if (desc.size_real < 16 * 1024)
+	u32 size = desc.size_real;
+#if defined(__APPLE__)
+	// Loose files can grow or shrink after the launch scan; archive members
+	// never reach this path (vfs != 0xffffffff).
+	struct stat st {};
+	if (stat(fname, &st) == 0)
+		size = static_cast<u32>(st.st_size);
+#endif
+	if (size < 16 * 1024)
 	{
 		R = xr_new<CFileReader>(fname);
 		return;
@@ -1361,6 +1534,15 @@ bool CLocatorAPI::check_for_file(LPCSTR path, LPCSTR _fname, string_path& fname,
 	// correct path
 	xr_strcpy(fname, _fname);
 	xr_strlwr(fname);
+#if defined(__APPLE__)
+	if (fname[0] != '/')
+	{
+		for (char* p = fname; *p; ++p)
+		{
+			if (*p == '/') *p = '\\';
+		}
+	}
+#endif
 	if (path && path[0])
 		update_path(fname, path, fname);
 
@@ -1387,7 +1569,28 @@ bool CLocatorAPI::check_for_file(LPCSTR path, LPCSTR _fname, string_path& fname,
 	return (true);
 }
 
-#include "..\xrGame\Actor_Flags.h"
+bool CLocatorAPI::TryLoad(const xr_string& File)
+{
+	bool Found = exist(File.c_str()) != nullptr;
+
+	if (!Found)
+	{
+		std::error_code ec;
+		Found = fs::exists(File.c_str(), ec);
+
+		if (Found)
+		{
+			size_t FileSize = fs::file_size(File.c_str(), ec);
+			time_t FileModif = 0;
+			struct stat st;
+			if (stat(File.c_str(), &st) == 0)
+				FileModif = st.st_mtime;
+			Register(File.c_str(), 0xffffffff, 0, 0, (u32)FileSize, (u32)FileSize, (u32)FileModif);
+		}
+	}
+
+	return Found;
+}
 
 template <typename T>
 T* CLocatorAPI::r_open_impl(LPCSTR path, LPCSTR _fname)
@@ -1407,7 +1610,16 @@ T* CLocatorAPI::r_open_impl(LPCSTR path, LPCSTR _fname)
 
 	// OK, analyse
 	if (0xffffffff == data.desc.vfs)
+	{
+#if defined(__APPLE__)
+		const std::string provider = xr_mod_read_path(fname);
+		string_path physical;
+		xr_strcpy(physical, sizeof(physical), provider.c_str());
+		file_from_cache(R, physical, sizeof(physical), data.desc, source_name);
+#else
 		file_from_cache(R, fname, sizeof(fname), data.desc, source_name);
+#endif
+	}
 	else
 		file_from_archive(R, fname, data);
 
@@ -1481,17 +1693,56 @@ void CLocatorAPI::w_close(IWriter*& S)
 		R_ASSERT(S->fName.size());
 		string_path fname;
 		xr_strcpy(fname, sizeof(fname), S->fName.c_str());
+#ifdef __APPLE__
+		bool bReg = S->finish();
+#else
 		bool bReg = S->valid();
+#endif
 		xr_delete(S);
 
 		if (bReg)
 		{
 			struct _stat st;
-			_stat(fname, &st);
-			Register(fname, 0xffffffff, 0, 0, st.st_size, st.st_size, (u32)st.st_mtime);
+#ifdef __APPLE__
+			const std::string provider = xr_mod_read_path(fname);
+			if (_stat(xr_native_path(provider.c_str()), &st) == 0)
+#else
+			if (_stat(xr_native_path(fname), &st) == 0)
+#endif
+				Register(fname, 0xffffffff, 0, 0, st.st_size, st.st_size, (u32)st.st_mtime);
 		}
 	}
 }
+
+#ifdef __APPLE__
+bool CLocatorAPI::w_commit(IWriter*& S)
+{
+	if (!S)
+		return false;
+	string_path fname;
+	xr_strcpy(fname, sizeof(fname), S->fName.c_str());
+	const bool complete = S->finish();
+	w_close(S);
+	if (!complete)
+	{
+		const std::string mapped = xr_editor_mapped_path(fname);
+		const std::string physical = mapped.empty() ? xr_mod_read_path(fname) : mapped;
+		unlink(xr_native_path(physical.c_str()));
+		// Remove only the cached descriptor: resolving and deleting again could
+		// otherwise remove a lower provider revealed by the first unlink.
+		check_pathes();
+		xrSRWLockGuard guard(m_files_lock);
+		const files_it failed = file_find_it_nolock(fname);
+		if (failed != m_files.end())
+		{
+			char* name = LPSTR(failed->name);
+			m_files.erase(failed);
+			xr_free(name);
+		}
+	}
+	return complete;
+}
+#endif
 
 CLocatorAPI::files_it CLocatorAPI::file_find_it_nolock(LPCSTR fname)
 {
@@ -1499,6 +1750,15 @@ CLocatorAPI::files_it CLocatorAPI::file_find_it_nolock(LPCSTR fname)
 	string_path file_name;
 	VERIFY(xr_strlen(fname)*sizeof(char) < sizeof(file_name));
 	xr_strcpy(file_name, sizeof(file_name), fname);
+#if defined(__APPLE__)
+	if (file_name[0] != '/')
+	{
+		for (char* p = file_name; *p; ++p)
+		{
+			if (*p == '/') *p = '\\';
+		}
+	}
+#endif
 	desc_f.name = file_name;
 	// desc_f.name = xr_strlwr(xr_strdup(fname));
 	files_it I = m_files.find(desc_f);
@@ -1533,7 +1793,12 @@ BOOL CLocatorAPI::dir_delete(LPCSTR path, LPCSTR nm, BOOL remove_files)
 			{
 				// const char* entry_begin = entry.name+base_len;
 				if (!remove_files) return FALSE;
-				unlink(entry.name);
+				#if defined(__APPLE__)
+			const std::string physical = xr_mod_read_path(entry.name);
+			unlink(xr_native_path(physical.c_str()));
+#else
+			unlink(xr_native_path(entry.name));
+#endif
 				m_files.erase(cur_item);
 			}
 			else
@@ -1568,7 +1833,13 @@ void CLocatorAPI::file_delete(LPCSTR path, LPCSTR nm)
 	if (I != m_files.end())
 	{
 		// remove file
-		unlink(I->name);
+		#if defined(__APPLE__)
+			const std::string mapped = xr_editor_mapped_path(I->name);
+			const std::string physical = mapped.empty() ? xr_mod_read_path(I->name) : mapped;
+			unlink(xr_native_path(physical.c_str()));
+#else
+			unlink(xr_native_path(I->name));
+#endif
 		char* str = LPSTR(I->name);
 		m_files.erase(I);
 		xr_free(str);
@@ -1596,17 +1867,41 @@ void CLocatorAPI::file_copy(LPCSTR src, LPCSTR dest)
 void CLocatorAPI::file_rename(LPCSTR src, LPCSTR dest, bool bOwerwrite)
 {
 	check_pathes();
+#if defined(__APPLE__)
+	// Resolve overlay providers before taking m_files_lock: provider lookup may
+	// re-enter the locator through the merged mod view.
+	const bool editor_output = xr_editor_output_active();
+	const std::string mapped_source = editor_output ? xr_editor_mapped_path(src) : std::string();
+	const std::string physical_source = mapped_source.empty() && !editor_output
+		? xr_mod_read_path(src) : mapped_source;
+	std::error_code source_ec;
+	if (physical_source.empty() || !fs::exists(xr_native_path(physical_source.c_str()).c_str(), source_ec))
+		return;
+	const std::string physical_destination = xr_mod_write_path(dest, false);
+	const std::string mapped_existing_destination = xr_editor_mapped_path(dest);
+	const std::string physical_existing_destination = mapped_existing_destination.empty()
+		? xr_mod_read_path(dest) : mapped_existing_destination;
+	bool unlink_existing = false;
+#endif
 	bool renamed = false;
 	{
 		xrSRWLockGuard guard(m_files_lock);
 		files_it S = file_find_it_nolock(src);
+#if defined(__APPLE__)
+		if (S != m_files.end() && S->vfs == 0xffffffff)
+#else
 		if (S != m_files.end())
+#endif
 		{
 			files_it D = file_find_it_nolock(dest);
 			if (D != m_files.end())
 			{
-				if (!bOwerwrite) return;
-				unlink(D->name);
+				if (!bOwerwrite || D == S) return;
+#if defined(__APPLE__)
+				unlink_existing = true;
+#else
+				unlink(xr_native_path(D->name));
+#endif
 				char* str = LPSTR(D->name);
 				m_files.erase(D);
 				xr_free(str);
@@ -1627,8 +1922,21 @@ void CLocatorAPI::file_rename(LPCSTR src, LPCSTR dest, bool bOwerwrite)
 	if (renamed)
 	{
 		// physically rename file
+#if defined(__APPLE__)
+		if (unlink_existing)
+			unlink(xr_native_path(physical_existing_destination.c_str()));
+		const xr_native_path native_dest(physical_destination.c_str());
+		const fs::path parent = fs::path(native_dest.c_str()).parent_path();
+		if (!parent.empty())
+		{
+			std::error_code dest_ec;
+			fs::create_directories(parent, dest_ec);
+		}
+		rename(xr_native_path(physical_source.c_str()), native_dest);
+#else
 		VerifyPath(dest);
-		rename(src, dest);
+		rename(xr_native_path(src), xr_native_path(dest));
+#endif
 	}
 }
 
@@ -1668,6 +1976,7 @@ LPCSTR CLocatorAPI::update_path(string_path& dest, LPCSTR initial, LPCSTR src)
 {
 	return get_path(initial)->_update(dest, src);
 }
+
 
 /*
 void CLocatorAPI::update_path(xr_string& dest, LPCSTR initial, LPCSTR src)
@@ -1715,21 +2024,31 @@ void CLocatorAPI::set_file_age(LPCSTR nm, u32 age)
 void CLocatorAPI::rescan_path(LPCSTR full_path, BOOL bRecurse)
 {
 	file desc;
-	desc.name = full_path;
+	string_path clean_path;
+	xr_strcpy(clean_path, sizeof(clean_path), full_path);
+#if defined(__APPLE__)
+	if (clean_path[0] != '/')
+	{
+		for (char* p = clean_path; *p; ++p)
+		{
+			if (*p == '/') *p = '\\';
+		}
+	}
+#endif
+	desc.name = clean_path;
 	{
 		// Released before Recurse(), which re-enters via Register()
 		xrSRWLockGuard guard(m_files_lock);
 		files_it I = m_files.lower_bound(desc);
-		if (I == m_files.end()) return;
 
-		size_t base_len = xr_strlen(full_path);
+		size_t base_len = xr_strlen(clean_path);
 		for (; I != m_files.end();)
 		{
 			files_it cur_item = I;
 			const file& entry = *cur_item;
 			I = cur_item;
 			I++;
-			if (0 != strncmp(entry.name, full_path, base_len)) break; // end of list
+			if (0 != strncmp(entry.name, clean_path, base_len)) break; // end of list
 			if (entry.vfs != 0xFFFFFFFF) continue;
 			const char* entry_begin = entry.name + base_len;
 			if (!bRecurse && strstr(entry_begin, "\\")) continue;
@@ -1740,7 +2059,7 @@ void CLocatorAPI::rescan_path(LPCSTR full_path, BOOL bRecurse)
 		}
 	}
 	bNoRecurse = !bRecurse;
-	Recurse(full_path);
+	Recurse(clean_path);
 }
 
 void CLocatorAPI::rescan_pathes()
@@ -1787,12 +2106,12 @@ BOOL CLocatorAPI::can_write_to_folder(LPCSTR path)
 		string_path temp;
 		LPCSTR fn = "$!#%TEMP%#!$.$$$";
 		strconcat(sizeof(temp), temp, path, path[xr_strlen(path) - 1] != '\\' ? "\\" : "", fn);
-		FILE* hf = fopen(temp, "wb");
+		FILE* hf = fopen(xr_native_path(temp), "wb");
 		if (hf == 0) return FALSE;
 		else
 		{
 			fclose(hf);
-			unlink(temp);
+			unlink(xr_native_path(temp));
 			return TRUE;
 		}
 	}
@@ -1811,7 +2130,7 @@ BOOL CLocatorAPI::can_write_to_alias(LPCSTR path)
 
 BOOL CLocatorAPI::can_modify_file(LPCSTR fname)
 {
-	FILE* hf = fopen(fname, "r+b");
+	FILE* hf = fopen(xr_native_path(fname), "r+b");
 	if (hf)
 	{
 		fclose(hf);
@@ -1828,4 +2147,31 @@ BOOL CLocatorAPI::can_modify_file(LPCSTR path, LPCSTR name)
 	string_path temp;
 	update_path(temp, path, name);
 	return can_modify_file(temp);
+}
+
+xr_string CLocatorAPI::fix_path(const xr_string& file)
+{
+	xr_string TempPath = file;
+	if (!exist(file.c_str()))
+	{
+		FS_Path* fs_root = get_path("$fs_root$");
+		if (fs_root && fs_root->m_Path)
+		{
+			const size_t n = xr_strlen(fs_root->m_Path);
+			if (n && TempPath.size() >= n && TempPath.compare(0, n, fs_root->m_Path) == 0)
+				TempPath = TempPath.substr(n);
+		}
+	}
+	xr_strlwr(TempPath);
+	return TempPath;
+}
+
+BOOL CLocatorAPI::file_find(LPCSTR full_name, FS_File& f)
+{
+	const file* desc = exist(full_name);
+	if (!desc)
+		return FALSE;
+	f.set(full_name, (long)desc->size_real, (time_t)desc->modif,
+		desc->vfs == 0xffffffff ? 0 : FS_File::flVFS);
+	return TRUE;
 }

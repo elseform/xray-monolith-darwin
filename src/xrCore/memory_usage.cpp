@@ -1,5 +1,9 @@
 #include "stdafx.h"
+#ifndef __APPLE__
 #include <malloc.h>
+#else
+#include <malloc/malloc.h>
+#endif
 #include <errno.h>
 
 XRCORE_API void vminfo(size_t* _free, size_t* reserved, size_t* committed)
@@ -30,6 +34,10 @@ XRCORE_API void log_vminfo()
 {
     xrCriticalSectionGuard g(mem_lock);
 	PROF_EVENT("log_vminfo", PROF_CAT(Debug));
+#ifdef __APPLE__
+	// No Win32 virtual-memory map on Darwin; the values would all read zero
+	return;
+#endif
 	size_t w_free, w_reserved, w_committed;
 	vminfo(&w_free, &w_reserved, &w_committed);
 	Msg(

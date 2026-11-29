@@ -1531,9 +1531,9 @@ void CSpawnOverlays::add_paths(CPatrolPathStorage& storage, const CGameGraph& gr
 		Msg("* [spawn_overlays] %s %s: -%d paths", SECTION_LEVEL_CUT, *graph.header().level(level_id).name(), storage.erase_level(graph, level_id));
 }
 
-void CSpawnOverlays::spawn_guid(const xrGUID& base, xrGUID& result) const
+void CSpawnOverlays::spawn_guid(const xrGUID& base, xrGUID& result, const xrGUID* save_guid) const
 {
-	m_packs.finish(base, result);
+	m_packs.finish(base, result, save_guid);
 }
 
 void CSpawnOverlays::legacy_save(const xrGUID& save_guid)

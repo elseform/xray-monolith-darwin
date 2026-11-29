@@ -127,8 +127,9 @@ namespace spawn_overlays
 		// rebuilt_paths level are erased and the points left on every rebuilt level re-snapped. A pack's paths on
 		// another pack's rebuilt_paths levels are skipped.
 		u32 add_paths(CPatrolPathStorage& storage, const CGameGraph& graph);
-		// Spawn GUID of base_guid plus every contributing pack; logs each pack's summary.
-		void finish(const xrGUID& base_guid, xrGUID& result) const;
+		// Spawn GUID of level-changing packs; retain a matching saved checksum contract.
+		// New games use the historical Windows SSE4.2 contract; logs each pack summary.
+		void finish(const xrGUID& base_guid, xrGUID& result, const xrGUID* save_guid = nullptr) const;
 		// Marks the pack whose own spawn GUID is save_guid: the save was made with that all.spawn as the base
 		// spawn and its ids need translating. Call before append_levels.
 		void legacy_save(const xrGUID& save_guid);

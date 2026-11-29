@@ -634,7 +634,7 @@ void CModelPool::memory_stats(u32& vb_mem_video, u32& vb_mem_system, u32& ib_mem
 
 		if (vis_ptr == NULL)
 			continue;
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX11)
 		D3DINDEXBUFFER_DESC IB_desc;
 		D3DVERTEXBUFFER_DESC VB_desc;
 
@@ -693,7 +693,6 @@ IC bool	_IsValidShader(dxRender_Visual* visual, u32 priority, bool strictB2F)
 void 	CModelPool::Render(dxRender_Visual* m_pVisual, const Fmatrix& mTransform, int priority, bool strictB2F, float m_fLOD)
 {
     // render visual
-    xr_vector<dxRender_Visual*>::iterator I,E;
     switch (m_pVisual->Type){
     case MT_SKELETON_ANIM:
     case MT_SKELETON_RIGID:{
@@ -701,18 +700,17 @@ void 	CModelPool::Render(dxRender_Visual* m_pVisual, const Fmatrix& mTransform, 
             CKinematics* pV		= fast_dynamic_cast<CKinematics*>(m_pVisual); VERIFY(pV);
             if (fis_zero(m_fLOD,EPS)&&pV->m_lod){
 		        if (_IsValidShader(pV->m_lod,priority,strictB2F)){
-	                RCache.set_Shader		(pV->m_lod->shader?pV->m_lod->shader:EDevice.m_WireShader);
+	                RCache.set_Shader		(pV->m_lod->shader?pV->m_lod->shader:EDevice->m_WireShader);
     	            RCache.set_xform_world	(mTransform);
         	        pV->m_lod->Render		(1.f);
                 }
             }else{
-                I = pV->children.begin		();
-                E = pV->children.end		();
-                for (; I!=E; I++){
-                    if (_IsValidShader(*I,priority,strictB2F)){
-                        RCache.set_Shader		((*I)->shader?(*I)->shader:EDevice.m_WireShader);
+                for (auto I = pV->children.begin(), E = pV->children.end(); I != E; ++I){
+                    dxRender_Visual* child = static_cast<dxRender_Visual*>(*I);
+                    if (_IsValidShader(child,priority,strictB2F)){
+                        RCache.set_Shader		(child->shader?child->shader:EDevice->m_WireShader);
                         RCache.set_xform_world	(mTransform);
-                        (*I)->Render		 	(m_fLOD);
+                        child->Render		 	(m_fLOD);
                     }
                 }
             }
@@ -721,13 +719,12 @@ void 	CModelPool::Render(dxRender_Visual* m_pVisual, const Fmatrix& mTransform, 
     case MT_HIERRARHY:{
         if (_IsBoxVisible(m_pVisual,mTransform)){
             FHierrarhyVisual* pV		= fast_dynamic_cast<FHierrarhyVisual*>(m_pVisual); VERIFY(pV);
-            I = pV->children.begin		();
-            E = pV->children.end		();
-            for (; I!=E; I++){
-		        if (_IsValidShader(*I,priority,strictB2F)){
-	                RCache.set_Shader		((*I)->shader?(*I)->shader:EDevice.m_WireShader);
+            for (auto I = pV->children.begin(), E = pV->children.end(); I != E; ++I){
+                dxRender_Visual* child = static_cast<dxRender_Visual*>(*I);
+		        if (_IsValidShader(child,priority,strictB2F)){
+	                RCache.set_Shader		(child->shader?child->shader:EDevice->m_WireShader);
     	            RCache.set_xform_world	(mTransform);
-        	        (*I)->Render		 	(m_fLOD);
+        	        child->Render		 	(m_fLOD);
                 }
             }
         }
@@ -749,7 +746,7 @@ void 	CModelPool::Render(dxRender_Visual* m_pVisual, const Fmatrix& mTransform, 
 //		if (_IsBoxVisible(m_pVisual,mTransform))
         {
             if (_IsValidShader(m_pVisual,priority,strictB2F)){
-                RCache.set_Shader			(m_pVisual->shader?m_pVisual->shader:EDevice.m_WireShader);
+                RCache.set_Shader			(m_pVisual->shader?m_pVisual->shader:EDevice->m_WireShader);
                 RCache.set_xform_world		(mTransform);
                 m_pVisual->Render		 	(m_fLOD);
             }
@@ -758,7 +755,7 @@ void 	CModelPool::Render(dxRender_Visual* m_pVisual, const Fmatrix& mTransform, 
     default:
         if (_IsBoxVisible(m_pVisual,mTransform)){
             if (_IsValidShader(m_pVisual,priority,strictB2F)){
-                RCache.set_Shader			(m_pVisual->shader?m_pVisual->shader:EDevice.m_WireShader);
+                RCache.set_Shader			(m_pVisual->shader?m_pVisual->shader:EDevice->m_WireShader);
                 RCache.set_xform_world		(mTransform);
                 m_pVisual->Render		 	(m_fLOD);
             }

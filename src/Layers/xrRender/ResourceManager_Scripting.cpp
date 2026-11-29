@@ -190,6 +190,14 @@ public:
 		return *this;
 	}
 
+	adopt_compiler& _afterupscaling(bool enabled)
+	{
+		C->SH->flags.bAfterUpscalingRequested = enabled ? TRUE : FALSE;
+		if (!enabled)
+			C->SH->flags.bAfterUpscaling = FALSE;
+		return *this;
+	}
+
 	adopt_compiler& _o_wmark(bool E)
 	{
 		C->SH->flags.bWmark = E;
@@ -386,6 +394,7 @@ void CResourceManager::LS_Load()
 		.def(constructor<const adopt_compiler&>())
 		.def("begin", &adopt_compiler::_pass, return_reference_to<1>())
 		.def("sorting", &adopt_compiler::_options, return_reference_to<1>())
+		.def("afterupscaling", &adopt_compiler::_afterupscaling, return_reference_to<1>())
 		.def("emissive", &adopt_compiler::_o_emissive, return_reference_to<1>())
 		.def("distort", &adopt_compiler::_o_distort, return_reference_to<1>())
 		.def("wmark", &adopt_compiler::_o_wmark, return_reference_to<1>())

@@ -30,23 +30,65 @@ void CRender::render_menu()
 	RCache.set_Stencil(FALSE);
 	RCache.set_ColorWriteEnable();
 
+	if (g_pGamePersistent && !g_pGamePersistent->OnRenderPPUI_query())
+	{
+		Target->u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT, NULL, NULL, HW.pBaseZB);
+		rmNormal();
+		g_pGamePersistent->OnRenderPPUI_main();
+		return;
+	}
+
+	auto* depth = Target->get_scene_zb();
+#ifdef __APPLE__
+	const bool scaled_scene = (Target->get_scene_width() != Device.dwWidth ||
+	                           Target->get_scene_height() != Device.dwHeight) &&
+	                          Target->temporal.sceneOutput && Target->temporal.distort;
+	if (scaled_scene)
+	{
+		// Keep the stock distort shader's generic0 and generic1 bindings at output size.
+		Target->u_setrt(Device.dwWidth, Device.dwHeight, nullptr, nullptr, nullptr, nullptr);
+		RCache.invalidate_texture_bindings(Target->temporal.sceneOutput->pTexture._get());
+		RCache.invalidate_texture_bindings(Target->temporal.distort->pTexture._get());
+		depth = HW.pBaseZB;
+	}
+	ref_rt& active_color = scaled_scene ? Target->temporal.sceneOutput : Target->rt_Generic_0;
+	ref_rt& active_distort = scaled_scene ? Target->temporal.distort : Target->rt_Generic_1;
+#else
+	ref_rt& active_color = Target->rt_Generic_0;
+	ref_rt& active_distort = Target->rt_Generic_1;
+#endif
+
+	Target->set_ui_output_space(true);
+
 	// Main Render
 	{
-		Target->u_setrt(Target->rt_Generic_0, 0, 0, HW.pBaseZB); // LDR RT
+		Target->u_setrt(active_color, 0, 0, depth); // LDR RT
+		rmNormal();
 		g_pGamePersistent->OnRenderPPUI_main(); // PP-UI
 	}
 
 	// Distort
 	{
 		FLOAT ColorRGBA[4] = {127.0f / 255.0f, 127.0f / 255.0f, 0.0f, 127.0f / 255.0f};
-		Target->u_setrt(Target->rt_Generic_1, 0, 0, HW.pBaseZB); // Now RT is a distortion mask
-		HW.pContext->ClearRenderTargetView(Target->rt_Generic_1->pRT, ColorRGBA);
+		Target->u_setrt(active_distort, 0, 0, depth); // Now RT is a distortion mask
+		HW.pContext->ClearRenderTargetView(active_distort->pRT, ColorRGBA);
 		g_pGamePersistent->OnRenderPPUI_PP(); // PP-UI
 	}
 
+	Target->set_ui_output_space(false);
+
 	// Actual Display
 	Target->u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
-	RCache.set_Shader(Target->s_menu);
+	rmNormal();
+#ifdef __APPLE__
+    const CBackend::TextureBinding bindings[] = {
+        {Target->rt_Generic_0->pTexture._get(), active_color->pTexture._get()},
+        {Target->rt_Generic_1->pTexture._get(), active_distort->pTexture._get()}
+    };
+    RCache.set_Element(Target->s_menu->E[0], 0, bindings);
+#else
+    RCache.set_Shader(Target->s_menu);
+#endif
 	RCache.set_Geometry(Target->g_menu);
 
 	Fvector2 p0, p1;
@@ -76,6 +118,20 @@ extern u32 g_r;
 
 void CRender::Render()
 {
+#ifdef __APPLE__
+	auto& late_queue = GMBase.RGraph.temporalHUD;
+	late_queue.begin(Device.dwFrame);
+	struct LateQueueCleanup
+	{
+		decltype(late_queue)& queue;
+		~LateQueueCleanup() { queue.clear(); }
+	} late_cleanup{late_queue};
+    struct TemporalFinish
+    {
+        CRenderTarget* target;
+        ~TemporalFinish() { target->temporal_finish_frame(); }
+    } temporal_finish{Target};
+#endif
 	PIX_EVENT_C(CRender_Render, dx10_marker_frame);
 	dx10_annotate_frame();
 
@@ -98,6 +154,10 @@ void CRender::Render()
 		return;
 	}
 
+	// Geometry passes open a SceneMipBiasScope with this; full-screen passes keep
+	// the base bias (native port). The second viewport always uses the base bias.
+	const bool scene_mip_bias = !Device.m_SecondViewport.IsSVPFrame();
+
 	if (m_bFirstFrameAfterReset)
 	{
 		for (light* L : v_all_lights)//critical!!!
@@ -107,8 +167,13 @@ void CRender::Render()
 		return;
 	}
 
+#ifdef __APPLE__
+	// Returns at once unless macOS reported memory pressure.
+	dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
+#else
 	if ((Device.dwFrame % (u32)ps_r__tex_evict_interval) == 0)
 		dxRenderDeviceRender::Instance().Resources->EvictStalledTextures();
+#endif
 
 	//.	VERIFY					(g_pGameLevel && g_pGameLevel->pHUD);
 
@@ -118,6 +183,10 @@ void CRender::Render()
 	BOOL bSUN = ps_r2_ls_flags.test(R2FLAG_SUN) && (u_diffuse2s(sun_color.r, sun_color.g, sun_color.b)>EPS) && !Core.ParamsData.test(ECoreParams::r4_dev);
 	if (o.sunstatic) bSUN = FALSE;
 	// Msg						("sstatic: %s, sun: %s",o.sunstatic?;"true":"false", bSUN?"true":"false");
+
+#ifdef __APPLE__
+	Target->temporal_apply_jitter();
+#endif
 
 	// HOM
 	ViewBase.CreateFromMatrix(Device.mFullTransform, FRUSTUM_P_LRTB + FRUSTUM_P_FAR);
@@ -149,13 +218,16 @@ void CRender::Render()
     if (RImplementation.o.ssfx_motionvectors)
     {
         PIX_EVENT(DEFER_SKY_MVECTORS);
-        Target->u_setrt(Device.dwWidth, Device.dwHeight, 0, 0, Target->rt_ssfx_motion_vectors->pRT, 0);
+        Target->u_setrt(Target->get_scene_width(), Target->get_scene_height(), 0, 0, Target->rt_ssfx_motion_vectors->pRT, 0);
 
         FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
         HW.pContext->ClearRenderTargetView(Target->rt_ssfx_motion_vectors->pRT, ColorRGBA);
 
         RCache.set_Stencil(FALSE);
-        g_pGamePersistent->Environment().RenderSky(true);
+        {
+            SceneMipBiasScope bias(scene_mip_bias);
+            g_pGamePersistent->Environment().RenderSky(true);
+        }
 
         RCache.Index.Flush();
         RCache.Vertex.Flush();
@@ -165,12 +237,13 @@ void CRender::Render()
 
 	if (ps_r2_ls_flags.test(R2FLAG_TERRAIN_PREPASS))
 	{
-		Target->u_setrt(Device.dwWidth, Device.dwHeight, NULL, NULL, NULL, !RImplementation.o.dx10_msaa ? HW.pBaseZB : Target->rt_MSAADepth->pZRT);
+		Target->u_setrt(Target->get_scene_width(), Target->get_scene_height(), NULL, NULL, NULL, Target->get_scene_zb());
 	}
 
 	//******* Main render :: PART-0	-- first
 	{
 		PIX_EVENT_C(DEFER_PART0_SPLIT, dx10_marker_gbuffer);
+		SceneMipBiasScope bias(scene_mip_bias);
 		// level, SPLIT
 		Target->phase_scene_begin();
 		GMBase.r_dsgraph_render_static(0);
@@ -182,13 +255,26 @@ void CRender::Render()
 	if (scope_3D_fake_enabled)
 	{
 		PIX_EVENT(DEFER_SCOPE_ZB_COPY);
-		ID3D11Resource* zbuffer_res;
-		HW.pBaseZB->GetResource(&zbuffer_res);
-		HW.pContext->CopyResource(RImplementation.Target->rt_tempzb->pSurface, zbuffer_res);
+		if (!RImplementation.o.dx10_msaa)
+		{
+			ID3D11Resource* zbuffer_res = nullptr;
+			Target->get_scene_zb()->GetResource(&zbuffer_res);
+			if (zbuffer_res)
+			{
+#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+				xr_draw_dump::CopyResource(RImplementation.Target->rt_tempzb->pSurface, zbuffer_res);
+#else
+				HW.pContext->CopyResource(RImplementation.Target->rt_tempzb->pSurface, zbuffer_res);
+#endif
+				zbuffer_res->Release();
+			}
+		}
 	}
 
 	if (RImplementation.o.dx10_msaa)
 		RCache.set_ZB(RImplementation.Target->rt_MSAADepth->pZRT);
+	else
+		RCache.set_ZB(Target->get_scene_zb());
 
 	{
 		PIX_EVENT(DEFER_TEST_LIGHT_VIS);
@@ -202,6 +288,7 @@ void CRender::Render()
 	//******* Main render :: PART-1 (second)
 	{
 		PIX_EVENT_C(DEFER_PART1_SPLIT, dx10_marker_gbuffer);
+		SceneMipBiasScope bias(scene_mip_bias);
 		// level
 		Target->phase_scene_begin();
 		GMBase.r_dsgraph_capture_hud();
@@ -215,6 +302,7 @@ void CRender::Render()
 	if (Wallmarks)
 	{
 		PIX_EVENT(DEFER_WALLMARKS);
+		SceneMipBiasScope bias(scene_mip_bias);
 		Target->phase_wallmarks();
 
 		Wallmarks->Render(); // wallmarks has priority as normal geometry
@@ -315,6 +403,7 @@ void CRender::Render()
 		//RCache.set_Stencil				(TRUE,D3DCMP_ALWAYS,0x00,0xff,0xff,D3DSTENCILOP_KEEP,D3DSTENCILOP_REPLACE,D3DSTENCILOP_KEEP);
 		RCache.set_CullMode(CULL_CCW);
 		RCache.set_ColorWriteEnable();
+		SceneMipBiasScope bias(scene_mip_bias);
 		GMBase.r_dsgraph_render_emissive(RImplementation.o.ssfx_bloom ? false : true);
 	}
 
@@ -324,10 +413,11 @@ void CRender::Render()
 		// Render Emissive on `rt_ssfx_bloom_emissive`
 		FLOAT ColorRGBA[4] = { 0,0,0,0 };
 		HW.pContext->ClearRenderTargetView(Target->rt_ssfx_bloom_emissive->pRT, ColorRGBA);
-		Target->u_setrt(Target->rt_ssfx_bloom_emissive, NULL, NULL, !RImplementation.o.dx10_msaa ? HW.pBaseZB : Target->rt_MSAADepth->pZRT);
+		Target->u_setrt(Target->rt_ssfx_bloom_emissive, NULL, NULL, Target->get_scene_zb());
 		// Keep regular HUD geometry out of the emissive target. It is already
 		// present in the scene texture sampled by the bloom build pass; drawing it
 		// here again treats every strict-sorted HUD surface as an emissive source.
+		SceneMipBiasScope bias(scene_mip_bias);
 		GMBase.r_dsgraph_render_emissive(true, false);
 	}
 
@@ -358,6 +448,9 @@ void CRender::Render()
 	{
 		PIX_EVENT_C(DEFER_LIGHT_COMBINE, dx10_marker_lights);
 		Target->phase_combine();
+#ifdef __APPLE__
+        Target->frame_generation_capture();
+#endif
 	}
 
 	if (Details)
@@ -466,7 +559,7 @@ void CRender::render_forward()
 		GMBase.r_dsgraph_render_dynamic(1);
 		GMBase.fade_render(); // faded-portals
 		GMBase.r_dsgraph_render_sorted(false); // strict-sorted geoms
-		//g_pGamePersistent->Environment().RenderLast(); // rain/thunder-bolts
+		// Rain and thunder-bolts draw once in phase_combine, before the glass copy.
 
 		// Item and camera attachment UI draws before the sorted HUD so nearer glass and the post chain cover it
 		if (g_hud)
@@ -515,7 +608,11 @@ void CRender::RenderToTarget(RRT target)
 
 	ID3DTexture2D* pBuffer = nullptr;
 	HW.m_pSwapChain->GetBuffer(0, __uuidof(ID3D11Texture2D), (LPVOID*)&pBuffer);
+#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+	xr_draw_dump::CopyResource((*RT)->pSurface, pBuffer);
+#else
 	HW.pContext->CopyResource((*RT)->pSurface, pBuffer);
+#endif
 	pBuffer->Release();
 }
 

@@ -1,5 +1,8 @@
 #pragma once
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#endif
 #include "imgui/imgui.h"
 
 static bool ugly_hack = false;

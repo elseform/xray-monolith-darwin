@@ -153,6 +153,7 @@ public:
 class ENGINE_API CRenderDevice : public CRenderDeviceBase
 {
 public:
+	virtual ~CRenderDevice() = default;
 	class ENGINE_API CSecondVPParams //--#SM+#-- +SecondVP+
 	{
 		bool isActive; // Oeaa aeoeaaoee ?aiaa?a ai aoi?ie au?ii?o
@@ -253,7 +254,8 @@ public:
 	xr_delegate<void()> ParticleWorkerCallback;
 	xr_delegate<void()> ModelDefferClear;
 
-	bool isRendering;
+	// Main-thread render signal; the Lua GC worker reads it concurrently.
+	xr_atomic_bool isRendering{false};
 
 	// CPU stamps of one frame for the perf hub, written only while frame_record_on
 	// Each field has one writer, and the hub reads them after the join
@@ -566,7 +568,9 @@ extern ENGINE_API CRenderDevice* DevicePtr;
 #ifndef _EDITOR
 #define RDEVICE Device
 #else
-#define RDEVICE EDevice
+class CEditorRenderDevice;
+extern CEditorRenderDevice* EDevice;
+#define RDEVICE (*EDevice)
 #endif
 
 #ifdef ECO_RENDER

@@ -119,6 +119,8 @@ public:
 	void w_chunk(u32 type, void* data, u32 size);
 	virtual bool valid() { return true; }
 	virtual void flush() = 0;
+	// Complete buffered output before a caller reports persistence.
+	virtual bool finish() { flush(); return valid(); }
 };
 
 class XRCORE_API CMemoryWriter : public IWriter

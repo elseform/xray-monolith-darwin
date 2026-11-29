@@ -10,7 +10,7 @@ public:
     struct Frame
     {
         ID3DBaseTexture* surface;
-#if (defined(USE_DX10) || defined(USE_DX11))
+#if defined(USE_DX11)
         ID3DShaderResourceView* srv;
 #endif
         u32 delay;

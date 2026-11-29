@@ -1,16 +1,26 @@
 #include "stdafx.h"
+#include "shared_user_config.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#endif
 #include "igame_level.h"
 
 //#include "xr_effgamma.h"
 #include "x_ray.h"
 #include "xr_ioconsole.h"
 #include "xr_ioc_cmd.h"
+#ifdef __APPLE__
+#include "../xrCore/DarwinEnv.h"
+#include <string>
+#include <vector>
+#endif
 //#include "fbasicvisual.h"
 #include "cameramanager.h"
 #include "environment.h"
 #include "IGame_Persistent.h"
 #include "xr_input.h"
 #include "CustomHUD.h"
+#include "GameFont.h"
 
 #include "../Include/xrRender/RenderDeviceRender.h"
 
@@ -373,11 +383,21 @@ public:
 
 		if (b_allow)
 		{
-			IWriter* F = FS.w_open(cfg_full_name);
-			CConsole::vecCMD_IT it;
-			for (it = Console->Commands.begin(); it != Console->Commands.end(); it++)
-				it->second->Save(F);
-			FS.w_close(F);
+            std::string previous;
+            if (IReader* old = FS.r_open(cfg_full_name))
+            {
+                previous.assign(static_cast<const char*>(old->pointer()), old->length());
+                FS.r_close(old);
+            }
+            CMemoryWriter generated;
+            for (auto it = Console->Commands.begin(); it != Console->Commands.end(); ++it)
+                it->second->Save(&generated);
+            const std::string fresh(reinterpret_cast<const char*>(generated.pointer()), generated.size());
+            const std::string merged = xr_config::merge(previous, fresh);
+            IWriter* F = FS.w_open(cfg_full_name);
+            if (!F) { Msg("!Cannot store config file [%s]", cfg_full_name); return; }
+            F->w(merged.data(), merged.size());
+            FS.w_close(F);
 			Msg("Config-file [%s] saved successfully", cfg_full_name);
 		}
 		else
@@ -388,6 +408,112 @@ public:
 CCC_LoadCFG::CCC_LoadCFG(LPCSTR N) : IConsole_Command(N)
 {
 };
+
+#ifdef __APPLE__
+#include "darwin/xr_memory.h"
+
+// Implemented in device.cpp: on-request frame-time capture (d_frametime, Darwin menu Start/Stop).
+extern int g_frametime_length_s;
+bool frametime_capture_active();
+void frametime_toggle_capture(std::string& message);
+
+static void darwin_report(bool ok, const std::string& message)
+{
+	Msg("%s%s", ok ? "" : "! ", message.c_str());
+}
+
+// Implemented in darwin/xr_luaprofile_darwin.cpp (native port): on-request Lua profile capture.
+extern int g_luaprofile_length_s;
+extern int g_luaprofile_interval_ms;
+bool luaprofile_capture_active();
+void luaprofile_toggle_capture(bool with_frametime, std::string& message);
+bool luaprofile_session_active();
+void luaprofile_toggle_session(std::string& message);
+extern int g_luaprofile_segment_s;
+extern int g_luaprofile_auto;
+
+// Implemented in xrGame (native port): logs level, game time, weather and camera for a requested capture.
+void capture_log_game_context();
+
+// d_capture_frame: Metal capture of the next frame (needs the launcher's Metal capture setting).
+class CCC_CaptureFrame : public IConsole_Command
+{
+public:
+	CCC_CaptureFrame(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = TRUE; }
+	virtual void Execute(LPCSTR)
+	{
+		std::string message;
+		const bool ok = xr_capture_frame_request(message);
+		if (ok)
+			capture_log_game_context();
+		darwin_report(ok, message);
+	}
+	virtual void Save(IWriter*) {}
+};
+
+// d_frametime [start|stop]: starts or stops a frame-time capture of d_frametime_length seconds; without an
+// argument it toggles. Not saved.
+class CCC_FrameTime : public IConsole_Command
+{
+public:
+	CCC_FrameTime(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = TRUE; }
+	virtual void Execute(LPCSTR args)
+	{
+		const bool active = frametime_capture_active();
+		if ((EQ(args, "start") && active) || (EQ(args, "stop") && !active))
+		{
+			darwin_report(true, active ? "Frame-time capture is already recording." : "No frame-time capture is recording.");
+			return;
+		}
+		if (args && args[0] && !EQ(args, "start") && !EQ(args, "stop")) { InvalidSyntax(); return; }
+		std::string message;
+		frametime_toggle_capture(message);
+		darwin_report(true, message);
+	}
+	virtual void Status(TStatus& S) { xr_strcpy(S, frametime_capture_active() ? "recording" : "stopped"); }
+	virtual void Info(TInfo& I) { xr_strcpy(I, "'start/stop', or no argument to toggle"); }
+	virtual void Save(IWriter*) {}
+};
+
+// d_luaprofile [session|start|stop|both]: "session" or no argument starts or stops a normal-play session (native port:
+// d_luaprofile_interval samples until stopped, d_luaprofile_segment second segments); "start" and "both" a single Lua
+// profile of d_luaprofile_length seconds, "both" with a frame-time capture of the same epoch. Not saved.
+class CCC_LuaProfile : public IConsole_Command
+{
+public:
+	CCC_LuaProfile(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = TRUE; }
+	virtual void Execute(LPCSTR args)
+	{
+		if (EQ(args, "session") || !(args && args[0]))
+		{
+			std::string message;
+			luaprofile_toggle_session(message);
+			darwin_report(true, message);
+			return;
+		}
+		const bool active = luaprofile_capture_active();
+		const bool start = EQ(args, "start") || EQ(args, "both");
+		if ((start && active) || (EQ(args, "stop") && !active))
+		{
+			darwin_report(true, active ? "Lua profile is already recording." : "No Lua profile is recording.");
+			return;
+		}
+		if (args && args[0] && !start && !EQ(args, "stop")) { InvalidSyntax(); return; }
+		std::string message;
+		luaprofile_toggle_capture(EQ(args, "both"), message);
+		darwin_report(true, message);
+	}
+	virtual void Status(TStatus& S)
+	{
+		xr_strcpy(S, luaprofile_session_active() ? "session" : (luaprofile_capture_active() ? "recording" : "stopped"));
+	}
+	virtual void Info(TInfo& I)
+	{
+		xr_strcpy(I, "'session' or no argument: normal-play session; 'start/stop/both': single profile");
+	}
+	virtual void Save(IWriter*) {}
+};
+#endif
 
 void CCC_LoadCFG::Execute(LPCSTR args)
 {
@@ -816,6 +942,11 @@ public:
 
 	virtual void Execute(LPCSTR args)
 	{
+#ifdef __APPLE__
+        // The shared config may request a Wine renderer unavailable in this
+        // native binary. Keep its saved value, but execute the native R4 renderer.
+        args = "renderer_r4";
+#endif
 		//fill_render_mode_list ();
 		// vid_quality_token must be already created!
 		tokens = vid_quality_token;
@@ -1199,6 +1330,28 @@ void CCC_Register()
 #endif
 
 	CMD3(CCC_Mask, "rs_render_portals", &psDeviceFlags, rsDrawPortals);
+
+	// Font scaling and optional shadows
+#ifdef __APPLE__
+	// Native macOS names (d_ prefix).
+	CMD4(CCC_Float, "d_font_x", &g_fontWidthScale, 0.2f, 5.f);
+	CMD4(CCC_Float, "d_font_y", &g_fontHeightScale, 0.2f, 5.f);
+	CMD3(CCC_Mask, "d_font_shadows", &g_fontFlags, 1u);
+	CMD1(CCC_CaptureFrame, "d_capture_frame");
+	CMD1(CCC_FrameTime, "d_frametime");
+	CMD4(CCC_Integer, "d_frametime_length", &g_frametime_length_s, 1, 3600);
+    static xr_token memlog_tokens[] = {{"off", 0}, {"on", 1}, {nullptr, 0}};
+    CMD3(CCC_Token, "d_mem_log", &g_mem_log, memlog_tokens);
+    CMD1(CCC_LuaProfile, "d_luaprofile");
+	CMD4(CCC_Integer, "d_luaprofile_length", &g_luaprofile_length_s, 4, 3600);
+	CMD4(CCC_Integer, "d_luaprofile_interval", &g_luaprofile_interval_ms, 1, 10);
+	CMD4(CCC_Integer, "d_luaprofile_segment", &g_luaprofile_segment_s, 60, 3600);
+	CMD4(CCC_Integer, "d_luaprofile_auto", &g_luaprofile_auto, 0, 1);
+#else
+	CMD4(CCC_Float, "g_font_scale_x", &g_fontWidthScale, 0.2f, 5.f);
+	CMD4(CCC_Float, "g_font_scale_y", &g_fontHeightScale, 0.2f, 5.f);
+	CMD3(CCC_Mask, "r_font_shadows", &g_fontFlags, 1u);
+#endif
 
 	// bone damage modifier
 	CMD4(CCC_Float, "g_hit_pwr_modif", &hit_modifier, .5f, 3.f);

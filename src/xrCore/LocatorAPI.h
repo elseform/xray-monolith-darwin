@@ -6,10 +6,12 @@
 #define LocatorAPIH
 #pragma once
 
+#ifdef _WIN32
 #pragma warning(push)
 #pragma warning(disable:4995)
 #include <io.h>
 #pragma warning(pop)
+#endif
 
 #include "LocatorAPI_defs.h"
 
@@ -75,6 +77,8 @@ private:
 	files_set m_files;
 	mutable xrSRWLock m_files_lock;
 	BOOL bNoRecurse;
+
+
 
 	xrCriticalSection m_auth_lock;
 	u64 m_auth_code;
@@ -157,6 +161,11 @@ public:
 	IWriter* w_open_ex(LPCSTR initial, LPCSTR N);
 	IC IWriter* w_open_ex(LPCSTR N) { return w_open_ex(0, N); }
 	void w_close(IWriter*& S);
+#ifdef __APPLE__
+	// Close S and report whether the file is complete on disk. A file whose open, write, flush or close
+	// failed is removed and never registered, so a half-written save cannot be listed or loaded.
+	bool w_commit(IWriter*& S);
+#endif
 
 	// Borrowed metadata for the legacy script API; invalidated by index mutation.
 	// File opens take their own metadata and mapping snapshots instead.
@@ -164,6 +173,7 @@ public:
 	const file* exist(LPCSTR path, LPCSTR name);
 	const file* exist(string_path& fn, LPCSTR path, LPCSTR name);
 	const file* exist(string_path& fn, LPCSTR path, LPCSTR name, LPCSTR ext);
+	bool TryLoad(const xr_string& File);
 
 	BOOL can_write_to_folder(LPCSTR path);
 	BOOL can_write_to_alias(LPCSTR path);
@@ -200,10 +210,16 @@ public:
 	void auth_runtime(void*);
 
 	void rescan_path(LPCSTR full_path, BOOL bRecurse);
+	xr_string fix_path(const xr_string& file);
+	BOOL file_find(LPCSTR full_name, FS_File& f);
 	// editor functions
 	void rescan_pathes();
 	void lock_rescan();
 	void unlock_rescan();
+#ifdef __APPLE__
+	size_t catalog_size() const;
+	void dump_mod_scan_catalog(const char* path) const;
+#endif
 };
 
 extern XRCORE_API CLocatorAPI* xr_FS;

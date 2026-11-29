@@ -1,0 +1,27 @@
+local MAIN_MENU_XML = {
+	[[ui\ui_mm_main.xml]],
+	[[ui\ui_mm_main_16.xml]],
+	[[ui\ui_mm_main_21.xml]],
+}
+
+function on_xml_read()
+	RegisterScriptCallback("on_xml_read", function(xml_file_name, xml_obj)
+		local is_main_menu = false
+		for _, file_name in ipairs(MAIN_MENU_XML) do
+			if xml_file_name == file_name then
+				is_main_menu = true
+				break
+			end
+		end
+		if not is_main_menu then
+			return
+		end
+
+		for _, node in ipairs(xml_obj:query("btn[name=btn_quit]")) do
+			xml_obj:setElementAttr(node, {caption = "ui_darwin_exit_game"})
+		end
+		for _, node in ipairs(xml_obj:query("btn[name=btn_originals]")) do
+			xml_obj:removeElement(node)
+		end
+	end)
+end

@@ -5,8 +5,10 @@
 #include "SoundRender_TargetA.h"
 #include "SoundRender_Environment.h"
 
+#ifndef __APPLE__
 #include "../xrEngine/pure.h"
 #include "../xrEngine/XR_IOConsole.h"
+#endif
 
 #include <AL/efx.h>
 
@@ -41,19 +43,21 @@ namespace soundSmoothingParams {
 	float power = 1.8;
 	int steps = 15;
 	float alpha = getAlpha();
-	IC float getAlpha() {
+	float getAlpha() {
 		return 2.0f / (steps + 1);
 	}
-	IC float getTimeDeltaSmoothing() {
+	float getTimeDeltaSmoothing() {
 		return alpha;
 		//return min(1.0f, alpha * (Device.fTimeDelta / steps));
 	}
-	IC float getSmoothedValue(float target, float current, float smoothing = getTimeDeltaSmoothing()) {
+	float getSmoothedValue(float target, float current, float smoothing = getTimeDeltaSmoothing()) {
 		return current + smoothing * (target - current);
 	}
 };
 
+#ifndef __APPLE__
 extern CConsole* Console;
+#endif
 
 CSoundRender_CoreA* SoundRenderA = nullptr;
 
@@ -369,6 +373,45 @@ void CSoundRender_CoreA::_initialize(int stage)
 {
 	if (stage == 0)
 	{
+#ifdef __APPLE__
+		if (!getenv("ALSOFT_CONF"))
+		{
+			string_path exe_path;
+			GetModuleFileNameA(NULL, exe_path, sizeof(exe_path));
+			char* last_slash = strrchr(exe_path, '/');
+			if (last_slash)
+				*last_slash = '\0';
+
+			string_path alsoft_path;
+			xr_sprintf(alsoft_path, "%s/alsoft_darwin.conf", exe_path);
+			if (access(alsoft_path, R_OK) == 0)
+			{
+				setenv("ALSOFT_CONF", alsoft_path, 0);
+			}
+			else
+			{
+				xr_sprintf(alsoft_path, "%s/alsoft.conf", exe_path);
+				if (access(alsoft_path, R_OK) == 0)
+				{
+					setenv("ALSOFT_CONF", alsoft_path, 0);
+				}
+				else if (xr_sprintf(alsoft_path, "%s/../Resources/alsoft_darwin.conf", exe_path),
+				         access(alsoft_path, R_OK) == 0)
+				{
+					// Application bundle: Contents/MacOS/<exe>, Contents/Resources beside it
+					setenv("ALSOFT_CONF", alsoft_path, 0);
+				}
+				else if (FS.exist(alsoft_path, "$fs_root$", "bin/alsoft_darwin.conf"))
+				{
+					setenv("ALSOFT_CONF", alsoft_path, 0);
+				}
+			}
+		}
+		if (const char* alsoft_active = getenv("ALSOFT_CONF"))
+		{
+			Msg("SOUND: OpenAL: Using configuration from '%s'", alsoft_active);
+		}
+#endif
 		pDeviceList = xr_new<ALDeviceList>();
 
 		if (0 == pDeviceList->GetNumDevices())
@@ -499,7 +542,11 @@ void CSoundRender_CoreA::_initialize(int stage)
 				char command[256] = {0};
 				Log("! SOUND: OpenAL: Max targets - ", tit);
 				sprintf(command, "snd_targets %d", tit);
+#ifdef __APPLE__
+                psSoundTargets = static_cast<int>(tit);
+#else
 				Console->Execute(command);
+#endif
 				T->_destroy();
 				xr_delete(T);
 				break;

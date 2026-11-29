@@ -1,0 +1,12 @@
+Texture2D<float> s_depth;
+Texture2D<float4> s_motion;
+uniform float4 temporal_jitter;
+
+#include "temporal_aux_common.h"
+
+// Depth-only P5 OutputAuxiliaries path when WorldMotionBlur is inactive.
+float main(float4 hpos : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
+{
+	int2 selected = temporal_select_nearest_same_class(s_depth, s_motion, uv, temporal_jitter.xy);
+	return s_depth.Load(int3(selected, 0));
+}

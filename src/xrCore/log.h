@@ -30,6 +30,10 @@ public:
 	static void EnableFastDebugLog();
 	static void InitLog();
 	static void FlushLog();
+#ifdef __APPLE__
+	// Drain queued records and flush the writer before immediate process exit.
+	static void FlushLogForExit();
+#endif
 	static void CloseLog();
 	static void SetImmediateMode(bool enable);
 

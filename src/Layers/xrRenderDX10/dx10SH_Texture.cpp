@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "../../xrEngine/darwin/texture_load_stats.h"
+#endif
 #pragma hdrstop
 
 #include "../xrRender/ResourceManager.h"
@@ -189,14 +192,7 @@ void CTexture::apply_load(u32 dwStage)
 #ifdef DEBUG
             Msg("* [TexReload] queued: %s", cName.c_str());
 #endif // DEBUG
-            CTexture* self = this;
-            static DWORD this_thread_id = 0;
-            this_thread_id = GetCurrentThreadId();
-            textures_load_tasks.run([self]()
-            {
-                if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-                self->Load();
-            });
+            QueueLoad();
         }
         // Bind nothing (or whatever is already there, e.g. mid-flight from an
         // in-flight Load()) for this call. apply_normal() waits out any in-flight
@@ -219,6 +215,31 @@ void CTexture::apply_load(u32 dwStage)
         bind(dwStage);
     }
 };
+
+void CTexture::QueueLoad()
+{
+	// One job per texture: apply_load() may call this on every bind until a worker
+	// starts, and Load() itself is not safe to run twice concurrently.
+	bool expected = false;
+	if (!loadQueued.compare_exchange_strong(expected, true, std::memory_order_acq_rel))
+		return;
+
+	// The job owns a reference, so releasing the last ref_texture while the job is
+	// still queued cannot delete the texture under it. When the job drops the final
+	// reference it leaves the texture registered rather than deleting it: a caller
+	// of _CreateTexture may be about to take a reference to it, and an unreferenced
+	// registered texture is already a normal state that _CreateTexture reuses.
+	dwReference.fetch_add(1, std::memory_order_relaxed);
+	CTexture* self = this;
+	const DWORD this_thread_id = GetCurrentThreadId();
+	textures_load_tasks.run([self, this_thread_id]()
+	{
+		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
+		self->Load();
+		self->loadQueued.store(false, std::memory_order_release);
+		self->dwReference.fetch_sub(1, std::memory_order_acq_rel);
+	});
+}
 
 void CTexture::ProcessStaging()
 {
@@ -272,7 +293,11 @@ void CTexture::ProcessStaging()
 		VERIFY(!"CTexture::ProcessStaging unsupported dimensions.");
 	}
 
+	#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+	xr_draw_dump::CopyResource(pTargetSurface, pSurface);
+	#else
 	HW.pContext->CopyResource(pTargetSurface, pSurface);
+	#endif
 	/*
 	for( int i=0; i<iNumSubresources; ++i)
 	{
@@ -305,12 +330,25 @@ void CTexture::ProcessStaging()
 
 void CTexture::Apply(u32 dwStage)
 {
+#ifdef __APPLE__
+	if (flags.bLoading)
+	{
+		xr_texload::counters.bindWaits.fetch_add(1, std::memory_order_relaxed);
+		xr_texload::Scope timing(xr_texload::BindWait);
+		while (flags.bLoading)
+			SwitchToThread();
+	}
+#else
 	PROF_WAIT_LOADING()
 	while (flags.bLoading)
 	{
 		SwitchToThread();
 	}
+#endif
 	dwLastUsedFrame = RDEVICE.dwFrame;
+#ifdef __APPLE__
+	dwLastUsedMs = RDEVICE.dwTimeContinual;
+#endif
 
 	if (flags.bLoadedAsStaging)
 		ProcessStaging();
@@ -484,11 +522,21 @@ void CTexture::apply_gif(u32 dwStage)
 
 void CTexture::apply_normal(u32 dwStage)
 {
+#ifdef __APPLE__
+	if (flags.bLoading)
+	{
+		xr_texload::counters.bindWaits.fetch_add(1, std::memory_order_relaxed);
+		xr_texload::Scope timing(xr_texload::BindWait);
+		while (flags.bLoading)
+			SwitchToThread();
+	}
+#else
 	PROF_WAIT_LOADING()
 	while (flags.bLoading)
 	{
 		SwitchToThread();
 	}
+#endif
 	//CHK_DX(HW.pDevice->SetTexture(dwStage,pSurface));
 	Apply(dwStage);
 };
@@ -503,6 +551,32 @@ void CTexture::Preload()
 	}
 	m_material = DEV->m_textures_description.GetMaterial(cName);
 }
+
+#ifdef __APPLE__
+// Video playback is not ported: a video texture that cannot be opened becomes a small opaque
+// black texture instead of a fatal error, so scripts that reference intro/loading videos still run.
+static void CreateVideoPlaceholder(ID3DBaseTexture** surface, ID3DShaderResourceView** view)
+{
+	ID3DTexture2D* texture = 0;
+	static const u32 black[4 * 4] = {0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000,
+		0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000,
+		0xFF000000};
+	D3D_TEXTURE2D_DESC desc;
+	ZeroMemory(&desc, sizeof(desc));
+	desc.Width = 4;
+	desc.Height = 4;
+	desc.MipLevels = 1;
+	desc.ArraySize = 1;
+	desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+	desc.SampleDesc.Count = 1;
+	desc.Usage = D3D_USAGE_IMMUTABLE;
+	desc.BindFlags = D3D_BIND_SHADER_RESOURCE;
+	D3D_SUBRESOURCE_DATA data = {black, 4 * 4, 0};
+	R_CHK(HW.pDevice->CreateTexture2D(&desc, &data, &texture));
+	*surface = texture;
+	R_CHK(HW.pDevice->CreateShaderResourceView(texture, 0, view));
+}
+#endif
 
 void CTexture::Load()
 {
@@ -550,7 +624,13 @@ void CTexture::Load()
 		if (!pTheora->Load(fn))
 		{
 			xr_delete(pTheora);
+#ifdef __APPLE__
+			Msg("! video texture '%s' skipped (video playback is not available), using a black placeholder", fn);
+			flags.MemoryUsage = 4 * 4 * 4;
+			CreateVideoPlaceholder(&pSurface, &m_pSRView);
+#else
 			FATAL("Can't open video stream");
+#endif
 		}
 		else
 		{
@@ -601,7 +681,13 @@ void CTexture::Load()
 		if (!pAVI->Load(fn))
 		{
 			xr_delete(pAVI);
+#ifdef __APPLE__
+			Msg("! video texture '%s' skipped (video playback is not available), using a black placeholder", fn);
+			flags.MemoryUsage = 4 * 4 * 4;
+			CreateVideoPlaceholder(&pSurface, &m_pSRView);
+#else
 			FATAL("Can't open video stream");
+#endif
 		}
 		else
 		{
@@ -729,7 +815,11 @@ void CTexture::Load()
 		// Normal texture
 		u32 mem = 0;
 		//pSurface = ::RImplementation.texture_load	(*cName,mem);
+#ifdef _EDITOR
+		pSurface = ::RImplementation.texture_load(*cName, mem);
+#else
 		pSurface = ::RImplementation.texture_load(*cName, mem, true);
+#endif
 
 		if (GetUsage() == D3D_USAGE_STAGING)
 		{

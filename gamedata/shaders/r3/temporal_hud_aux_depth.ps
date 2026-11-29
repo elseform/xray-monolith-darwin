@@ -1,0 +1,30 @@
+Texture2D<float> s_depth;
+Texture2D<float4> s_motion;
+Texture2D<float4> s_position;
+Texture2D<float4> s_heat;
+uniform float4 temporal_jitter;
+
+#include "temporal_aux_common.h"
+
+struct temporal_hud_aux_depth_out
+{
+	float4 position : SV_Target0;
+	float4 heat : SV_Target1;
+	float4 post_position : SV_Target2;
+	float output_depth : SV_Target3;
+	float depth : SV_Depth;
+};
+
+// Combined P5 pass when WorldMotionBlur is inactive: emits HUD/post auxiliaries
+// plus nearest same-class output_depth in a single 4-MRT + depth draw.
+temporal_hud_aux_depth_out main(float4 hpos : SV_Position, float2 uv : TEXCOORD0)
+{
+	TemporalAuxFootprint fp = temporal_sample_aux_footprint(s_depth, s_motion, uv, temporal_jitter.xy);
+	temporal_hud_aux_depth_out result;
+	result.position = s_position.Load(int3(fp.selected, 0));
+	result.heat = s_heat.Load(int3(fp.selected, 0));
+	result.post_position = s_position.Load(int3(fp.post_center, 0));
+	result.output_depth = fp.nearest;
+	result.depth = fp.farthest;
+	return result;
+}

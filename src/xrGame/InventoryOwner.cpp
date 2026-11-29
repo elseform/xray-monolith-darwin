@@ -202,7 +202,10 @@ void CInventoryOwner::load(IReader& input_packet)
 	CharacterInfo().load(input_packet);
 	load_data(m_game_name_str, input_packet);
 	load_data(m_money, input_packet);
-	if (this->object_id() != Actor()->object_id())
+	// An NPC can be loaded before the actor is spawned (Actor() is null then); only the actor itself
+	// keeps its name untranslated, and it has registered as the actor before it is loaded.
+	CActor* const actor = g_actor;
+	if (!actor || this->object_id() != actor->object_id())
 		m_game_name = TranslateName(m_game_name_str.c_str());
 }
 

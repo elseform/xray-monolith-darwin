@@ -2,7 +2,9 @@
 #pragma hdrstop
 #pragma warning(push)
 #pragma warning(disable:4995)
+#ifndef __APPLE__
 #include <xmmintrin.h>
+#endif
 #pragma warning(pop)
 
 #include "xrCDB.h"
@@ -19,6 +21,12 @@ public:
 	Fvector* verts;
 
 	ray_t ray;
+#ifdef __APPLE__
+	float32x4_t v_ray_pos;
+	float32x4_t v_ray_dir;
+	float32x4_t v_ray_dir_yzx;
+	float32x4_t v_ray_dir_zxy;
+#endif
 	float rRange;
 	float rRange2;
 
@@ -40,6 +48,14 @@ public:
 		ray.fwd_dir.set(D);
 		rRange = R;
 		rRange2 = R * R;
+#ifdef __APPLE__
+		// All three vectors are loaded as four lanes by the native triangle/box paths.
+		ray.pos.pad = ray.fwd_dir.pad = ray.inv_dir.pad = 0.f;
+		v_ray_pos = vld1q_f32(&ray.pos.x);
+		v_ray_dir = vld1q_f32(&ray.fwd_dir.x);
+		v_ray_dir_yzx = __builtin_shufflevector(v_ray_dir, v_ray_dir, 1, 2, 0, 3);
+		v_ray_dir_zxy = __builtin_shufflevector(v_ray_dir, v_ray_dir, 2, 0, 1, 3);
+#endif
 		if (!bSSE)
 		{
 			// for FPU - zero out inf
@@ -70,6 +86,11 @@ public:
 	// sse
 	ICF BOOL _box_sse(const Fvector& bCenter, const Fvector& bExtents, float& dist)
 	{
+#ifdef __APPLE__
+		const float32x4_t c = {bCenter.x, bCenter.y, bCenter.z, 0.0f};
+		const float32x4_t e = {bExtents.x, bExtents.y, bExtents.z, 0.0f};
+		return isect_sse_core(vsubq_f32(c, e), vaddq_f32(c, e), ray, dist);
+#else
 		aabb_t box;
 		/*
 			box.min.sub (bCenter,bExtents);	box.min.pad = 0;
@@ -84,8 +105,78 @@ public:
 		_mm_store_ps((float*)&box.max, _mm_add_ps(CN, EX));
 
 		return isect_sse(box, ray, dist);
+#endif
 	}
 
+#ifdef __APPLE__
+	IC bool _tri(u32* p, float& u, float& v, float& range)
+	{
+		const Fvector& p0 = verts[p[0]];
+		const Fvector& p1 = verts[p[1]];
+		const Fvector& p2 = verts[p[2]];
+
+		const float32x4_t v_p0 = {p0.x, p0.y, p0.z, 0.0f};
+		const float32x4_t v_p1 = {p1.x, p1.y, p1.z, 0.0f};
+		const float32x4_t v_p2 = {p2.x, p2.y, p2.z, 0.0f};
+
+		const float32x4_t edge1 = vsubq_f32(v_p1, v_p0);
+		const float32x4_t edge2 = vsubq_f32(v_p2, v_p0);
+
+		// pvec = ray.fwd_dir x edge2
+		const float32x4_t e2_zxy = __builtin_shufflevector(edge2, edge2, 2, 0, 1, 3);
+		const float32x4_t e2_yzx = __builtin_shufflevector(edge2, edge2, 1, 2, 0, 3);
+		const float32x4_t pvec   = vfmsq_f32(vmulq_f32(v_ray_dir_yzx, e2_zxy), v_ray_dir_zxy, e2_yzx);
+
+		const float det = vaddvq_f32(vmulq_f32(edge1, pvec));
+
+		if (bCull)
+		{
+			if (det < EPS) return false;
+
+			const float32x4_t tvec = vsubq_f32(v_ray_pos, v_p0);
+			const float u_val = vaddvq_f32(vmulq_f32(tvec, pvec));
+			if (u_val < 0.0f || u_val > det) return false;
+
+			const float32x4_t tvec_yzx  = __builtin_shufflevector(tvec, tvec, 1, 2, 0, 3);
+			const float32x4_t edge1_zxy = __builtin_shufflevector(edge1, edge1, 2, 0, 1, 3);
+			const float32x4_t tvec_zxy  = __builtin_shufflevector(tvec, tvec, 2, 0, 1, 3);
+			const float32x4_t edge1_yzx = __builtin_shufflevector(edge1, edge1, 1, 2, 0, 3);
+			const float32x4_t qvec      = vfmsq_f32(vmulq_f32(tvec_yzx, edge1_zxy), tvec_zxy, edge1_yzx);
+
+			const float v_val = vaddvq_f32(vmulq_f32(v_ray_dir, qvec));
+			if (v_val < 0.0f || (u_val + v_val) > det) return false;
+
+			const float r_val = vaddvq_f32(vmulq_f32(edge2, qvec));
+			const float inv_det = 1.0f / det;
+			range = r_val * inv_det;
+			u = u_val * inv_det;
+			v = v_val * inv_det;
+		}
+		else
+		{
+			if (det > -EPS && det < EPS) return false;
+
+			const float inv_det = 1.0f / det;
+			const float32x4_t tvec = vsubq_f32(v_ray_pos, v_p0);
+			const float u_val = vaddvq_f32(vmulq_f32(tvec, pvec)) * inv_det;
+			if (u_val < 0.0f || u_val > 1.0f) return false;
+
+			const float32x4_t tvec_yzx  = __builtin_shufflevector(tvec, tvec, 1, 2, 0, 3);
+			const float32x4_t edge1_zxy = __builtin_shufflevector(edge1, edge1, 2, 0, 1, 3);
+			const float32x4_t tvec_zxy  = __builtin_shufflevector(tvec, tvec, 2, 0, 1, 3);
+			const float32x4_t edge1_yzx = __builtin_shufflevector(edge1, edge1, 1, 2, 0, 3);
+			const float32x4_t qvec      = vfmsq_f32(vmulq_f32(tvec_yzx, edge1_zxy), tvec_zxy, edge1_yzx);
+
+			const float v_val = vaddvq_f32(vmulq_f32(v_ray_dir, qvec)) * inv_det;
+			if (v_val < 0.0f || (u_val + v_val) > 1.0f) return false;
+
+			range = vaddvq_f32(vmulq_f32(edge2, qvec)) * inv_det;
+			u = u_val;
+			v = v_val;
+		}
+		return true;
+	}
+#else
 	IC bool _tri(u32* p, float& u, float& v, float& range)
 	{
 		Fvector edge1, edge2, tvec, pvec, qvec;
@@ -130,6 +221,7 @@ public:
 		}
 		return true;
 	}
+#endif
 
 	void _prim(DWORD prim)
 	{
@@ -195,7 +287,11 @@ void _stab(const AABBNoLeafNode* node)
 	if (bSSE)
 	{
 		// Should help
+		#ifdef __APPLE__
+		__builtin_prefetch(node->GetNeg(), 0, 0);
+#else
 		_mm_prefetch((char*)node->GetNeg(), _MM_HINT_NTA);
+#endif
 
 	// use SSE
 	float d;
@@ -248,7 +344,7 @@ void COLLIDER::ray_query(const MODEL* m_def, const Fvector& r_start, const Fvect
 	const bool OptFirst   = ray_mode & OPT_ONLYFIRST;
 	const bool OptNearest = ray_mode & OPT_ONLYNEAREST;
 
-	cform_ray_collider RC(CPU::ID.feature && _CPU_FEATURE_SSE, !!(ray_mode&OPT_CULL), !!(ray_mode&OPT_ONLYFIRST), !!(ray_mode&OPT_ONLYNEAREST));
+	cform_ray_collider RC(!!(CPU::ID.feature & _CPU_FEATURE_SSE), !!(ray_mode&OPT_CULL), !!(ray_mode&OPT_ONLYFIRST), !!(ray_mode&OPT_ONLYNEAREST));
 	RC._init(this, m_def->verts, m_def->tris, r_start, r_dir, r_range);
 	RC._stab(N);
 }

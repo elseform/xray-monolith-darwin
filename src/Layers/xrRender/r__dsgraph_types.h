@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../xrCore/fixedmap.h"
+#include "temporal_composition.h"
 
 //#ifndef USE_MEMORY_MONITOR
 //#	define USE_DOUG_LEA_ALLOCATOR_FOR_RENDER
@@ -95,17 +96,23 @@ namespace R_dsgraph
         }
 	};
 
-#if defined(USE_DX10) || defined(USE_DX11)	//	DX10 needs shader signature to propperly bind deometry to shader
+#if defined(USE_DX11)	//	DX10 needs shader signature to propperly bind deometry to shader
 	using vs_type = SVS*;
 	using gs_type = ID3DGeometryShader*;
 #ifdef USE_DX11
 	using hs_type = ID3D11HullShader*;
 	using ds_type = ID3D11DomainShader*;
 #endif
-#else	//	USE_DX10
+#else
 	using vs_type = ID3DVertexShader*;
-#endif	//	USE_DX10
+#endif
+#if defined(__APPLE__) && defined(USE_DX11) && !defined(_EDITOR)
+	// Borrow the shader resource, as the vertex stage does. Visual shader passes
+	// own it until the scene queue is drained; the backend retains bound stages.
+	using ps_type = SPS*;
+#else
 	using ps_type = ID3DPixelShader*;
+#endif
 
 	template<typename T, bool Reverse>
 	using mapDSGraphItems = xr_vector<DSGraphItem<T, Reverse>, typename render_allocator::template helper<DSGraphItem<T, Reverse>>::result>;
@@ -148,7 +155,7 @@ namespace R_dsgraph
 		// Pointers to resources (previously keys in FixedMAPs)
         ID3DState* pState;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		gs_type pGS;
 #else
         u64 _unused_pad_gs;
@@ -169,14 +176,18 @@ namespace R_dsgraph
         RenderPacket(const DSGraphItem<u32, false>& _item, const SPass& pass) : item(_item)
         {
             // Extract resource pointers from shader pass (previously used as map keys)
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
             pVS = &*pass.vs;
             pGS = pass.gs->gs;
 #else
             pVS = pass.vs->vs;
 #endif
 
+#if defined(__APPLE__) && defined(USE_DX11) && !defined(_EDITOR)
+            pPS = pass.ps._get();
+#else
             pPS = pass.ps->ps;
+#endif
 
 #ifdef USE_DX11
             pHS = pass.hs->sh;
@@ -197,7 +208,7 @@ namespace R_dsgraph
 
             keyHigh |= ((u64)pState >> 4 & 0xFFFF) << 48;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
             keyHigh |= ((u64)pGS >> 4 & 0xFFFF) << 32;
 #endif
 
@@ -207,7 +218,9 @@ namespace R_dsgraph
 #endif
 
             keyLow |= ((u64)pVS >> 4 & 0xFFFF) << 48;
-            keyLow |= ((u64)pPS >> 4 & 0xFFFF) << 32;
+            // Preserve hardware-shader sorting even when the binding keeps
+            // resource identity for distinct native variants sharing DXBC.
+            keyLow |= ((u64)pass.ps->ps >> 4 & 0xFFFF) << 32;
             keyLow |= ((u64)pCS >> 4 & 0xFFFF) << 16;
             keyLow |= ((u64)pTextures >> 4 & 0xFFFF);
 
@@ -223,8 +236,22 @@ namespace R_dsgraph
 	using RenderQueue = xr_vector<RenderPacket, render_allocator::helper<RenderPacket>::result>;
 	using RenderQueueArray = xr_array<xr_array<RenderQueue, SHADER_PASSES_MAX>, 2>;
 
+	struct TemporalHUDItem
+	{
+		float distance, ssa;
+		float fov;
+		IRenderable* object;
+		dxRender_Visual* visual;
+		Fmatrix matrix;
+		ref_selement shader;
+		bool strict, scope, scope_stencil_writer;
+	};
+
 	struct DynamicSceneRgraph
 	{
+#ifdef __APPLE__
+		TemporalFrameQueue<TemporalHUDItem, xr_vector<TemporalHUDItem>> temporalHUD;
+#endif
 		template<typename T, bool Reverse1, bool Reverse2, bool Reverse3, bool Reverse4>
 		struct mapSorted
 		{
@@ -326,6 +353,9 @@ namespace R_dsgraph
 		template<bool free = true>
 		IC void clear_hud()
 		{
+#ifdef __APPLE__
+			temporalHUD.clear();
+#endif
 			if constexpr (free)
 			{
 				mapUI3D.clear_and_free();

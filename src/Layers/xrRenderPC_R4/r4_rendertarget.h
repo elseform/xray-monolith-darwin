@@ -1,7 +1,16 @@
 #pragma once
+#ifdef __APPLE__
+class IGame_Level;
+#endif
 
 #include "../xrRender/ColorMapManager.h"
 #include "../xrRender/light_db.h"
+#ifdef __APPLE__
+#include "../xrRender/hud_scene_snapshot.h"
+#include "darwin/r4_msc_pass.h"
+#include "darwin/temporal_frame_plan.h"
+#include "../xrRender/temporal_history.h"
+#endif
 class light;
 
 //#define DU_SPHERE_NUMVERTEX 92
@@ -16,8 +25,16 @@ class CRenderTarget : public IRender_Target
 private:
 	u32 dwWidth;
 	u32 dwHeight;
+	u32 dwSceneWidth = 0;
+	u32 dwSceneHeight = 0;
+	bool m_ui_output_space = false;
 	u32 dwAccumulatorClearMark;
 public:
+#ifdef __APPLE__
+	HudSceneSnapshot sorted_hud_scene;
+	ref_texture t_sorted_hud_scene;
+	CTexture* sorted_hud_scene_texture();
+#endif
 	enum eStencilOptimizeMode
 	{
 		SO_Light = 0,
@@ -60,6 +77,21 @@ public:
 	IBlender* b_hdr10_lens_flare_fgen;
 	IBlender* b_hdr10_lens_flare_blur;
 	IBlender* b_hdr10_lens_flare_upsample;
+#ifdef __APPLE__
+	IBlender* b_temporal_motion = nullptr;
+	IBlender* b_temporal_hud = nullptr;
+	IBlender* b_temporal_output_aux = nullptr;
+	IBlender* b_temporal_distort = nullptr;
+	IBlender* b_temporal_sharpen = nullptr;
+	IBlender* b_temporal_reactive = nullptr;
+	IBlender* b_temporal_fog_holdout = nullptr;
+	IBlender* b_temporal_world_composite = nullptr;
+	IBlender* b_temporal_world_motion = nullptr;
+	IBlender* b_temporal_distort_composite = nullptr;
+	IBlender* b_temporal_scope_blur = nullptr;
+	IBlender* b_temporal_late_mask = nullptr;
+	IBlender* b_temporal_p11_exclude = nullptr;
+#endif
 
 	IBlender* b_blur;
 	IBlender* b_dof;
@@ -104,11 +136,159 @@ public:
 	// MRT-path
 	ref_rt rt_Depth; // Z-buffer like - initial depth
 	ref_rt rt_MSAADepth; // z-buffer for MSAA deferred shading
+#ifndef __APPLE__
+	ref_rt rt_SceneDepth; // non-MSAA scene-sized depth buffer when scene != output
+#endif
 	ref_rt rt_Generic_0_r; // MRT generic 0
 	ref_rt rt_Generic_1_r; // MRT generic 1
 	ref_rt rt_Generic;
 	ref_rt rt_Position; // 64bit,	fat	(x,y,z,?)				(eye-space)
 	ref_rt rt_Color; // 64/32bit,fat	(r,g,b,specular-gloss)	(or decompressed MET-8-8-8-8)
+#ifdef __APPLE__
+    // One owner for the existing allocations and main-view temporal state.
+    // Scope/PiP and frame-generation histories are deliberately external.
+    struct TemporalResources
+    {
+        ref_rt sceneDepth;
+        ref_rt depth, motion, reactive;
+        // Three-slot output-resolution color pool (sceneOutput + color + postScratch,
+        // all at scene_fmt) shared across P4->P6->P7->P8->P9->P10->P11->P12.
+        ref_rt sceneOutput, color, postScratch;
+        ref_rt lateDepth, position, postPosition, heat, distort;
+        ref_rt outputDepth, outputMotion, outputFlags;
+        ref_rt distortionScene;
+        // Lazily allocated optional feature targets (persistent once created).
+        ref_rt fogQuarter, fogHalf, fogHoldout;
+        ref_rt worldMotion;
+        ref_rt scopeBlurH, scopeBlur, scopeExclusion, fallbackBloomScratch;
+        ref_rt blurHalfH, blurHalf, blurQuarterH, blurQuarter, blurEighthH, blurEighth;
+        ref_rt hdrBloomSource, hdrFlareSource;
+        HudSceneSnapshot reactiveSnapshot;
+        ref_texture reactiveSnapshotTexture;
+        r4_temporal::FramePlan plan;
+        bool planValid = false;
+        u32 planFrame = u32(-1), reactiveFrame = u32(-1), auxFrame = u32(-1), outputAuxFrame = u32(-1), inputsFrame = u32(-1);
+        u32 worldMotionFrame = u32(-1);
+        bool submit = false, lateDepthBuilt = false, outputMotionFlagsBuilt = false;
+        xr_temporal::History history;
+        u32 jitterFrame = u32(-1), reconstructedFrame = u32(-1);
+        float jitterX = 0.f, jitterY = 0.f;
+        IGame_Level* level = nullptr;
+        Fvector camera = {}, direction = {};
+        float fov = 0;
+        bool cameraValid = false;
+        Fmatrix acceptedView, acceptedProject, currentView, currentProject;
+        Fmatrix currentVP, previousVP;
+        Fvector4 acceptedWind = {};
+        Fvector4 acceptedGrassPosition[16] = {}, acceptedGrassDirection[16] = {};
+        unsigned resetReasons = xr_temporal::Created;
+        u32 inputAllocationWidth = 0, inputAllocationHeight = 0;
+        Fvector4 reactiveContract = {};
+        bool settingsInitialized = false;
+        unsigned latePlan = 0;
+        bool outputPost = false, sharpened = false, sceneScreenRes = false;
+        bool outputDistort = false, lateOutput = false, lateExcludeActive = false;
+        ref_rt currentPostScene, currentPostColor, currentPostScratch;
+    } temporal;
+    void temporal_plan_begin();
+    void temporal_plan_phase(r4_temporal::Phase phase) const;
+    void temporal_plan_check(r4_temporal::Phase phase, r4_temporal::Resource resource,
+        const ref_rt& target, D3DFORMAT legacy_format = D3DFMT_UNKNOWN) const;
+    ref_rt temporal_other_color(const ref_rt& exclude_a, const ref_rt& exclude_b = ref_rt()) const;
+    bool temporal_ensure_prepare_targets();
+    bool temporal_ensure_world_motion();
+    bool temporal_ensure_scope_blur();
+    bool temporal_ensure_scope_exclusion();
+    bool temporal_ensure_fog_targets();
+    bool temporal_ensure_fallback_bloom();
+    bool temporal_ensure_blur_targets();
+    bool temporal_ensure_hdr_bloom();
+    bool temporal_ensure_hdr_flare();
+    ref_rt& temporal_post_scene();
+    ref_rt& temporal_post_color();
+    ref_rt& temporal_post_scratch();
+    ref_rt& temporal_post_blur_h_2();
+    ref_rt& temporal_post_blur_2();
+    ref_rt& temporal_post_blur_h_4();
+    ref_rt& temporal_post_blur_4();
+    ref_rt& temporal_post_blur_h_8();
+    ref_rt& temporal_post_blur_8();
+    void temporal_set_post_element(ShaderElement* element, u32 pass = 0);
+	bool temporal_post_ready() const;
+	void temporal_build_aux(bool build_output_aux = true, bool build_late_depth = true, bool build_output_motion_flags = true);
+	static inline void discard_rt(ID3DRenderTargetView* rt)
+	{
+#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+		if (rt && HW.pContext)
+			HW.pContext->DiscardView(rt);
+#else
+		(void)rt;
+#endif
+	}
+	static inline void discard_rt(const ref_rt& rt)
+	{
+		if (rt)
+			discard_rt(rt->pRT);
+	}
+	static inline void discard_zb(ID3DDepthStencilView* zb)
+	{
+#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+		if (zb && HW.pContext)
+			HW.pContext->DiscardView(zb);
+#else
+		(void)zb;
+#endif
+	}
+	bool temporal_resample_distort();
+	void temporal_sharpen_scene();
+	void temporal_composite_world(bool do_sunshafts, bool do_fog, bool apply_sharpen = false);
+	bool temporal_prepare_world_motion();
+	void temporal_compose_distortion();
+	void temporal_prepare_scope_blur(const ref_rt& scene);
+	void temporal_fakescope();
+	void temporal_mark_scope_mask(float cx, float cy, float radius, float aspect);
+	void temporal_mark_stencil_mask();
+	void temporal_restore_excluded(const ref_rt& pre, const ref_rt& dst);
+	void temporal_mask_bloom_excluded(const ref_rt& bloom_rt);
+	void temporal_timing_mark(int stage);
+	void temporal_timing_shutdown();
+	bool temporal_late_ready() const;
+	void temporal_compose_late(bool reconstructed, ref_rt& image);
+	void temporal_present_end(bool restore_backbuffer = true);
+	bool phase_ssfx_fog_extract();
+	bool pp_one_to_one = false;
+	void temporal_choose_scene_size();
+	void temporal_create_targets();
+	void temporal_apply_jitter();
+    void temporal_finish_frame();
+    void temporal_reset_handoff(unsigned reason, const char* description);
+	void temporal_jitter_hud();
+	bool temporal_prepare(bool frame_generation = false);
+	bool temporal_reject(const char* reason);
+	bool temporal_upscale();
+	CTexture* temporal_prepare_reactive();
+	void temporal_build_reactive(CTexture& snapshot);
+    struct FrameGenerationSlot
+    {
+        ID3D11Texture2D *color = nullptr, *depth = nullptr, *motion = nullptr, *ui = nullptr, *output = nullptr;
+        u64 generation = 0, frame = 0, retire_frame = 0;
+        bool pending = false;
+        ~FrameGenerationSlot() {
+            _RELEASE(color); _RELEASE(depth); _RELEASE(motion); _RELEASE(ui); _RELEASE(output);
+        }
+    } frame_gen_slots[4];
+    int frame_gen_history = -1, frame_gen_capture_slot = -1;
+    bool frame_gen_capture_busy = false;
+    bool frame_gen_history_gap = false;
+    u32 frame_gen_capture_frame = 0;
+    double frame_gen_time = 0, frame_gen_capture_time = 0, frame_gen_delta = 0;
+    IGame_Level* frame_gen_level = nullptr;
+    Fvector frame_gen_position, frame_gen_direction;
+    float frame_gen_fov = 0;
+    void frame_generation_capture();
+    void frame_generation_present();
+    void frame_generation_reset(const char* reason);
+#endif
 
 	//--DSR-- HeatVision_start
 	ref_rt rt_Heat;
@@ -188,6 +368,12 @@ public:
 	ref_rt rt_ssfx_water_waves;
 	ref_rt rt_ssfx_ao;
 	ref_rt rt_ssfx_il;
+#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+	ref_rt rt_ssfx_ao_hist;
+	ref_rt rt_ssfx_il_hist;
+	bool ssfx_ao_parity = false;
+	bool ssfx_il_parity = false;
+#endif
 
 	ref_rt rt_ssfx_sss;
 	ref_rt rt_ssfx_sss_ext;
@@ -345,6 +531,21 @@ private:
 	ref_shader s_hdr10_lens_flare_fgen;
 	ref_shader s_hdr10_lens_flare_blur;
 	ref_shader s_hdr10_lens_flare_upsample;
+#ifdef __APPLE__
+	ref_shader s_temporal_motion;
+	ref_shader s_temporal_hud;
+	ref_shader s_temporal_output_aux;
+	ref_shader s_temporal_distort;
+	ref_shader s_temporal_sharpen;
+	ref_shader s_temporal_reactive;
+	ref_shader s_temporal_fog_holdout;
+	ref_shader s_temporal_world_composite;
+	ref_shader s_temporal_world_motion;
+	ref_shader s_temporal_distort_composite;
+	ref_shader s_temporal_scope_blur;
+	ref_shader s_temporal_late_mask;
+	ref_shader s_temporal_p11_exclude;
+#endif
 
 	// Luminance
 	ref_shader s_luminance;
@@ -417,13 +618,20 @@ public:
 	void u_setrt(const ref_rt& _1, const ref_rt& _2, ID3DDepthStencilView* zb);
 	void u_setrt(u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2, ID3DRenderTargetView* _3,
 	             ID3DDepthStencilView* zb);
+	void u_setrt(u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2, ID3DRenderTargetView* _3,
+	             ID3DRenderTargetView* _4, ID3DDepthStencilView* zb);
 	void u_calc_tc_noise(Fvector2& p0, Fvector2& p1);
-	void u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1);
+	void u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1, u32 tex_w = 0, u32 tex_h = 0,
+	                          bool force_unblurred = false);
 	BOOL u_need_PP();
 	bool u_need_CM();
 	BOOL u_DBT_enable(float zMin, float zMax);
 	void u_DBT_disable();
+	#ifdef __APPLE__
+	bool phase_sunshafts(bool extract_only = false);
+#else
 	void phase_sunshafts();
+#endif
 	void phase_blur();
 	void phase_pp_bloom();
 	void phase_dof();
@@ -470,8 +678,8 @@ public:
 	void set_viewport_size(ID3DDeviceContext* dev, float w, float h);
 
 	// HDR10
-	void phase_hdr10_bloom();
-	void phase_hdr10_lens_flare();
+	void phase_hdr10_bloom(const ref_rt* source = nullptr, const ref_rt* filtered = nullptr, const ref_rt* destination = nullptr);
+	void phase_hdr10_lens_flare(const ref_rt* source = nullptr, const ref_rt* filtered = nullptr, const ref_rt* destination = nullptr);
 
 	//	Generates min/max sm
 	void create_minmax_SM();
@@ -507,7 +715,7 @@ public:
 	void phase_combine();
 	void phase_combine_volumetric();
 	void phase_ui_3d_icons_postprocess();
-	void phase_pp();
+	void phase_pp(const ref_rt* image = nullptr);
 
 	virtual void set_blur(float f) { param_blur = f; }
 	virtual void set_gray(float f) { param_gray = f; }
@@ -522,6 +730,28 @@ public:
 
 	virtual u32 get_width() { return dwWidth; }
 	virtual u32 get_height() { return dwHeight; }
+	virtual u32 get_scene_width() override { return dwSceneWidth ? dwSceneWidth : dwWidth; }
+	virtual u32 get_scene_height() override { return dwSceneHeight ? dwSceneHeight : dwHeight; }
+	u32 get_post_width() const
+	{
+#ifdef __APPLE__
+		if (temporal.outputPost) return Device.dwWidth;
+#endif
+		return dwSceneWidth ? dwSceneWidth : dwWidth;
+	}
+	u32 get_post_height() const
+	{
+#ifdef __APPLE__
+		if (temporal.outputPost) return Device.dwHeight;
+#endif
+		return dwSceneHeight ? dwSceneHeight : dwHeight;
+	}
+	u32 get_post_pyramid_width() const { return get_post_width(); }
+	u32 get_post_pyramid_height() const { return get_post_height(); }
+	virtual bool use_scene_screen_res() override;
+	// UI geometry drawn into an intermediate (scene-sized) target keeps output-space pixel coordinates.
+	void set_ui_output_space(bool v) { m_ui_output_space = v; }
+	ID3DDepthStencilView* get_scene_zb();
 
 	virtual void set_cm_imfluence(float f) { param_color_map_influence = f; }
 	virtual void set_cm_interpolate(float f) { param_color_map_interpolate = f; }

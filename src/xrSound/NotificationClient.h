@@ -1,4 +1,19 @@
 #pragma once
+#ifdef __APPLE__
+#include <CoreAudio/CoreAudio.h>
+class CSoundRender_Core;
+class CNotificationClient
+{
+public:
+    explicit CNotificationClient(CSoundRender_Core* owner);
+    ~CNotificationClient();
+private:
+    static OSStatus changed(AudioObjectID, UInt32, const AudioObjectPropertyAddress*, void*);
+    CSoundRender_Core* owner;
+    bool defaultListener = false;
+    bool devicesListener = false;
+};
+#else
 #include <mmdeviceapi.h>
 #include <endpointvolume.h>
 
@@ -47,3 +62,4 @@ private:
     IMMDeviceEnumerator* m_pEnumerator;
     bool m_bComInitialized;
 };
+#endif

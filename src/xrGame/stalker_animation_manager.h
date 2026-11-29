@@ -24,6 +24,7 @@ class CStalkerAnimationData;
 class CStalkerAnimationManager
 {
 public:
+	virtual ~CStalkerAnimationManager() = default;
 	typedef xr_deque<CStalkerAnimationScript> SCRIPT_ANIMATIONS;
 	typedef MonsterSpace::EMovementDirection EMovementDirection;
 	typedef MonsterSpace::EBodyState EBodyState;

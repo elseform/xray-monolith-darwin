@@ -53,6 +53,11 @@ CFontManager& mngr()
 }
 
 // hud font
+CGameFont* GetFontCustom(LPCSTR section)
+{
+	return mngr().InitializeCustomFont(section);
+}
+
 CGameFont* GetFontSmall()
 {
 	return mngr().pFontStat;
@@ -202,6 +207,7 @@ void CUIWindow::script_register(lua_State* L)
 		def("ClrSetG", &ClrSetG),
 		def("ClrSetB", &ClrSetB),
 
+		def("GetFontCustom", &GetFontCustom),
 		def("GetFontSmall", &GetFontSmall),
 		def("GetFontMedium", &GetFontMedium),
 		def("GetFontDI", &GetFontDI),

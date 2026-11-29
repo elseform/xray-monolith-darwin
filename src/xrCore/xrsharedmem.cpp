@@ -1,7 +1,11 @@
 #include "stdafx.h"
 #pragma hdrstop
 
+#ifdef __APPLE__
+#include <malloc/malloc.h>
+#else
 #include <malloc.h>
+#endif
 #include <string_view>
 
 using namespace std;
@@ -77,7 +81,11 @@ s64 smem_container::stat_economy(size_t* memory_usage)
 	// Robin Hood owns malloc allocations, including old tables reused by its node
 	// pool. Query them directly instead of estimating a fixed cost per live entry.
 	size_t used = sizeof(*this) + container.allocated_bytes([](void* allocation) {
+#ifdef __APPLE__
+		return malloc_size(allocation);
+#else
 		return _msize(allocation);
+#endif
 	});
 #else
 	size_t used = sizeof(*this) + index_bytes;

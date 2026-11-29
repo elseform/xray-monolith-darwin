@@ -20,6 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE
 // OR OTHER DEALINGS IN THE SOFTWARE.
 #include "luabind_api.h"
+#include <cstdio>
 #include <luabind/lua_include.hpp>
 #include <luabind/luabind.hpp>
 #include <luabind/detail/class_registry.hpp>
@@ -227,7 +228,14 @@ namespace luabind { namespace detail {
 		//if (m_classes.find(info) != m_classes.end())
 		//	Msg("*FATAL*: you are trying to register a class twice [%s]", crep->name()); //To XRay Log
 
+#ifdef __APPLE__
+        // The Windows release build compiles this assert out, so a class registered twice (the
+        // later registration wins) is tolerated there; keep that behaviour and say so in the log.
+        if (m_classes.find(info) != m_classes.end())
+            fprintf(stderr, "luabind: class registered twice, later wins: %s (type %s)\n", crep->name(), info->name());
+#else
         assert((m_classes.find(info) == m_classes.end()) && "you are trying to register a class twice");
+#endif
         m_classes[info] = crep;
     }
 

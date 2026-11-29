@@ -11,7 +11,7 @@
 #endif
 
 
-#ifndef _EDITOR
+#if !defined(_EDITOR) || defined(XR_EDITOR_NEW)
 class IRender_interface;
 extern XRAPI_API IRender_interface* Render;
 
@@ -27,11 +27,8 @@ extern XRAPI_API xr_token* vid_mode_token;
 class IUIRender;
 extern XRAPI_API IUIRender* UIRender;
 
-
-#ifndef	_EDITOR
 class CGameMtlLibrary;
 extern XRAPI_API CGameMtlLibrary* PGMLib;
-#endif
 
 class IDebugRender;
 extern XRAPI_API IDebugRender*	DRender;

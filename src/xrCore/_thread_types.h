@@ -1,8 +1,26 @@
 #pragma once
 
+#ifdef __APPLE__
+#include <oneapi/tbb/task_group.h>
+#include <oneapi/tbb/parallel_for.h>
+#include <oneapi/tbb/parallel_for_each.h>
+#include <oneapi/tbb/parallel_sort.h>
+#include <oneapi/tbb/concurrent_unordered_map.h>
+#include <oneapi/tbb/concurrent_vector.h>
+namespace concurrency { using namespace oneapi::tbb; }
+#elif defined(_MSC_VER)
 #include <ppl.h>
 #include <concurrent_unordered_map.h>
 #include <concurrent_vector.h>
+#else
+#include "tbb/compat/ppl.h"
+#include "tbb/parallel_sort.h"
+#include "tbb/concurrent_unordered_map.h"
+#include "tbb/concurrent_vector.h"
+namespace concurrency {
+    using namespace tbb;
+}
+#endif
 #include <atomic>
 #include <functional>
 #include <algorithm>
@@ -15,7 +33,21 @@ using xr_atomic_s32 = std::atomic_int;
 using xr_atomic_bool = std::atomic_bool;
 
 // Tasks Redefinition
-#if defined(XRCORE_PROFILER) && defined(PROFILER_OPTICK) && XRCORE_PROFILER == PROFILER_OPTICK
+#ifdef __APPLE__
+// The native adapter drains pending work without making owner destructors throw.
+// This is a Darwin fallback, not PPL destructor parity: both raw PPL and oneTBB
+// require explicit waits. Owners must wait before destroying task dependencies;
+// explicit wait() also remains the place where worker exceptions propagate.
+class xr_task_group : public concurrency::task_group
+{
+public:
+	~xr_task_group() noexcept
+	{
+		try { wait(); }
+		catch (...) {}
+	}
+};
+#elif defined(XRCORE_PROFILER) && defined(PROFILER_OPTICK) && XRCORE_PROFILER == PROFILER_OPTICK
 #include "profiler.h"
 #define XR_PROFILER_WORKERS
 

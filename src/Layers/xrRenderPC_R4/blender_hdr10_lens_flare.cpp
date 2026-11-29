@@ -17,6 +17,12 @@ void CBlender_hdr10_lens_flare_downsample::Compile(CBlender_Compile& C)
 		case 0: {
 			C.r_dx10Texture("s_hdr10_game", r2_RT_generic0);
 		} break;
+		case 1: {
+			C.r_dx10Texture("s_hdr10_game", r2_RT_temporal_color);
+		} break;
+		case 2: {
+			C.r_dx10Texture("s_hdr10_game", r2_RT_temporal_aux);
+		} break;
     }
 
 	C.r_dx10Sampler("smp_rtlinear");
@@ -84,14 +90,35 @@ void CBlender_hdr10_lens_flare_upsample::Compile(CBlender_Compile& C)
     {
 		case 0: {
 			C.r_dx10Texture("s_hdr10_halfres", r4_RT_HDR10_halfres0);
+			C.r_dx10Texture("s_hdr10_game", r2_RT_generic0);
 		} break;
 
 		case 1: {
 			C.r_dx10Texture("s_hdr10_halfres", r4_RT_HDR10_halfres1);
+			C.r_dx10Texture("s_hdr10_game", r2_RT_generic0);
+		} break;
+
+		case 2: {
+			C.r_dx10Texture("s_hdr10_halfres", r4_RT_HDR10_halfres0);
+			C.r_dx10Texture("s_hdr10_game", r2_RT_temporal_color);
+		} break;
+
+		case 3: {
+			C.r_dx10Texture("s_hdr10_halfres", r4_RT_HDR10_halfres1);
+			C.r_dx10Texture("s_hdr10_game", r2_RT_temporal_color);
+		} break;
+
+		case 4: {
+			C.r_dx10Texture("s_hdr10_halfres", r4_RT_HDR10_halfres0);
+			C.r_dx10Texture("s_hdr10_game", r2_RT_temporal_aux);
+		} break;
+
+		case 5: {
+			C.r_dx10Texture("s_hdr10_halfres", r4_RT_HDR10_halfres1);
+			C.r_dx10Texture("s_hdr10_game", r2_RT_temporal_aux);
 		} break;
     }
 
-	C.r_dx10Texture("s_hdr10_game", r2_RT_generic0);
 	C.r_dx10Sampler("smp_rtlinear");
 	C.r_End();
 }

@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#endif
 #include "resource.h"
 #include "dedicated_server_only.h"
 
@@ -7,7 +10,11 @@
 # include "engine_impl.hpp"
 #endif // #ifdef INGAME_EDITOR
 
+#ifdef __APPLE__
+extern void xr_device_install_window_callbacks();
+#else
 extern LRESULT CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
+#endif
 
 #ifdef INGAME_EDITOR
 void CRenderDevice::initialize_editor()
@@ -46,6 +53,32 @@ PROTECT_API void CRenderDevice::Initialize()
 #endif // #ifdef INGAME_EDITOR
 
 	// Unless a substitute hWnd has been specified, create a window to render into
+#ifdef __APPLE__
+	if (m_hWnd == NULL)
+	{
+		xr_device_install_window_callbacks();
+		xr_window_desc desc = {};
+		desc.title = "S.T.A.L.K.E.R.: Anomaly";
+		desc.mode = xr_window_mode_windowed;
+		desc.monitor = -1;
+		desc.render_width = 640;
+		desc.render_height = 480;
+		m_hWnd = xr_window_create(&desc);
+		R_ASSERT(m_hWnd);
+	}
+
+	// Save window properties (the window has no frame style or bounds of its own to read back)
+	m_dwWindowStyle = 0;
+	{
+		int w = 0, h = 0;
+		xr_window_get_client_size(m_hWnd, &w, &h);
+		m_rcWindowBounds.left = 0;
+		m_rcWindowBounds.top = 0;
+		m_rcWindowBounds.right = w;
+		m_rcWindowBounds.bottom = h;
+		m_rcWindowClient = m_rcWindowBounds;
+	}
+#else
 	if (m_hWnd == NULL)
 	{
 		const char* wndclass = "_XRAY_1.5";
@@ -81,6 +114,7 @@ PROTECT_API void CRenderDevice::Initialize()
 	m_dwWindowStyle = GetWindowLong(m_hWnd, GWL_STYLE);
 	GetWindowRect(m_hWnd, &m_rcWindowBounds);
 	GetClientRect(m_hWnd, &m_rcWindowClient);
+#endif
 
 	/*
 	if (strstr(lpCmdLine,"-gpu_sw")!=NULL) HW.Caps.bForceGPU_SW = TRUE;

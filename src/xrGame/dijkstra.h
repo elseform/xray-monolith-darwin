@@ -12,51 +12,51 @@
 #include "data_storage_constructor.h"
 
 template <
-	typename _dist_type,
+	typename _DistType,
 	typename _priority_queue,
 	typename _vertex_manager,
 	typename _vertex_allocator,
 	bool euclidian_heuristics = true,
 	typename _data_storage_base = CVertexPath<euclidian_heuristics>,
-	template <typename _T> class _vertex = CEmptyClassTemplate,
+	template <typename> class _vertex = CEmptyClassTemplate,
 	template <
-		typename _1,
-		typename _2
+		typename,
+		typename
 	>
 	class _builder_allocator_constructor = CBuilderAllocatorConstructor,
 	template <
-		typename _1,
-		typename _2,
-		typename _3,
+		typename,
+		typename,
+		typename,
 		template <
-			typename _1,
-			typename _2
+			typename,
+			typename
 		>
-		class _4
+		class
 	>
 	class _manager_builder_allocator_constructor = CManagerBuilderAllocatorConstructor,
 	template <
-		typename _algorithm,
-		typename _manager,
-		typename _builder,
-		typename _allocator,
-		template <typename _T> class _vertex,
+		typename,
+		typename,
+		typename,
+		typename,
+		template <typename> class,
 		template <
-			typename _1,
-			typename _2
+			typename,
+			typename
 		>
-		class _builder_allocator_constructor = CBuilderAllocatorConstructor,
+		class = CBuilderAllocatorConstructor,
 		template <
-			typename _1,
-			typename _2,
-			typename _3,
+			typename,
+			typename,
+			typename,
 			template <
-				typename _1,
-				typename _2
+				typename,
+				typename
 			>
-			class _4
+			class
 		>
-		class _manager_builder_allocator_constructor = CManagerBuilderAllocatorConstructor
+		class = CManagerBuilderAllocatorConstructor
 	>
 	class _data_storage_constructor = CDataStorageConstructor,
 	typename _iteration_type = u32
@@ -67,17 +67,17 @@ public:
 	template <typename T1>
 	struct _Vertex : public _vertex<T1>
 	{
-		typedef _dist_type _dist_type;
+		typedef _DistType _dist_type;
 
-		_dist_type _f;
+		_DistType _f;
 		T1* _back;
 
-		IC _dist_type& f()
+		IC _DistType& f()
 		{
 			return (_f);
 		}
 
-		IC const _dist_type& f() const
+		IC const _DistType& f() const
 		{
 			return (_f);
 		}

@@ -202,6 +202,12 @@ void CCF_Skeleton::BuildState()
 					Msg("! ERROR: bone_id=[%d], world_pos[%f,%f,%f]", I->elem_id, VPUSH(TW.c));
 					Msg("visual name %s", owner->cNameVisual().c_str());
 					Msg("object name %s", owner->cName().c_str());
+					// Darwin diagnostic: tells a torn read (lock not owned, other thread) from a bone that is
+					// really scaled to zero (all three bone-matrix axes near 0 at every occurrence).
+					Msg("! ERROR: bone '%s' lock_owned=%d thread=%u frame=%u bone_axes[%f %f %f] world_axes[%f %f %f]",
+					    K->LL_BoneName_dbg(I->elem_id), g.owns_lock() ? 1 : 0, (u32)GetCurrentThreadId(), Device.dwFrame,
+					    Mbone.i.magnitude(), Mbone.j.magnitude(), Mbone.k.magnitude(),
+					    TW.i.magnitude(), TW.j.magnitude(), TW.k.magnitude());
 #ifdef DEBUG
                 Msg(dbg_object_full_dump_string(owner).c_str());
 #endif //#ifdef DEBUG

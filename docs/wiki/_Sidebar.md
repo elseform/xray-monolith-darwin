@@ -1,0 +1,18 @@
+**Darwin wiki**
+
+- [Home](https://github.com/elseform/xray-monolith-darwin/wiki/Home)
+- [Launcher and setup](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#first-launch)
+- [Mods and MO2](https://github.com/elseform/xray-monolith-darwin/wiki/Mods)
+- [ModOverlay](https://github.com/elseform/xray-monolith-darwin/wiki/ModOverlay)
+- [Graphics](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics)
+- [Input](https://github.com/elseform/xray-monolith-darwin/wiki/Input)
+- [Console and F11](https://github.com/elseform/xray-monolith-darwin/wiki/Console)
+- [Troubleshooting](https://github.com/elseform/xray-monolith-darwin/wiki/Troubleshooting)
+- [Performance and telemetry](https://github.com/elseform/xray-monolith-darwin/wiki/Performance)
+- [Port architecture](https://github.com/elseform/xray-monolith-darwin/wiki/Architecture)
+- [Shaders and native Metal](https://github.com/elseform/xray-monolith-darwin/wiki/Shaders)
+- [MetalFX implementation](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics#native-metalfx)
+- [ARM64 kernels](https://github.com/elseform/xray-monolith-darwin/wiki/Architecture#arm64-kernels)
+- [Darwin editors](https://github.com/elseform/xray-monolith-darwin/wiki/Editors)
+- [Benchmark results](https://github.com/elseform/xray-monolith-darwin/wiki/bench_results)
+- [Credits](https://github.com/elseform/xray-monolith-darwin/wiki/Credits)

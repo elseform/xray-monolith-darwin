@@ -774,6 +774,32 @@ public:
 	}
 };
 
+class CCC_DemoEdit : public IConsole_Command
+{
+public:
+	CCC_DemoEdit(LPCSTR N) : IConsole_Command(N)
+	{
+	};
+
+	virtual void Execute(LPCSTR args)
+	{
+		if (!args || !*args)
+		{
+			Msg("not enough parameters. e.g. demo_edit [filename]");
+			return;
+		}
+		Console->Hide();
+
+		LPSTR fn_;
+		STRCONCAT(fn_, args, ".xrdemo");
+		string_path fn;
+		FS.update_path(fn, "$game_saves$", fn_);
+
+		auto pDemoRecord = xr_new<CDemoRecord>(fn, &pDemoRecords, FALSE, 60 * 60 * 1000, FALSE, TRUE);
+		g_pGameLevel->Cameras().AddCamEffector(pDemoRecord);
+	}
+};
+
 class CCC_DemoRecordReturnCtrlInputs : public IConsole_Command
 {
 public:
@@ -2744,6 +2770,7 @@ void CCC_RegisterCommands()
 	//#ifndef MASTER_GOLD
 	CMD1(CCC_DemoPlay, "demo_play");
 	CMD1(CCC_DemoRecord, "demo_record");
+	CMD1(CCC_DemoEdit, "demo_edit");
 	CMD1(CCC_DemoRecordBlockedInput, "demo_record_blocked_input");
 	CMD1(CCC_DemoRecordStop, "demo_record_stop");
 	CMD1(CCC_DemoRecordReturnCtrlInputs, "demo_record_return_ctrl_inputs");
@@ -2899,7 +2926,7 @@ void CCC_RegisterCommands()
 	/* AVO: changing restriction to -dbg key instead of DEBUG */
 	//#ifndef MASTER_GOLD
 #ifdef MASTER_GOLD
-	if (0 != Core.isDebug())
+	if (Core.hasDevTools())
 	{
 		CMD1(CCC_JumpToLevel, "jump_to_level");
 		CMD3(CCC_Mask, "g_god", &psActorFlags, AF_GODMODE);

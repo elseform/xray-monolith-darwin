@@ -34,6 +34,33 @@ static u32 relaxed_idle_index(u16 id, u32 count)
 	}
 }
 
+// Mode 0 asks for idle_1. A visual that does not author that motion has an empty list, and the
+// standing-move row can be empty too. Never index past a list; keep a loaded motion instead.
+static MotionID motion_at(const xr_vector<MotionID>& motions, u32 index)
+{
+	if (motions.empty())
+		return MotionID();
+	if (index >= motions.size())
+		index = 0;
+	return motions[index];
+}
+
+static MotionID free_torso_motion(const xr_vector<CAniVector>& animation, u16 npc_id, bool idle, u32 movement_type)
+{
+	if (idle)
+	{
+		const xr_vector<MotionID>& relaxed = animation[9].A;
+		const MotionID motion = motion_at(relaxed, relaxed_idle_index(npc_id, (u32)relaxed.size()));
+		if (motion.valid())
+			return motion;
+	}
+
+	const MotionID moving = motion_at(animation[7 + movement_type].A, 1);
+	if (moving.valid())
+		return moving;
+	return motion_at(animation[6].A, 0);
+}
+
 MotionID CStalkerAnimationManager::aim_animation(const u32& slot, const xr_vector<CAniVector>& animation,
                                                  const u32& index) const
 {
@@ -100,9 +127,9 @@ MotionID CStalkerAnimationManager::no_object_animation(const EBodyState& body_st
 		);
 
 		if (standing())
-			return (animation[9].A[relaxed_idle_index(object().ID(), (u32)animation[9].A.size())]);
+			return (free_torso_motion(animation, object().ID(), true, movement.movement_type()));
 
-		return (animation[7 + movement.movement_type()].A[1]);
+		return (free_torso_motion(animation, object().ID(), false, movement.movement_type()));
 	}
 
 	if (standing())
@@ -176,9 +203,9 @@ MotionID CStalkerAnimationManager::unknown_object_animation(u32 slot, const EBod
 		);
 
 		if (standing())
-			return (animation[9].A[relaxed_idle_index(object().ID(), (u32)animation[9].A.size())]);
+			return (free_torso_motion(animation, object().ID(), true, movement.movement_type()));
 
-		return (animation[7 + movement.movement_type()].A[1]);
+		return (free_torso_motion(animation, object().ID(), false, movement.movement_type()));
 	}
 
 	if (standing())

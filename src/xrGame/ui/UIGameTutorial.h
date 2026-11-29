@@ -9,6 +9,8 @@ class IUISequenceVideoItem;
 
 class CUISequencer : public pureFrame, public pureRender, public IInputReceiver
 {
+public:
+	virtual ~CUISequencer() = default;
 protected:
 	CUIWindow* m_UIWindow;
 	ref_sound m_global_sound;
@@ -34,7 +36,7 @@ public:
 	bool IsActive() { return !!m_flags.test(etsActive); }
 
 
-	LPCSTR m_name;
+	shared_str m_name; // owned copy: the tutorial name arrives as a Lua string
 	//IInputReceiver
 	virtual void IR_OnMousePress(int btn);
 	virtual void IR_OnMouseRelease(int btn);
@@ -122,6 +124,7 @@ class CUISequenceSimpleItem : public CUISequenceItem
 
 	struct SSubItem
 	{
+	virtual ~SSubItem() = default;
 		CUIStatic* m_wnd;
 		float m_start;
 		float m_length;

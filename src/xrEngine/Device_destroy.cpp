@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#endif
 
 #include "../Include/xrRender/DrawUtils.h"
 #include "render.h"
@@ -103,6 +106,13 @@ void CRenderDevice::Reset(bool precache)
 		seqResolutionChanged.Process(rp_ScreenResolutionChanged);
 	}
 
+#ifdef __APPLE__
+	xr_window_set_mode(Device.m_hWnd,
+		g_screenmode == 0 ? xr_window_mode_windowed :
+		g_screenmode == 1 ? xr_window_mode_borderless :
+		xr_window_mode_fullscreen, -1);
+	xr_window_set_render_size(Device.m_hWnd, (int)dwWidth, (int)dwHeight);
+#else
 	if (g_screenmode == 1)
 	{
 		u32 w, h;
@@ -112,6 +122,7 @@ void CRenderDevice::Reset(bool precache)
 		SetWindowLongPtr(Device.m_hWnd, GWL_STYLE, WS_VISIBLE | WS_POPUP);
 		SetWindowPos(Device.m_hWnd, HWND_TOP, monX, monY, w, h, SWP_FRAMECHANGED);
 	}
+#endif
 
 #ifndef DEDICATED_SERVER
 	ShowCursor(FALSE);

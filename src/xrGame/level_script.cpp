@@ -7,6 +7,11 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "pch_script.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#include "xrEngine/darwin/xr_imgui_darwin.h"
+#include "ai_spacing_diag.h"
+#endif
 #include "../xrEngine/LightAnimLibrary.h"
 #include "level.h"
 #include "actor.h"
@@ -78,6 +83,11 @@ bool g_actor_allow_ladder = true;
 LPCSTR command_line()
 {
 	return (Core.Params);
+}
+
+bool dev_tools_enabled()
+{
+	return Core.hasDevTools();
 }
 
 bool IsDynamicMusic()
@@ -428,6 +438,13 @@ u32 vertex_in_direction(u32 level_vertex_id, Fvector direction, float max_distan
 	Fvector finish_position = Fvector(start_position).add(direction);
 	u32 result = u32(-1);
 	ai().level_graph().farthest_vertex_in_direction(level_vertex_id, start_position, finish_position, result, 0);
+#ifdef __APPLE__
+	{
+		const bool valid = ai().level_graph().valid_vertex_id(result);
+		const float achieved = valid ? start_position.distance_to_xz(ai().level_graph().vertex_position(result)) : 0.f;
+		ai_spacing_diag::note_vertex_in_direction(max_distance, achieved, !valid);
+	}
+#endif
 	return (ai().level_graph().valid_vertex_id(result) ? result : level_vertex_id);
 }
 
@@ -501,7 +518,7 @@ CUIStatic* map_get_minimap_spot_static(u16 id, LPCSTR spot_type)
 	int i = 1;
 	for (CMapLocation* ml : result) {
 		::luabind::object spot = ::luabind::newtable(ai().script_engine().lua());
-		spot["spot_type"] = ml->spot_type;
+		spot["spot_type"] = ml->spot_type.c_str();
 		spot["text"] = ml->GetHint();
 
 		table[i] = spot;
@@ -527,7 +544,7 @@ CUIStatic* map_get_minimap_spot_static(u16 id, LPCSTR spot_type)
 
 		::luabind::object spot = ::luabind::newtable(ai().script_engine().lua());
 		spot["id"] = ml->ObjectID();
-		spot["spot_type"] = ml->spot_type;
+		spot["spot_type"] = ml->spot_type.c_str();
 		spot["current_spot_type"] = ml->CurrentSpotType();
 		spot["hint"] = ml->GetHint();
 		spot["level_name"] = ml->GetLevelName().c_str();
@@ -1364,7 +1381,7 @@ void stop_tutorial()
 LPCSTR tutorial_name()
 {
 	if (g_tutorial)
-		return g_tutorial->m_name;
+		return g_tutorial->m_name.c_str();
 	return "invalid";
 }
 
@@ -1746,6 +1763,19 @@ void hud_adj_value(LPCSTR name, float val)
 	else if (0 == xr_strcmp(name, "attach_scale"))
 		g_player_hud->m_adjust_scale = val;
 }
+
+#ifdef __APPLE__
+bool xr_imgui_open_lighting_editor()
+{
+	if (!g_pGameLevel)
+		return false;
+	luabind::functor<void> open;
+	if (!ai().script_engine().functor("ui_ctrl_lighting.start", open))
+		return false;
+	open();
+	return true;
+}
+#endif
 
 void hud_adj_state(bool state)
 {
@@ -3255,6 +3285,7 @@ void CLevel::script_register(lua_State* L)
 	module(L)
 	[
 		def("command_line", &command_line),
+		def("dev_tools_enabled", &dev_tools_enabled),
 		def("IsGameTypeSingle", &IsGameTypeSingle),
 		def("IsDynamicMusic", &IsDynamicMusic),
 		def("render_get_dx_level", &render_get_dx_level),

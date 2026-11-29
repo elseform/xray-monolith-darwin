@@ -8,7 +8,9 @@
 #pragma warning(push)
 #pragma warning(disable:4995)
 #include <malloc.h>
+#ifndef XR_NET_NO_DIRECTPLAY
 #include "dxerr.h"
+#endif
 #include "profiler.h"
 
 //#pragma warning(pop)
@@ -110,6 +112,7 @@ const GUID XR_GUID(IID_IDirectPlay8Address) =
 
 static INetLog* pClNetLog = NULL;
 
+#ifndef XR_NET_NO_DIRECTPLAY
 void dump_URL(LPCSTR p, IDirectPlay8Address* A)
 {
 	string256 aaaa;
@@ -117,6 +120,7 @@ void dump_URL(LPCSTR p, IDirectPlay8Address* A)
 	R_CHK(A->GetURLA(aaaa,&aaaa_s));
 	Log(p, aaaa);
 }
+#endif
 
 // 
 INetQueue::INetQueue()
@@ -381,6 +385,11 @@ BOOL IPureClient::Connect(LPCSTR options)
 
 	if (!psNET_direct_connect)
 	{
+#ifdef XR_NET_NO_DIRECTPLAY
+		// DirectPlay is not available natively; only the direct-connect path works.
+		Msg("! IPureClient::Connect: network connect is not supported on this platform");
+		return FALSE;
+#else
 		//
 		string256 server_name = "";
 		//	xr_strcpy							(server_name,options);
@@ -755,6 +764,7 @@ BOOL IPureClient::Connect(LPCSTR options)
 		R_CHK			(NET->SetSPCaps(&sp_guid,&sp_caps,0));
 		R_CHK			(NET->GetSPCaps(&sp_guid,&sp_caps,0));
 		*/
+#endif // XR_NET_NO_DIRECTPLAY
 	} //psNET_direct_connect
 	// Sync
 	net_TimeDelta = 0;
@@ -763,6 +773,7 @@ BOOL IPureClient::Connect(LPCSTR options)
 
 void IPureClient::Disconnect()
 {
+#ifndef XR_NET_NO_DIRECTPLAY
 	if (NET) NET->Close(0);
 
 	// Clean up Host _list_
@@ -782,6 +793,7 @@ void IPureClient::Disconnect()
 	_RELEASE(net_Address_device);
 	_SHOW_REF("cl_netCORE", NET);
 	_RELEASE(NET);
+#endif // XR_NET_NO_DIRECTPLAY
 
 	net_Connected = EnmConnectionWait;
 	net_Syncronised = FALSE;
@@ -789,6 +801,9 @@ void IPureClient::Disconnect()
 
 HRESULT IPureClient::net_Handler(u32 dwMessageType, PVOID pMessage)
 {
+#ifdef XR_NET_NO_DIRECTPLAY
+	return S_OK;
+#else
 	// HRESULT     hr = S_OK;
 
 	switch (dwMessageType)
@@ -961,6 +976,7 @@ HRESULT IPureClient::net_Handler(u32 dwMessageType, PVOID pMessage)
 	}
 
 	return S_OK;
+#endif // XR_NET_NO_DIRECTPLAY
 }
 
 void IPureClient::OnMessage(void* data, u32 size)
@@ -997,6 +1013,9 @@ void IPureClient::SendTo_LL(void* data, u32 size, u32 dwFlags, u32 dwTimeout)
 		if (pClNetLog)
 			pClNetLog->LogData(timeServer(), data, size);
 	}
+#ifdef XR_NET_NO_DIRECTPLAY
+	net_Statistic.dwBytesSended += size;
+#else
 	DPN_BUFFER_DESC desc;
 
 	desc.dwBufferSize = size;
@@ -1023,6 +1042,7 @@ void IPureClient::SendTo_LL(void* data, u32 size, u32 dwFlags, u32 dwTimeout)
 	}
 
 	//	UpdateStatistic();
+#endif // XR_NET_NO_DIRECTPLAY
 }
 
 void IPureClient::Send(NET_Packet& packet, u32 dwFlags, u32 dwTimeout)
@@ -1054,6 +1074,7 @@ BOOL IPureClient::net_HasBandwidth()
 		else
 			return FALSE;
 	}
+#ifndef XR_NET_NO_DIRECTPLAY
 	else if (0 != psNET_ClientUpdate && (dwTime - net_Time_LastUpdate) > dwInterval)
 	{
 		HRESULT hr;
@@ -1075,11 +1096,13 @@ BOOL IPureClient::net_HasBandwidth()
 		net_Time_LastUpdate = dwTime;
 		return TRUE;
 	}
+#endif // XR_NET_NO_DIRECTPLAY
 	return FALSE;
 }
 
 void IPureClient::UpdateStatistic()
 {
+#ifndef XR_NET_NO_DIRECTPLAY
 	// Query network statistic for this client
 	DPN_CONNECTION_INFO CI;
 	ZeroMemory(&CI, sizeof(CI));
@@ -1088,10 +1111,16 @@ void IPureClient::UpdateStatistic()
 	if (FAILED(hr)) return;
 
 	net_Statistic.Update(CI);
+#endif // XR_NET_NO_DIRECTPLAY
 }
 
 void IPureClient::Sync_Thread()
 {
+#ifdef XR_NET_NO_DIRECTPLAY
+	// No transport to measure: the direct-connect path shares one clock.
+	net_Syncronised = TRUE;
+	net_TimeDelta = 0;
+#else
 	MSYS_PING clPing;
 
 	//***** Ping server
@@ -1153,6 +1182,7 @@ void IPureClient::Sync_Thread()
 			}
 		}
 	}
+#endif // XR_NET_NO_DIRECTPLAY
 }
 
 void IPureClient::Sync_Average()
@@ -1198,12 +1228,17 @@ BOOL IPureClient::net_IsSyncronised()
 	return net_Syncronised;
 }
 
+#ifndef XR_NET_NO_DIRECTPLAY
 #include <WINSOCK2.H>
 #include <Ws2tcpip.h>
+#endif
 
 bool IPureClient::GetServerAddress(ip_address& pAddress, DWORD* pPort)
 {
 	*pPort = 0;
+#ifdef XR_NET_NO_DIRECTPLAY
+	return false;
+#else
 	if (!net_Address_server) return false;
 
 	WCHAR wstrHostname[ 2048 ] = {0};
@@ -1235,4 +1270,5 @@ bool IPureClient::GetServerAddress(ip_address& pAddress, DWORD* pPort)
 	*pPort = dwPort;
 
 	return true;
+#endif // XR_NET_NO_DIRECTPLAY
 };

@@ -295,7 +295,9 @@ protected:
 
 	inline static bool IsWhiteSpace(char c)
 	{
-		return (isspace((unsigned char)c) || c == '\n' || c == '\r');
+		// ASCII only: isspace() depends on the process locale and treats the
+		// 0xA0 byte (NBSP in cp1251 text) as blank under UTF-8 locales.
+		return (c == ' ' || c == '\t' || c == '\v' || c == '\f' || c == '\n' || c == '\r');
 	}
 
 	inline static bool IsWhiteSpace(int c)
@@ -606,6 +608,7 @@ public:
 #endif
 
 	TiXmlNode* LinkEndChild(TiXmlNode* addThis);
+	bool RemoveChild(TiXmlNode* removeThis);
 
 	/// Navigate to a sibling node.
 	const TiXmlNode* PreviousSibling() const { return prev; }

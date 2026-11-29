@@ -46,7 +46,7 @@ void CBlender_Model_EbB::Load(IReader& fs, u16 version)
 	}
 }
 
-#if RENDER==R_R1
+#if RENDER==R_R1 && !defined(_EDITOR)
 void CBlender_Model_EbB::Compile(CBlender_Compile& C)
 {
 	IBlender::Compile(C);

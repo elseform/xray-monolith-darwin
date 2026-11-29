@@ -7,8 +7,8 @@ void CRenderTarget::draw_rain(light& RainSetup)
 	// Common calc for quad-rendering
 	u32 Offset;
 	u32 C = color_rgba(255, 255, 255, 255);
-	float _w = float(Device.dwWidth);
-	float _h = float(Device.dwHeight);
+	float _w = float(dwSceneWidth);
+	float _h = float(dwSceneHeight);
 	Fvector2 p0, p1;
 	p0.set(.5f / _w, .5f / _h);
 	p1.set((_w + .5f) / _w, (_h + .5f) / _h);
@@ -170,7 +170,7 @@ void CRenderTarget::draw_rain(light& RainSetup)
 
 		// Make jitter texture
 		Fvector2 j0, j1;
-		float scale_X = float(Device.dwWidth) / float(TEX_jitter);
+		float scale_X = float(dwSceneWidth) / float(TEX_jitter);
 		//float	scale_Y				= float(Device.dwHeight)/ float(TEX_jitter);
 		float offset = (.5f / float(TEX_jitter));
 		j0.set(offset, offset);
@@ -244,19 +244,27 @@ void CRenderTarget::draw_rain(light& RainSetup)
 		//	Use for intermediate results
 		//	Patch normal
 		if (!RImplementation.o.dx10_msaa)
-			u_setrt(rt_Accumulator,NULL,NULL, HW.pBaseZB);
+			u_setrt(rt_Accumulator,NULL,NULL, get_scene_zb());
 		else
 			u_setrt(rt_Accumulator,NULL,NULL, rt_MSAADepth->pZRT);
 
+		static const shared_str str_Ldynamic_dir("Ldynamic_dir");
+		static const shared_str str_WorldX("WorldX");
+		static const shared_str str_WorldZ("WorldZ");
+		static const shared_str str_m_shadow("m_shadow");
+		static const shared_str str_m_sunmask("m_sunmask");
+		static const shared_str str_RainDensity("RainDensity");
+		static const shared_str str_RainFallof("RainFallof");
+
 		//u_setrt	(rt_Normal,NULL,NULL,HW.pBaseZB);
 		RCache.set_Element(s_rain->E[1]);
-		RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-		RCache.set_c("WorldX", W_dirX.x, W_dirX.y, W_dirX.z, 0);
-		RCache.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
-		RCache.set_c("m_shadow", m_shadow);
-		RCache.set_c("m_sunmask", m_clouds_shadow);
-		RCache.set_c("RainDensity", fRainFactor, 0, 0, 0);
-		RCache.set_c("RainFallof", ps_r3_dyn_wet_surf_near, ps_r3_dyn_wet_surf_far, 0, 0);
+		RCache.set_c(str_Ldynamic_dir, L_dir.x, L_dir.y, L_dir.z, 0);
+		RCache.set_c(str_WorldX, W_dirX.x, W_dirX.y, W_dirX.z, 0);
+		RCache.set_c(str_WorldZ, W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
+		RCache.set_c(str_m_shadow, m_shadow);
+		RCache.set_c(str_m_sunmask, m_clouds_shadow);
+		RCache.set_c(str_RainDensity, fRainFactor, 0, 0, 0);
+		RCache.set_c(str_RainFallof, ps_r3_dyn_wet_surf_near, ps_r3_dyn_wet_surf_far, 0, 0);
 		if (!RImplementation.o.dx10_msaa)
 		{
 			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x01, 0x01, 0);
@@ -272,12 +280,12 @@ void CRenderTarget::draw_rain(light& RainSetup)
 			if (RImplementation.o.dx10_msaa_opt)
 			{
 				RCache.set_Element(s_rain_msaa[0]->E[0]);
-				RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-				RCache.set_c("WorldX", W_dirX.x, W_dirX.y, W_dirX.z, 0);
-				RCache.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
-				RCache.set_c("m_shadow", m_shadow);
-				RCache.set_c("m_sunmask", m_clouds_shadow);
-				RCache.set_c("RainDensity", fRainFactor, 0, 0, 0);
+				RCache.set_c(str_Ldynamic_dir, L_dir.x, L_dir.y, L_dir.z, 0);
+				RCache.set_c(str_WorldX, W_dirX.x, W_dirX.y, W_dirX.z, 0);
+				RCache.set_c(str_WorldZ, W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
+				RCache.set_c(str_m_shadow, m_shadow);
+				RCache.set_c(str_m_sunmask, m_clouds_shadow);
+				RCache.set_c(str_RainDensity, fRainFactor, 0, 0, 0);
 				RCache.set_CullMode(CULL_NONE);
 				RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
 				RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
@@ -287,12 +295,12 @@ void CRenderTarget::draw_rain(light& RainSetup)
 				for (u32 i = 0; i < RImplementation.o.dx10_msaa_samples; ++i)
 				{
 					RCache.set_Element(s_rain_msaa[i]->E[0]);
-					RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-					RCache.set_c("WorldX", W_dirX.x, W_dirX.y, W_dirX.z, 0);
-					RCache.set_c("WorldZ", W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
-					RCache.set_c("m_shadow", m_shadow);
-					RCache.set_c("m_sunmask", m_clouds_shadow);
-					RCache.set_c("RainDensity", fRainFactor, 0, 0, 0);
+					RCache.set_c(str_Ldynamic_dir, L_dir.x, L_dir.y, L_dir.z, 0);
+					RCache.set_c(str_WorldX, W_dirX.x, W_dirX.y, W_dirX.z, 0);
+					RCache.set_c(str_WorldZ, W_dirZ.x, W_dirZ.y, W_dirZ.z, 0);
+					RCache.set_c(str_m_shadow, m_shadow);
+					RCache.set_c(str_m_sunmask, m_clouds_shadow);
+					RCache.set_c(str_RainDensity, fRainFactor, 0, 0, 0);
 					StateManager.SetSampleMask(u32(1) << i);
 					RCache.set_CullMode(CULL_NONE);
 					RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x81, 0x81, 0);
@@ -304,14 +312,14 @@ void CRenderTarget::draw_rain(light& RainSetup)
 
 		//	Apply normal
 		RCache.set_Element(s_rain->E[2]);
-		RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-		RCache.set_c("m_shadow", m_shadow);
-		RCache.set_c("m_sunmask", m_clouds_shadow);
+		RCache.set_c(str_Ldynamic_dir, L_dir.x, L_dir.y, L_dir.z, 0);
+		RCache.set_c(str_m_shadow, m_shadow);
+		RCache.set_c(str_m_sunmask, m_clouds_shadow);
 
 			//	Do this in blender!
 			//StateManager.SetColorWriteEnable( D3Dxx_COLOR_WRITE_ENABLE_RED | D3Dxx_COLOR_WRITE_ENABLE_GREEN | D3Dxx_COLOR_WRITE_ENABLE_BLUE );
 			if( ! RImplementation.o.dx10_msaa )
-				u_setrt	(rt_Position,NULL,NULL,HW.pBaseZB); 
+				u_setrt	(rt_Position,NULL,NULL,get_scene_zb()); 
 			else
 				u_setrt	(rt_Position,NULL,NULL,rt_MSAADepth->pZRT); 
 
@@ -352,14 +360,14 @@ void CRenderTarget::draw_rain(light& RainSetup)
 
 		//	Apply gloss
 		RCache.set_Element(s_rain->E[3]);
-		RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-		RCache.set_c("m_shadow", m_shadow);
-		RCache.set_c("m_sunmask", m_clouds_shadow);
+		RCache.set_c(str_Ldynamic_dir, L_dir.x, L_dir.y, L_dir.z, 0);
+		RCache.set_c(str_m_shadow, m_shadow);
+		RCache.set_c(str_m_sunmask, m_clouds_shadow);
 
 		//	It is restored automatically by a set_Element call
 		//StateManager.SetColorWriteEnable( D3Dxx_COLOR_WRITE_ENABLE_ALL );
 		if (! RImplementation.o.dx10_msaa)
-			u_setrt(rt_Color,NULL,NULL, HW.pBaseZB);
+			u_setrt(rt_Color,NULL,NULL, get_scene_zb());
 		else
 			u_setrt(rt_Color,NULL,NULL, rt_MSAADepth->pZRT);
 

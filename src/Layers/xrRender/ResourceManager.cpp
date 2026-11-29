@@ -35,8 +35,8 @@ void fix_texture_name(LPSTR fn)
 template <class T>
 BOOL reclaim(xr_vector<T*>& vec, const T* ptr)
 {
-	xr_vector<T*>::iterator it = vec.begin();
-	xr_vector<T*>::iterator end = vec.end();
+	typename xr_vector<T*>::iterator it = vec.begin();
+	typename xr_vector<T*>::iterator end = vec.end();
 	for (; it != end; it++)
 		if (*it == ptr)
 		{
@@ -57,7 +57,7 @@ IBlender* CResourceManager::_GetBlender(LPCSTR Name)
 	if (I==m_blenders.end())	return 0;
 #else
 	//	TODO: DX10: When all shaders are ready switch to common path
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	if (I == m_blenders.end())
 	{
 		Msg("DX10: Shader '%s' not found in library.", Name);
@@ -198,7 +198,7 @@ Shader* CResourceManager::_cpp_Create(IBlender* B, LPCSTR s_shader, LPCSTR s_tex
 	_ParseList(C.L_constants, s_constants);
 	_ParseList(C.L_matrices, s_matrices);
 
-#if defined(USE_DX11)
+#if defined(USE_DX11) && !defined(_EDITOR)
 	if (::Render->hud_loading && RImplementation.o.ssfx_core)
 	{
 		C.HudElement = true;
@@ -285,13 +285,13 @@ Shader* CResourceManager::_cpp_Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR
 #endif
 	{
 		//	TODO: DX10: When all shaders are ready switch to common path
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		IBlender* pBlender = _GetBlender(s_shader ? s_shader : "null");
 		if (!pBlender) return NULL;
 		return _cpp_Create(pBlender, s_shader, s_textures, s_constants, s_matrices);
-#else	//	USE_DX10
+#else
 		return _cpp_Create(_GetBlender(s_shader ? s_shader : "null"), s_shader, s_textures, s_constants, s_matrices);
-#endif	//	USE_DX10
+#endif
 		//#else
 	}
 #ifndef _EDITOR
@@ -330,7 +330,7 @@ Shader* CResourceManager::Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_co
 #endif
 	{
 		//	TODO: DX10: When all shaders are ready switch to common path
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		if (_lua_HasShader(s_shader))
 			return _lua_Create(s_shader, s_textures);
 		else
@@ -349,14 +349,14 @@ Shader* CResourceManager::Create(LPCSTR s_shader, LPCSTR s_textures, LPCSTR s_co
 				}
 			}
 		}
-#else	//	USE_DX10
+#else
 #ifndef _EDITOR
 		if (_lua_HasShader(s_shader))
 			return _lua_Create(s_shader, s_textures);
 		else
 #endif
 			return _cpp_Create(s_shader, s_textures, s_constants, s_matrices);
-#endif	//	USE_DX10
+#endif
 	}
 		//#else
 #ifndef _EDITOR
@@ -403,9 +403,8 @@ void CResourceManager::DeferredUpload()
 			textures.push_back(pair.second);
 	}
 
-	static DWORD this_thread_id = 0;
-	this_thread_id = GetCurrentThreadId();
-	xr_parallel_foreach(textures.begin(), textures.end(), [](CTexture* texture)
+	const DWORD this_thread_id = GetCurrentThreadId();
+	xr_parallel_foreach(textures.begin(), textures.end(), [this_thread_id](CTexture* texture)
 	{
 		if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
 		texture->Load();
@@ -433,10 +432,22 @@ void CResourceManager::DeferredUnload()
 	});
 }
 
+extern xr_task_group textures_load_tasks;
+
+// Finish queued texture loads. Callers must not hold creationGuard: a load job may
+// need it, and the job's own reference is what keeps its texture alive until then.
+void CResourceManager::WaitTextureLoads()
+{
+	textures_load_tasks.wait();
+}
+
 void CResourceManager::UnloadAllTexturesOnLevelUnload()
 {
 	if (!RDEVICE.b_is_Ready)
 		return;
+
+	// A load still queued would otherwise reload its texture after this pass.
+	WaitTextureLoads();
 
     xrCriticalSectionGuard guard(creationGuard);
 
@@ -558,11 +569,165 @@ void CResourceManager::_DumpMemoryUsage()
 void CResourceManager::Evict()
 {
 	//	TODO: DX10: check if we really need this method
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX11)
 	CHK_DX(HW.pDevice->EvictManagedResources());
-#endif	//	USE_DX10
+#endif
 }
 
+#if defined(__APPLE__) && defined(USE_DX11)
+#include <dispatch/dispatch.h>
+#include "../../xrEngine/darwin/xr_memory.h"
+#include "dxRenderDeviceRender.h"
+
+// Darwin: unified memory, so eviction only helps when macOS itself is short of
+// memory. A memory-pressure source requests one sweep of the texture registry per
+// event; the render thread performs it in batches between frames.
+namespace
+{
+std::atomic<int> s_pressure_level{0};     // 0 normal, 1 warning, 2 critical
+std::atomic<int> s_sweep_requested{0}; // highest pending severity
+bool s_sweeping = false;
+unsigned s_completed_sweeps = 0;
+
+void RequestPressureSweep(int level)
+{
+    int pending = s_sweep_requested.load(std::memory_order_relaxed);
+    while (pending < level && !s_sweep_requested.compare_exchange_weak(pending, level,
+        std::memory_order_release, std::memory_order_relaxed)) {}
+}
+
+void StartPressureSource()
+{
+	static dispatch_source_t source = nullptr;
+	if (source)
+		return;
+	source = dispatch_source_create(DISPATCH_SOURCE_TYPE_MEMORYPRESSURE, 0,
+		DISPATCH_MEMORYPRESSURE_NORMAL | DISPATCH_MEMORYPRESSURE_WARN | DISPATCH_MEMORYPRESSURE_CRITICAL,
+		dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+	if (!source)
+		return;
+	dispatch_source_set_event_handler(source, ^{
+		const uintptr_t status = dispatch_source_get_data(source);
+		const int level = (status & DISPATCH_MEMORYPRESSURE_CRITICAL) ? 2 :
+			(status & DISPATCH_MEMORYPRESSURE_WARN) ? 1 : 0;
+		s_pressure_level.store(level, std::memory_order_relaxed);
+		if (level)
+			RequestPressureSweep(level);
+	});
+	dispatch_resume(source);
+}
+}
+
+const char* xr_memory_pressure_name(int level)
+{
+    return level >= 2 ? "critical" : level == 1 ? "warning" : "normal";
+}
+
+void CResourceManager::TextureMemoryTotals(XrTextureMemory& memory)
+{
+    xrCriticalSectionGuard guard(creationGuard);
+    for (const auto& entry : m_textures)
+    {
+        const CTexture* tex = entry.second;
+        if (tex->flags.bLoaded)
+        {
+            ++memory.loaded;
+            memory.loaded_bytes += tex->flags.MemoryUsage;
+        }
+        else
+        {
+            ++memory.unloaded;
+            memory.unloaded_bytes += tex->unloadedMemoryUsage;
+        }
+    }
+}
+
+XrTextureMemory xr_texture_memory(bool count_textures)
+{
+    StartPressureSource();
+    XrTextureMemory memory;
+    memory.pressure = s_pressure_level.load(std::memory_order_relaxed);
+    memory.eviction = ps_r__tex_evict_enabled != 0;
+    memory.sweeping = s_sweeping || s_sweep_requested.load(std::memory_order_acquire);
+    memory.completed_sweeps = s_completed_sweeps;
+    memory.age_s = ps_r__tex_evict_age_sec;
+    memory.batch = ps_r__tex_evict_batch_size;
+    memory.no_ram = ps_r__common_flags.test(RFLAG_NO_RAM_TEXTURES);
+#ifdef _EDITOR
+    auto* resources = EDevice ? EDevice->Resources : nullptr;
+#else
+    auto* resources = dxRenderDeviceRender::Instance().Resources;
+#endif
+    if (count_textures && resources)
+        resources->TextureMemoryTotals(memory);
+    return memory;
+}
+
+void CResourceManager::EvictStalledTextures()
+{
+    if (!ps_r__tex_evict_enabled)
+    {
+        s_sweeping = false;
+        s_sweep_requested.exchange(0, std::memory_order_acquire);
+        return;
+    }
+    StartPressureSource();
+
+    static int sweep_level = 0;
+    static double footprint_before = -1;
+	static xr_string s_cursor;
+	static u32 s_released = 0, s_released_kb = 0;
+	if (!s_sweeping)
+	{
+        sweep_level = s_sweep_requested.exchange(0, std::memory_order_acquire);
+        if (!sweep_level)
+            return;
+		s_sweeping = true;
+		s_cursor.clear();
+        s_released = s_released_kb = 0;
+        footprint_before = xr_memory_footprint_mb();
+    }
+    if (!RDEVICE.b_is_Ready)
+		return;
+
+	const int level = sweep_level;
+	const u32 now = RDEVICE.dwTimeContinual;
+	const u32 max_age_ms = (u32)ps_r__tex_evict_age_sec * 1000;
+	const u32 batch_size = (u32)ps_r__tex_evict_batch_size;
+
+	xrCriticalSectionGuard guard(creationGuard);
+	map_Texture::iterator I = s_cursor.empty() ? m_textures.begin() : m_textures.lower_bound(s_cursor.c_str());
+	for (u32 scanned = 0; I != m_textures.end() && scanned < batch_size; ++I, ++scanned)
+	{
+		CTexture* tex = I->second;
+		LPCSTR name = I->first;
+		if (!tex->flags.bLoaded || tex->flags.bUser || tex->bNoEvict || tex->loadQueued.load(std::memory_order_acquire))
+			continue;
+		if (strchr(name, '$') || strncmp(name, "ui\\", 3) == 0 || strncmp(name, "ui/", 3) == 0)
+			continue;
+		// Unreferenced textures (prefetched, or whose owners are gone) go at any
+		// pressure. Textures a live material still references go only at critical
+		// pressure and only when not drawn for r__tex_evict_age_sec; they reload on
+		// their next bind and can show blank until that load completes.
+		const u32 refs = tex->dwReference.load(std::memory_order_relaxed);
+		if (refs > 1 || (refs == 1 && (level < 2 || now - tex->dwLastUsedMs < max_age_ms)))
+			continue;
+		s_released_kb += tex->flags.MemoryUsage / 1024;
+		tex->Unload();
+		++s_released;
+	}
+	if (I != m_textures.end())
+	{
+		s_cursor = I->first;
+		return;
+	}
+	s_sweeping = false;
+    ++s_completed_sweeps;
+    Msg("* [TexEvict] memory pressure %s: released %u textures, %u KB footprint_before_mb=%.3f footprint_after_mb=%.3f frame=%u sweep=%u",
+        xr_memory_pressure_name(level), s_released, s_released_kb, footprint_before, xr_memory_footprint_mb(),
+        RDEVICE.dwFrame, s_completed_sweeps);
+}
+#else
 void CResourceManager::EvictStalledTextures() {
 #if defined(USE_DX11)
   if (!ps_r__tex_evict_enabled)
@@ -671,6 +836,7 @@ void CResourceManager::EvictStalledTextures() {
 #endif // DEBUG
 #endif
 }
+#endif // __APPLE__ && USE_DX11
 
 
 /*

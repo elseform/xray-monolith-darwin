@@ -148,3 +148,9 @@ dx10StateCache< ID3DxxBlendState , D3D_BLEND_DESC >
 	}
 }
 */
+
+// The members above are defined in this file only; instantiate them for the three state types so
+// other translation units can link to them (an optimizing build no longer emits them implicitly).
+template class dx10StateCache<ID3DRasterizerState, D3D_RASTERIZER_DESC>;
+template class dx10StateCache<ID3DDepthStencilState, D3D_DEPTH_STENCIL_DESC>;
+template class dx10StateCache<ID3DBlendState, D3D_BLEND_DESC>;

@@ -27,6 +27,9 @@
 CPhysicsShellHolder::CPhysicsShellHolder()
 {
 	init();
+#ifdef __APPLE__
+	physics_owner_trace::ownerCreated(this);
+#endif
 }
 
 CPhysicsShellHolder::~CPhysicsShellHolder()
@@ -36,6 +39,9 @@ CPhysicsShellHolder::~CPhysicsShellHolder()
 	//R_ASSERT( !m_pPhysicsShell );
 	//#endif
 	destroy_physics_shell(m_pPhysicsShell);
+#ifdef __APPLE__
+	physics_owner_trace::ownerDestroyed(this);
+#endif
 }
 
 const IObjectPhysicsCollision* CPhysicsShellHolder::physics_collision()
@@ -144,6 +150,10 @@ BOOL CPhysicsShellHolder::net_Spawn(CSE_Abstract* DC)
 	}
 #endif
 
+#ifdef __APPLE__
+	if (ret && physics_owner_trace::enabled())
+		physics_owner_trace::ownerDescribed(this, ID(), cName().c_str(), cNameSect().c_str());
+#endif
 	return ret;
 }
 

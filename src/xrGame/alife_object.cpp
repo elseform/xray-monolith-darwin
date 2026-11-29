@@ -116,11 +116,10 @@ void CSE_ALifeObject::spawn_supplies(LPCSTR ini_string)
 						if (pSettings->line_exist(itmSection, "ammo_class"))
 						{
 							LPCSTR ammo_class = pSettings->r_string(itmSection, "ammo_class");
-							LPCSTR ammoSec = "";
+							string128 ammoSec = "";
 							for (int i = 0, n = _GetItemCount(ammo_class); i < n; ++i)
 							{
-								string128 tmp;
-								ammoSec = _GetItem(ammo_class, i, tmp);
+								_GetItem(ammo_class, i, ammoSec);
 								if (i == i_ammo_type)
 									break;
 							}

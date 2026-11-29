@@ -21,14 +21,14 @@ public:
 public:
 	ID3DTexture2D* pSurface;
 	ID3DRenderTargetView* pRT;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ID3DDepthStencilView*	pZRT;
 
 #ifdef USE_DX11
 	ID3D11UnorderedAccessView*	pUAView;
 #endif
 
-#endif	//	USE_DX10
+#endif
 	ref_texture pTexture;
 
 	u32 dwWidth;
@@ -49,6 +49,12 @@ struct resptrcode_crt : public resptr_base<CRT>
 };
 
 typedef resptr_core<CRT, resptrcode_crt> ref_rt;
+
+#if defined(USE_DX11)
+
+// Copy rendered contents while preserving named target and history identities.
+void u_copy_rt(ref_rt& dst, ref_rt& src);
+#endif
 
 /*	//	DX10 cut 
 //////////////////////////////////////////////////////////////////////////

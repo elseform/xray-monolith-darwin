@@ -1,0 +1,12 @@
+Texture2D<float2> s_motion;
+Texture2D<float2> s_flags;
+
+// Adapt P5 canonical current-to-previous UV to the SSS motion-blur interface.
+// The SSS shader applies its camera-motion control using unjittered matrices.
+float4 main(float4 hpos : SV_Position) : SV_Target
+{
+    int3 pixel = int3(int2(hpos.xy), 0);
+    float2 motion = s_motion.Load(pixel);
+    float2 flags = s_flags.Load(pixel);
+    return float4(-motion, flags.x, flags.y * 2.0f);
+}

@@ -1,0 +1,208 @@
+-- Native display and font controls extend the standard Graphics pages.
+options_builder.import_into(this)
+local path = "video/basic/"
+local advanced_path = "video/advanced/"
+local advanced_rows = {}
+
+local function current(command, kind)
+	return function()
+		if kind == 2 then return tonumber(get_console_cmd(0, command)) end
+		return get_console_cmd(kind or 0, command)
+	end
+end
+
+local function selected_scaling()
+	return ui_options.opt_temp[path .. "upscale_mode"] or get_console_cmd(0, "d_upscale_mode")
+end
+
+local function scaling_content()
+	return {{"off", "ui_mm_darwin_scaling_off"}, {"temporal", "ui_mm_darwin_temporal"}}
+end
+
+local function parse_temporal_reactive()
+	local raw = tostring(get_console_cmd(0, "d_temporal_reactive") or "")
+	local x, y, z, w = raw:match("([%d%.%-]+)%s*,%s*([%d%.%-]+)%s*,%s*([%d%.%-]+)%s*,%s*([%d%.%-]+)")
+	return tonumber(x) or 1, tonumber(y) or 0, tonumber(z) or 0.9, tonumber(w) or 0
+end
+
+local function current_temporal_reactive()
+	local _, _, _, w = parse_temporal_reactive()
+	return w > 0
+end
+
+local function apply_temporal_reactive()
+	local enabled = ui_options.opt_temp[path .. "temporal_reactive"]
+	if enabled == nil then enabled = current_temporal_reactive() end
+	local x, y, z = parse_temporal_reactive()
+	exec_console_cmd(string.format("d_temporal_reactive %.2f,%.2f,%.2f,%d", x, y, z, enabled and 1 or 0))
+	exec_console_cmd("cfg_save")
+end
+
+local function preset_content()
+	return {
+		{"native", "ui_mm_darwin_preset_native"},
+		{"quality", "ui_mm_darwin_preset_quality"},
+		{"balanced", "ui_mm_darwin_preset_balanced"},
+		{"performance", "ui_mm_darwin_preset_performance"},
+		{"ultra", "ui_mm_darwin_preset_ultra"},
+	}
+end
+
+local display_options = {
+	check {id = "frame_gen", hint = "darwin_frame_gen", cmd = "d_frame_gen",
+		def = false, bool_to_num = true, curr = {current("d_frame_gen", 1)}},
+	check {id = "msc", hint = "darwin_msc", cmd = "d_msc",
+		def = true, bool_to_num = true, curr = {current("d_msc", 1)}},
+	{id = "upscale_mode", hint = "darwin_upscale_mode", type = "list", val = 0,
+		cmd = "d_upscale_mode", def = "temporal", no_str = true, content = {scaling_content},
+		curr = {current("d_upscale_mode")}},
+	{id = "temporal_preset", hint = "darwin_temporal_preset", type = "list", val = 0,
+		cmd = "d_temporal_preset", def = "balanced", no_str = true,
+		content = {preset_content}, curr = {current("d_temporal_preset")}},
+	track {id = "temporal_sharpness", hint = "darwin_temporal_sharpness",
+		cmd = "d_temporal_sharpness", min = 0, max = 2, def = 0, step = 0.1, prec = 1,
+		curr = {current("d_temporal_sharpness", 2)}},
+	{id = "temporal_reactive", hint = "darwin_temporal_reactive", type = "check", val = 1,
+		def = false, curr = {current_temporal_reactive}, functor = {apply_temporal_reactive}},
+}
+
+local font_options = {
+	track {id = "d_font_x", hint = "darwin_font_x", min = 0.2, max = 5,
+		def = 1, step = 0.05, prec = 2, curr = {current("d_font_x", 2)}},
+	track {id = "d_font_y", hint = "darwin_font_y", min = 0.2, max = 5,
+		def = 1, step = 0.05, prec = 2, curr = {current("d_font_y", 2)}},
+	check {id = "d_font_shadows", hint = "darwin_font_shadows", def = false,
+		curr = {current("d_font_shadows", 1)}},
+}
+
+local function find(rows, id)
+	for _, row in ipairs(rows or {}) do
+		if row.id == id then return row end
+	end
+end
+
+local function display_option(id)
+	return find(display_options, id)
+end
+
+function install_options(options)
+	local video = find(options, "video")
+	local basic = video and find(video.gr, "basic")
+	local advanced = video and find(video.gr, "advanced")
+	local hud = video and find(video.gr, "hud")
+	if not (basic and advanced and hud) then return false end
+
+	local rows = {}
+	local function append(row)
+		if row then table.insert(rows, row) end
+	end
+	append(find(basic.gr, "slide_vid"))
+	append(find(basic.gr, "screen_mode"))
+	local resolution = find(basic.gr, "resolution")
+	if resolution then resolution.hint = "darwin_screen_resolution" end
+	append(resolution)
+	append(display_option("upscale_mode"))
+	append(display_option("temporal_preset"))
+	append(display_option("temporal_sharpness"))
+	append(display_option("temporal_reactive"))
+	append(display_option("frame_gen"))
+	append(display_option("msc"))
+	local vsync = find(advanced.gr, "v_sync") or find(basic.gr, "v_sync")
+	if vsync then vsync.hint = "video_advanced_v_sync" end
+	append(vsync)
+	append(find(basic.gr, "lighting"))
+	-- FOV and HUD FOV move to UI/HUD; hints keep their Basic captions.
+	local view_rows = {}
+	for _, id in ipairs({"fov", "hud_fov"}) do
+		local row = find(basic.gr, id)
+		if row then
+			row.hint = row.hint or ("video_basic_" .. id)
+			table.insert(view_rows, row)
+		end
+	end
+	basic.gr = rows
+	-- VSync lives on Basic; mip bias stays on Advanced with Darwin's wider range.
+	for i = #advanced.gr, 1, -1 do
+		if advanced.gr[i].id == "v_sync" then table.remove(advanced.gr, i) end
+	end
+	local mipbias = find(advanced.gr, "mipbias")
+	if mipbias then
+		mipbias.min = -2
+		mipbias.max = 0.5
+		mipbias.def = 0
+		mipbias.step = 0.05
+		mipbias.prec = 2
+		mipbias.invert = nil
+		mipbias.curr = {current("r__tf_mipbias", 2)}
+	end
+	advanced_rows.ssample_list = find(advanced.gr, "ssample_list")
+	advanced_rows.smaa = find(advanced.gr, "smaa")
+
+	rows = {}
+	local heading = find(hud.gr, "slide_hud")
+	if heading then table.insert(rows, heading) end
+	for _, row in ipairs(font_options) do table.insert(rows, row) end
+	for _, row in ipairs(view_rows) do table.insert(rows, row) end
+	for _, row in ipairs(hud.gr) do
+		if row ~= heading and not find(font_options, row.id) and not find(view_rows, row.id) then
+			table.insert(rows, row)
+		end
+	end
+	hud.gr = rows
+
+	-- Discord Rich Presence is not part of the native build; drop the Other checkbox.
+	local other = find(options, "other")
+	if other and other.gr then
+		for i = #other.gr, 1, -1 do
+			if other.gr[i].id == "discord" then table.remove(other.gr, i) end
+		end
+	end
+	return true
+end
+
+-- Lists are registered with a per-row stack suffix, while sliders have their
+-- own control table. Use the pending mode for both without rebuilding the page.
+local ui_installed = false
+local function set_enabled(self, id, enabled, opt_path, row)
+	local key = (opt_path or path) .. id
+	local caption = self._Cap and self._Cap[key:gsub("/", "_")]
+	if caption then caption:Enable(enabled) end
+	local track = self._Track and self._Track[key]
+	if track then
+		track.ctrl:Enable(enabled)
+		track.txt:Enable(enabled)
+	else
+		row = row or display_option(id)
+		if caption and row and row.stack then
+			local control = self:FindChild(key .. "/" .. row.stack)
+			if control then control:Enable(enabled) end
+		end
+	end
+end
+
+local function update_controls(self)
+	local temporal = selected_scaling() == "temporal"
+	set_enabled(self, "temporal_preset", temporal)
+	set_enabled(self, "temporal_sharpness", temporal)
+	set_enabled(self, "temporal_reactive", temporal)
+	set_enabled(self, "mipbias", not temporal, advanced_path)
+	set_enabled(self, "ssample_list", not temporal, advanced_path, advanced_rows.ssample_list)
+	set_enabled(self, "smaa", not temporal, advanced_path, advanced_rows.smaa)
+end
+
+function install_ui_controls()
+    if ui_installed then return end
+    ui_installed = true
+    local methods = ui_options.UIOptions
+    local reset, list = methods.Reset_opt, methods.Callback_List
+    methods.Reset_opt = function(self, ...)
+        local result = reset(self, ...)
+        update_controls(self)
+        return result
+    end
+    methods.Callback_List = function(self, ...)
+        local result = list(self, ...)
+        update_controls(self)
+        return result
+    end
+end

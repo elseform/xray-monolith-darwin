@@ -7,15 +7,20 @@
 
 #include "FileSystem.h"
 
+#ifdef _WIN32
 #include <io.h>
 #include <fcntl.h>
 #include <sys\stat.h>
-//#include "commdlg.h"
-
 #include <Shlobj.h>
+#else
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#endif
 //#include "OSDialog.h"
 //#pragma comment(lib, "OSDialogB.lib")
 
+#ifdef _WIN32
 int CALLBACK BrowseCallbackProc(HWND hWnd, UINT uMsg, LPARAM lParam,
                                 LPARAM lpData)
 {
@@ -23,6 +28,7 @@ int CALLBACK BrowseCallbackProc(HWND hWnd, UINT uMsg, LPARAM lParam,
 		SendMessage(hWnd, BFFM_SETSELECTION, TRUE, lpData);
 	return 0;
 }
+#endif
 
 bool EFS_Utils::GetOpenName(LPCSTR initial, xr_string& buffer, bool bMulti, LPCSTR offset, int start_flt_ext)
 {

@@ -2,6 +2,10 @@
 #define _BITWISE_
 #pragma once
 
+#include <limits.h>
+#include <math.h>
+#include <bit>
+
 // float values defines
 #define fdSGN 0x080000000 // mask for sign bit
 #define fdMABS 0x07FFFFFFF // mask for absolute value (~sgn)
@@ -16,9 +20,9 @@
 #define fdRLE10 0x03ede5bdb // 1/ln10
 
 // integer math on floats
-#ifdef _M_AMD64
-IC bool negative(const float f) { return f < 0; }
-IC bool positive(const float f) { return f >= 0; }
+#if defined(_M_AMD64) || defined(__aarch64__) || defined(_M_ARM64)
+IC bool negative(const float f) { return (std::bit_cast<u32>(f) & fdSGN) != 0; }
+IC bool positive(const float f) { return (std::bit_cast<u32>(f) & fdSGN) == 0; }
 IC void set_negative(float& f) { f = -fabsf(f); }
 IC void set_positive(float& f) { f = fabsf(f); }
 #else
@@ -54,47 +58,31 @@ IC u32 btwPow2_Ceil(u32 v)
 	return i;
 }
 
-// Couple more tricks
-// Counting number of nonzero bits for 8bit number:
+// Counting number of nonzero bits
 IC u8 btwCount1(u8 v)
 {
-	v = (v & 0x55) + ((v >> 1) & 0x55);
-	v = (v & 0x33) + ((v >> 2) & 0x33);
-	return (v & 0x0f) + ((v >> 4) & 0x0f);
+	return (u8)std::popcount(v);
 }
 
-//same for 32bit
 IC u32 btwCount1(u32 v)
 {
-	const u32 g31 = 0x49249249ul; // = 0100_1001_0010_0100_1001_0010_0100_1001
-	const u32 g32 = 0x381c0e07ul; // = 0011_1000_0001_1100_0000_1110_0000_0111
-	v = (v & g31) + ((v >> 1) & g31) + ((v >> 2) & g31);
-	v = ((v + (v >> 3)) & g32) + ((v >> 6) & g32);
-	return (v + (v >> 9) + (v >> 18) + (v >> 27)) & 0x3f;
+	return (u32)std::popcount(v);
 }
 
 IC u64 btwCount1(u64 v)
 {
-	return btwCount1(u32(v & u32(-1))) + btwCount1(u32(v >> u64(32)));
+	return (u64)std::popcount(v);
 }
 
 
 ICF int iFloor(float x)
 {
-	int a = *(const int*)(&x);
-	int exponent = (127 + 31) - ((a >> 23) & 0xFF);
-	int r = (((u32)(a) << 8) | (1U << 31)) >> exponent;
-	exponent += 31 - 127;
-	{
-		int imask = (!(((((1 << (exponent))) - 1) >> 8) & a));
-		exponent -= (31 - 127) + 32;
-		exponent >>= 31;
-		a >>= 31;
-		r -= (imask & a);
-		r &= exponent;
-		r ^= a;
-	}
-	return r;
+	// The original bit tricks shift by amounts outside 0..31, which x86 wraps and arm64 does not.
+	// A plain cast of NaN or an out-of-range value is undefined, so saturate instead.
+	const float f = floorf(x);
+	if (!(f > -2147483648.f)) return f != f ? 0 : INT_MIN;
+	if (f >= 2147483648.f) return INT_MAX;
+	return (int)f;
 }
 
 /* intCeil() is a non-interesting variant, since effectively
@@ -102,33 +90,22 @@ ICF int iFloor(float x)
  */
 ICF int iCeil(float x)
 {
-	int a = (*(const int*)(&x));
-	int exponent = (127 + 31) - ((a >> 23) & 0xFF);
-	int r = (((u32)(a) << 8) | (1U << 31)) >> exponent;
-	exponent += 31 - 127;
-	{
-		int imask = (!(((((1 << (exponent))) - 1) >> 8) & a));
-		exponent -= (31 - 127) + 32;
-		exponent >>= 31;
-		a = ~((a - 1) >> 31); /* change sign */
-		r -= (imask & a);
-		r &= exponent;
-		r ^= a;
-		r = -r; /* change sign */
-	}
-	return r; /* r = (int)(ceil(f)) */
+	const float f = ceilf(x);
+	if (!(f > -2147483648.f)) return f != f ? 0 : INT_MIN;
+	if (f >= 2147483648.f) return INT_MAX;
+	return (int)f;
 }
 
 // Validity checks
 IC bool fis_gremlin(const float& f)
 {
-	u8 value = u8(((*(int*)&f & 0x7f800000) >> 23) - 0x20);
+	u8 value = u8(((std::bit_cast<u32>(f) & 0x7f800000) >> 23) - 0x20);
 	return value > 0xc0;
 }
 
 IC bool fis_denormal(const float& f)
 {
-	return !(*(int*)&f & 0x7f800000);
+	return !(std::bit_cast<u32>(f) & 0x7f800000);
 }
 
 // Approximated calculations

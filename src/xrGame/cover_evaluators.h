@@ -76,6 +76,8 @@ public:
 
 class CCoverEvaluatorCloseToEnemy : public CCoverEvaluatorBase
 {
+public:
+	virtual ~CCoverEvaluatorCloseToEnemy() = default;
 protected:
 	typedef CCoverEvaluatorBase inherited;
 
@@ -102,6 +104,8 @@ public:
 
 class CCoverEvaluatorFarFromEnemy : public CCoverEvaluatorCloseToEnemy
 {
+public:
+	virtual ~CCoverEvaluatorFarFromEnemy() = default;
 protected:
 	typedef CCoverEvaluatorCloseToEnemy inherited;
 
@@ -117,6 +121,8 @@ public:
 
 class CCoverEvaluatorBest : public CCoverEvaluatorCloseToEnemy
 {
+public:
+	virtual ~CCoverEvaluatorBest() = default;
 protected:
 	typedef CCoverEvaluatorCloseToEnemy inherited;
 
@@ -135,6 +141,8 @@ public:
 
 class CCoverEvaluatorAngle : public CCoverEvaluatorCloseToEnemy
 {
+public:
+	virtual ~CCoverEvaluatorAngle() = default;
 protected:
 	typedef CCoverEvaluatorCloseToEnemy inherited;
 
@@ -159,6 +167,8 @@ public:
 
 class CCoverEvaluatorSafe : public CCoverEvaluatorBase
 {
+public:
+	virtual ~CCoverEvaluatorSafe() = default;
 protected:
 	typedef CCoverEvaluatorBase inherited;
 
@@ -178,6 +188,8 @@ public:
 
 class CCoverEvaluatorAmbush : public CCoverEvaluatorBase
 {
+public:
+	virtual ~CCoverEvaluatorAmbush() = default;
 protected:
 	typedef CCoverEvaluatorBase inherited;
 

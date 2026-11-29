@@ -85,7 +85,7 @@ public:
 	void iGetLastMouseDelta(Ivector2& p) { p.set(offs[0], offs[1]); }
 
 	CInput(BOOL bExclusive = true, int deviceForInit = default_key);
-	~CInput();
+	virtual ~CInput();
 
 	virtual void _BCL OnFrame(void);
 	virtual void OnAppActivate(void);

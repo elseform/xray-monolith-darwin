@@ -35,7 +35,7 @@ void t_get_box(const geom_type* shell, const Fmatrix& form, Fvector& sz, Fvector
 	for (int i = 0; 3 > i; ++i)
 	{
 		float lo, hi;
-		const Fvector& ax = cast_fv(((const float*)&form + i * 4));
+		const Fvector& ax = *reinterpret_cast<const Fvector*>(reinterpret_cast<const float*>(&form) + i * 4);
 		shell->get_Extensions(ax, 0, lo, hi);
 		sz[i] = hi - lo;
 		c.add(Fvector().mul(ax, (lo + hi) / 2));

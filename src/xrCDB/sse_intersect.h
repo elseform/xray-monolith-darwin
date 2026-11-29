@@ -3,7 +3,11 @@
 
 #pragma warning(push)
 #pragma warning(disable:4995)
+#ifndef __APPLE__
 #include <xmmintrin.h>
+#else
+#include <arm_neon.h>
+#endif
 #pragma warning(pop)
 
 // can you say "barebone"?
@@ -106,6 +110,54 @@ ICF BOOL isect_fpu(const Fvector& min, const Fvector& max, const ray_t& ray, Fve
 	return false;
 }
 
+#ifdef __APPLE__
+// NEON slab intersection core on ARM64. Processes 3 axes simultaneously in 128-bit vector registers.
+// Operates directly on vector registers without requiring memory spills.
+// Handles parallel rays (fwd_dir == 0.0f) and signed zeros without 0 * inf NaN propagation.
+ICF BOOL isect_sse_core(const float32x4_t b_min, const float32x4_t b_max, const ray_t& ray, float& dist)
+{
+    const float32x4_t v_pos = vld1q_f32(&ray.pos.x);
+    const float32x4_t v_fwd = vld1q_f32(&ray.fwd_dir.x);
+    const float32x4_t v_inv = vld1q_f32(&ray.inv_dir.x);
+
+    // Parallel ray check: where fwd_dir == 0.0f
+    const uint32x4_t zero_dir = vceqq_f32(v_fwd, vdupq_n_f32(0.0f));
+    const uint32x4_t out_lo = vcltq_f32(v_pos, b_min);
+    const uint32x4_t out_hi = vcgtq_f32(v_pos, b_max);
+    const uint32x4_t miss_zero = vandq_u32(zero_dir, vorrq_u32(out_lo, out_hi));
+
+    if ((vgetq_lane_u32(miss_zero, 0) | vgetq_lane_u32(miss_zero, 1) | vgetq_lane_u32(miss_zero, 2)) != 0)
+        return FALSE;
+
+    const float32x4_t t1 = vmulq_f32(vsubq_f32(b_min, v_pos), v_inv);
+    const float32x4_t t2 = vmulq_f32(vsubq_f32(b_max, v_pos), v_inv);
+
+    float32x4_t t_min = vminq_f32(t1, t2);
+    float32x4_t t_max = vmaxq_f32(t1, t2);
+
+    // Mask parallel lanes (fwd_dir == 0) and lane 3 (padding)
+    static const uint32_t lane3_data[4] = {0, 0, 0, 0xFFFFFFFF};
+    const uint32x4_t lane3_mask = vld1q_u32(lane3_data);
+    const uint32x4_t ignore_lanes = vorrq_u32(zero_dir, lane3_mask);
+
+    const float32x4_t v_neg_inf = vdupq_n_f32(-INFINITY);
+    const float32x4_t v_pos_inf = vdupq_n_f32(INFINITY);
+
+    t_min = vbslq_f32(ignore_lanes, v_neg_inf, t_min);
+    t_max = vbslq_f32(ignore_lanes, v_pos_inf, t_max);
+
+    const float near_distance = vmaxvq_f32(t_min);
+    const float far_distance = vminvq_f32(t_max);
+
+    dist = near_distance;
+    return far_distance >= 0.0f && far_distance >= near_distance;
+}
+
+ICF BOOL isect_sse(const aabb_t& box, const ray_t& ray, float& dist)
+{
+    return isect_sse_core(vld1q_f32(&box.min.x), vld1q_f32(&box.max.x), ray, dist);
+}
+#else
 // turn those verbose intrinsics into something readable.
 #define loadps(mem)			_mm_load_ps((const float * const)(mem))
 #define storess(ss,mem)		_mm_store_ss((float * const)(mem),(ss))
@@ -173,6 +225,8 @@ ICF BOOL isect_sse(const aabb_t& box, const ray_t& ray, float& dist) {
 	return  ret;
 }
 
+#endif
+
 // fpu
 ICF BOOL _box_fpu(ray_t& ray, const Fvector& n_C, const float n_R, Fvector& coord)
 {
@@ -189,6 +243,21 @@ ICF BOOL _box_fpu(ray_t& ray, const Fvector& bCenter, const Fvector& bExtents, F
 	return 		isect_fpu(BB.min, BB.max, ray, coord);
 }
 
+#ifdef __APPLE__
+ICF BOOL _box_sse(ray_t& ray, const Fvector& center, const Fvector& extents, float& dist)
+{
+    const float32x4_t c = {center.x, center.y, center.z, 0.f};
+    const float32x4_t e = {extents.x, extents.y, extents.z, 0.f};
+    return isect_sse_core(vsubq_f32(c, e), vaddq_f32(c, e), ray, dist);
+}
+ICF BOOL _box_sse(ray_t& ray, const Fvector& center, const float radius, float& dist)
+{
+    const float r2 = 2.f * radius;
+    const float32x4_t c = {center.x, center.y, center.z, 0.f};
+    const float32x4_t e = {r2, r2, r2, 0.f};
+    return isect_sse_core(vsubq_f32(c, e), vaddq_f32(c, e), ray, dist);
+}
+#else
 // sse
 ICF BOOL _box_sse(ray_t& ray, const Fvector& n_C, const float n_R, float& dist)
 {
@@ -226,3 +295,4 @@ ICF BOOL _box_sse(ray_t& ray, const Fvector& bCenter, const Fvector& bExtents, f
 
 	return 		isect_sse(box, ray, dist);
 }
+#endif

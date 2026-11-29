@@ -22,6 +22,12 @@
 #endif
 
 #include "fvf.h"
+#include <string_view>
+#include <span>
+#if defined(__APPLE__) && defined(USE_DX11) && !defined(_EDITOR)
+#include "../xrRenderPC_R4/darwin/r4_msc_pass.h"
+#include "../xrRenderPC_R4/darwin/r4_draw_dump.h"
+#endif
 
 const u32 CULL_CCW = D3DCULL_CCW;
 const u32 CULL_CW = D3DCULL_CW;
@@ -83,11 +89,16 @@ public:
 class ECORE_API CBackend
 {
 public:
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	enum MaxTextures
 	{
-		//	Actually these values are 128
+		// Darwin mod shaders use pixel slots above 15 (terrain height maps).
+		// Keep the limit within the shader-resource cache's 32-bit dirty mask.
+#if defined(__APPLE__)
+		mtMaxPixelShaderTextures = 32,
+#else
 		mtMaxPixelShaderTextures = 16,
+#endif
 		mtMaxVertexShaderTextures = 4,
 		mtMaxGeometryShaderTextures = 16,
 #	ifdef USE_DX11
@@ -101,13 +112,13 @@ public:
 	{
 		MaxCBuffers = 14
 	};
-#else	//	USE_DX10
+#else
 	enum MaxTextures
 	{
 		mtMaxPixelShaderTextures = 16,
 		mtMaxVertexShaderTextures = 4,
 	};
-#endif	//	USE_DX10
+#endif
 
 
 public:
@@ -125,7 +136,7 @@ public:
 	R_LOD LOD;
 #endif
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ref_cbuffer m_aVertexConstants[MaxCBuffers];
 	ref_cbuffer m_aPixelConstants[MaxCBuffers];
 	ref_cbuffer m_aGeometryConstants[MaxCBuffers];
@@ -141,16 +152,21 @@ public:
 	DWORD dummy2; //	Padding to avoid warning	
 #endif
 private:
+#if defined(__APPLE__) && defined(USE_DX11) && !defined(_EDITOR)
+	R4MSCPass msc_pass_;
+	ref_vs msc_vs_;
+	ref_ps msc_ps_;
+#endif
 	// Render-targets
 	ID3DRenderTargetView* pRT[4];
 	ID3DDepthStencilView* pZB;
 
 	// Vertices/Indices/etc
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	SDeclaration* decl;
-#else	//	USE_DX10
+#else
 	IDirect3DVertexDeclaration9* decl;
-#endif	//	USE_DX10
+#endif
 	ID3DVertexBuffer* vb;
 	ID3DIndexBuffer* ib;
 	u32 vb_stride;
@@ -163,26 +179,26 @@ private:
 	ID3DState* state;
 	ID3DPixelShader* ps;
 	ID3DVertexShader* vs;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ID3DGeometryShader* gs;
 #	ifdef USE_DX11
 	ID3D11HullShader* hs;
 	ID3D11DomainShader* ds;
 	ID3D11ComputeShader* cs;
 #	endif
-#endif	//	USE_DX10
+#endif
 
-#ifdef DEBUG
+#if defined(DEBUG) || (defined(__APPLE__) && !defined(_EDITOR))
 	LPCSTR							ps_name;
 	LPCSTR							vs_name;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	LPCSTR							gs_name;
 #	ifdef USE_DX11
 	LPCSTR							hs_name;
 	LPCSTR							ds_name;
 	LPCSTR							cs_name;
 #	endif
-#endif	//	USE_DX10
+#endif
 #endif
 	u32 stencil_enable;
 	u32 stencil_func;
@@ -208,14 +224,14 @@ private:
 	CTexture* textures_ps [mtMaxPixelShaderTextures]; // stages
 	//CTexture*						textures_vs	[5	];	// dmap + 4 vs
 	CTexture* textures_vs [mtMaxVertexShaderTextures]; // 4 vs
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	CTexture* textures_gs [mtMaxGeometryShaderTextures]; // 4 vs
 #	ifdef USE_DX11
 	CTexture* textures_hs [mtMaxHullShaderTextures]; // 4 vs
 	CTexture* textures_ds [mtMaxDomainShaderTextures]; // 4 vs
 	CTexture* textures_cs [mtMaxComputeShaderTextures]; // 4 vs
 #	endif
-#endif	//	USE_DX10
+#endif
 #ifdef _EDITOR
 	CMatrix*						matrices	[8	];	// matrices are supported only for FFP
 #endif
@@ -251,9 +267,7 @@ public:
 		CTexture* T = NULL;
 		if (stage < CTexture::rstVertex) T = textures_ps[stage];
 		else if (stage < CTexture::rstGeometry) T = textures_vs[stage - CTexture::rstVertex];
-#ifdef USE_DX10
-		else T = textures_gs[stage - CTexture::rstGeometry];
-#elif USE_DX11
+#if   USE_DX11
 		else if (stage < CTexture::rstHull) T = textures_gs[stage - CTexture::rstGeometry];
 		else if (stage < CTexture::rstDomain) T = textures_hs[stage - CTexture::rstHull];
 		else if (stage < CTexture::rstCompute) T = textures_ds[stage - CTexture::rstDomain];
@@ -270,12 +284,12 @@ public:
 		return T;
 	}
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	IC void get_ConstantDirect(shared_str& n, u32 DataSize, void** pVData, void** pGData, void** pPData);
-#else	//USE_DX10
+#else
 	IC R_constant_array& get_ConstantCache_Vertex() { return constants.a_vertex; }
 	IC R_constant_array& get_ConstantCache_Pixel() { return constants.a_pixel; }
-#endif	//	USE_DX10
+#endif
 
 	// API
 	IC void set_xform(u32 ID, const Fmatrix& M);
@@ -299,16 +313,36 @@ public:
 	IC void set_Constants(R_constant_table* C);
 	IC void set_Constants(ref_ctable& C) { set_Constants(&*C); }
 
-	void set_Textures(STextureList* T);
+	struct TextureBinding { const CTexture* shaderTexture; CTexture* resource; };
+	void set_Textures(STextureList* T, std::span<const TextureBinding> bindings = {});
 	IC void set_Textures(ref_texture_list& T) { set_Textures(&*T); }
+
+#if defined(USE_DX11)
+	class ScopedTextureOverride
+	{
+	public:
+		ScopedTextureOverride(const CTexture* source, CTexture* replacement);
+		~ScopedTextureOverride();
+		ScopedTextureOverride(const ScopedTextureOverride&) = delete;
+		ScopedTextureOverride& operator=(const ScopedTextureOverride&) = delete;
+	private:
+		u32 id_ = 0;
+	};
+
+	u32 push_texture_override(const CTexture* source, CTexture* replacement);
+	void remove_texture_override(u32 id);
+	CTexture* resolve_texture_override(CTexture* texture) const;
+	// Clear cached shader bindings before reusing or replacing a texture surface.
+	void invalidate_texture_bindings(const CTexture* texture);
+#endif
 
 #ifdef _EDITOR
 	IC	void						set_Matrices		(SMatrixList* M);
 	IC	void						set_Matrices		(ref_matrix_list& M)				{ set_Matrices(&*M);			}
 #endif
 
-	IC void set_Element(ShaderElement* S, u32 pass = 0);
-	IC void set_Element(ref_selement& S, u32 pass = 0) { set_Element(&*S, pass); }
+	IC void set_Element(ShaderElement* S, u32 pass = 0, std::span<const TextureBinding> bindings = {});
+	IC void set_Element(ref_selement& S, u32 pass = 0, std::span<const TextureBinding> bindings = {}) { set_Element(&*S, pass, bindings); }
 
 	IC void set_Shader(Shader* S, u32 pass = 0);
 	IC void set_Shader(ref_shader& S, u32 pass = 0) { set_Shader(&*S, pass); }
@@ -316,16 +350,29 @@ public:
 	ICF void set_States(ID3DState* _state);
 	ICF void set_States(ref_state& _state) { set_States(_state->state); }
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ICF void set_Format(SDeclaration* _decl);
-#else	//	USE_DX10
+#else
 	ICF void set_Format(IDirect3DVertexDeclaration9* _decl);
-#endif	//	USE_DX10
+#endif
 
 	ICF void set_PS(ID3DPixelShader* _ps, LPCSTR _n = 0);
-	ICF void set_PS(ref_ps& _ps) { set_PS(_ps->ps, _ps->cName.c_str()); }
+#if defined(__APPLE__) && defined(USE_DX11) && !defined(_EDITOR)
+	ICF void set_PS(SPS* _ps)
+	{
+		set_PS(_ps ? _ps->ps : nullptr, _ps ? _ps->cName.c_str() : nullptr);
+		msc_ps_ = _ps;
+	}
+#endif
+	ICF void set_PS(ref_ps& _ps)
+	{
+		set_PS(_ps->ps, _ps->cName.c_str());
+#if defined(__APPLE__) && defined(USE_DX11) && !defined(_EDITOR)
+		msc_ps_ = _ps;
+#endif
+	}
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ICF void set_GS(ID3DGeometryShader* _gs, LPCSTR _n = 0);
 	ICF void set_GS(ref_gs& _gs) { set_GS(_gs->gs, _gs->cName.c_str()); }
 
@@ -340,7 +387,7 @@ public:
 	ICF void set_CS(ref_cs& _cs) { set_CS(_cs->sh, _cs->cName.c_str()); }
 #	endif
 
-#endif	//	USE_DX10
+#endif
 
 #ifdef USE_DX11
 	ICF bool is_TessEnabled();
@@ -349,14 +396,14 @@ public:
 #endif
 
 	ICF void set_VS(ref_vs& _vs);
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ICF void set_VS(SVS* _vs);
 protected: //	In DX10 we need input shader signature which is stored in ref_vs
-#endif	//	USE_DX10
+#endif
 	ICF void set_VS(ID3DVertexShader* _vs, LPCSTR _n = 0);
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 public:
-#endif	//	USE_DX10
+#endif
 
 	ICF void set_Vertices(ID3DVertexBuffer* _vb, u32 _vb_stride);
 	ICF void set_Indices(ID3DIndexBuffer* _ib);
@@ -385,7 +432,13 @@ public:
 		else return nullptr;
 	}
 
-	ICF R_constant* get_c(shared_str& n)
+	ICF R_constant* get_c(const shared_str& n)
+	{
+		if (ctable) return ctable->get(n);
+		else return nullptr;
+	}
+
+	ICF R_constant* get_c(std::string_view n)
 	{
 		if (ctable) return ctable->get(n);
 		else return nullptr;
@@ -401,14 +454,17 @@ public:
 	{
 		if (C) constants.seta(C, e, x, y, z, w);
 	}
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ICF void set_c(R_constant* C, float A) { if (C) constants.set(C, A); }
 	ICF void set_c(R_constant* C, int A) { if (C) constants.set(C, A); }
 	ICF void set_c_bytes(R_constant* C, const void* data, u32 bytes) { if (C) constants.set_bytes(C, data, bytes); }
-#endif	//	USE_DX10
+	ICF void set_c_bytes(R_constant* C, std::span<const std::byte> data) { if (C) constants.set_bytes(C, data); }
+	template <typename T>
+	ICF void set_c_span(R_constant* C, std::span<const T> data) { if (C) constants.set_span(C, data); }
+#endif
 
 
-	// constants - LPCSTR (slow)
+	// constants - LPCSTR
 	ICF void set_c(LPCSTR n, const Fmatrix& A) { if (ctable) set_c(ctable->get(n), A); }
 	ICF void set_c(LPCSTR n, const Fvector4& A) { if (ctable) set_c(ctable->get(n), A); }
 	ICF void set_c(LPCSTR n, float x, float y, float z, float w) { if (ctable) set_c(ctable->get(n), x, y, z, w); }
@@ -418,32 +474,61 @@ public:
 	{
 		if (ctable) set_ca(ctable->get(n), e, x, y, z, w);
 	}
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ICF void set_c(LPCSTR n, float A) { if (ctable) set_c(ctable->get(n), A); }
 	ICF void set_c(LPCSTR n, int A) { if (ctable) set_c(ctable->get(n), A); }
-#endif	//	USE_DX10
+#endif
 
-	// constants - shared_str (average)
-	ICF void set_c(shared_str& n, const Fmatrix& A) { if (ctable) set_c(ctable->get(n), A); }
-	ICF void set_c(shared_str& n, const Fvector4& A) { if (ctable) set_c(ctable->get(n), A); }
-	ICF void set_c(shared_str& n, float x, float y, float z, float w)
+	// constants - shared_str (fast pointer lower_bound)
+	ICF void set_c(const shared_str& n, const Fmatrix& A) { if (ctable) set_c(ctable->get(n), A); }
+	ICF void set_c(const shared_str& n, const Fvector4& A) { if (ctable) set_c(ctable->get(n), A); }
+	ICF void set_c(const shared_str& n, float x, float y, float z, float w)
 	{
 		if (ctable) set_c(ctable->get(n), x, y, z, w);
 	}
 
-	ICF void set_ca(shared_str& n, u32 e, const Fmatrix& A) { if (ctable) set_ca(ctable->get(n), e, A); }
-	ICF void set_ca(shared_str& n, u32 e, const Fvector4& A) { if (ctable) set_ca(ctable->get(n), e, A); }
-	ICF void set_ca(shared_str& n, u32 e, float x, float y, float z, float w)
+	ICF void set_ca(const shared_str& n, u32 e, const Fmatrix& A) { if (ctable) set_ca(ctable->get(n), e, A); }
+	ICF void set_ca(const shared_str& n, u32 e, const Fvector4& A) { if (ctable) set_ca(ctable->get(n), e, A); }
+	ICF void set_ca(const shared_str& n, u32 e, float x, float y, float z, float w)
 	{
 		if (ctable) set_ca(ctable->get(n), e, x, y, z, w);
 	}
-#if defined(USE_DX10) || defined(USE_DX11)
-	ICF void set_c(shared_str& n, float A) { if (ctable) set_c(ctable->get(n), A); }
-	ICF void set_c(shared_str& n, int A) { if (ctable) set_c(ctable->get(n), A); }
-#endif	//	USE_DX10
+#if defined(USE_DX11)
+	ICF void set_c(const shared_str& n, float A) { if (ctable) set_c(ctable->get(n), A); }
+	ICF void set_c(const shared_str& n, int A) { if (ctable) set_c(ctable->get(n), A); }
+#endif
+
+	// constants - std::string_view (transparent zero allocation)
+	ICF void set_c(std::string_view n, const Fmatrix& A) { if (ctable) set_c(ctable->get(n), A); }
+	ICF void set_c(std::string_view n, const Fvector4& A) { if (ctable) set_c(ctable->get(n), A); }
+	ICF void set_c(std::string_view n, float x, float y, float z, float w)
+	{
+		if (ctable) set_c(ctable->get(n), x, y, z, w);
+	}
+
+	ICF void set_ca(std::string_view n, u32 e, const Fmatrix& A) { if (ctable) set_ca(ctable->get(n), e, A); }
+	ICF void set_ca(std::string_view n, u32 e, const Fvector4& A) { if (ctable) set_ca(ctable->get(n), e, A); }
+	ICF void set_ca(std::string_view n, u32 e, float x, float y, float z, float w)
+	{
+		if (ctable) set_ca(ctable->get(n), e, x, y, z, w);
+	}
+#if defined(USE_DX11)
+	ICF void set_c(std::string_view n, float A) { if (ctable) set_c(ctable->get(n), A); }
+	ICF void set_c(std::string_view n, int A) { if (ctable) set_c(ctable->get(n), A); }
+#endif
 
 	ICF void Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC);
 	ICF void Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC);
+
+#if defined(USE_DX11)
+#if defined(__APPLE__) && defined(USE_DX11) && !defined(_EDITOR)
+	void ResetMSC();
+	void StartMSCCoverage() { msc_pass_.StartCoverage(); }
+	void StopMSCCoverage() { msc_pass_.StopCoverage(); }
+#endif
+	// Applies everything Render() applies to the D3D11 context, without drawing.
+	ICF void ApplyDrawState(D3DPRIMITIVETYPE T);
+#endif
 
 #ifdef USE_DX11
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
@@ -460,7 +545,7 @@ public:
 	// Debug render
 	void dbg_DP(D3DPRIMITIVETYPE pt, ref_geom geom, u32 vBase, u32 pc);
 	void dbg_DIP(D3DPRIMITIVETYPE pt, ref_geom geom, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC);
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	//	TODO: DX10: Implement this.
 	IC void dbg_SetRS(D3DRENDERSTATETYPE p1, u32 p2)
 	{
@@ -471,7 +556,7 @@ public:
 	{
 		VERIFY(!"Not implemented");
 	}
-#else	//	USE_DX10
+#else
 	IC void dbg_SetRS(D3DRENDERSTATETYPE p1, u32 p2)
 	{
 		CHK_DX(HW.pDevice->SetRenderState(p1,p2));
@@ -481,10 +566,12 @@ public:
 	{
 		CHK_DX(HW.pDevice->SetSamplerState(sampler,type,value));
 	}
-#endif	//	USE_DX10
+#endif
 
 	void dbg_Draw					(D3DPRIMITIVETYPE T, FVF::L* pVerts, int vcnt, u16* pIdx, int pcnt);
 	void dbg_Draw					(D3DPRIMITIVETYPE T, FVF::L* pVerts, int pcnt);
+	void dbg_Draw					(D3DPRIMITIVETYPE T, std::span<const FVF::L> verts, std::span<const u16> indices, int pcnt);
+	void dbg_Draw					(D3DPRIMITIVETYPE T, std::span<const FVF::L> verts, int pcnt);
 	IC void dbg_DrawAABB			(Fvector& T, float sx, float sy, float sz, u32 C)						{	Fvector half_dim;	half_dim.set(sx,sy,sz); Fmatrix	TM;	TM.translate(T); dbg_DrawOBB(TM,half_dim,C);	}
 	void dbg_DrawOBB				(Fmatrix& T, Fvector& half_dim, u32 C);
 	IC void dbg_DrawTRI				(Fmatrix& T, Fvector* p, u32 C)											{	dbg_DrawTRI(T,p[0],p[1],p[2],C);	}
@@ -492,7 +579,11 @@ public:
 	void dbg_DrawLINE				(Fmatrix& T, Fvector& p1, Fvector& p2, u32 C);
 	void dbg_DrawEllipse			(Fmatrix& T, u32 C);
 
+#ifdef _EDITOR
+	CBackend() {}
+#else
 	CBackend() { Invalidate(); };
+#endif
 
 private:
 	// Debug Draw
@@ -500,12 +591,12 @@ private:
 	void DestroyDebugDraw();
 
 	// DX9 doesn't need this
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ref_geom vs_L;
 	ref_geom vs_TL;
 #endif
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 private:
 	//	DirectX 10 internal functionality
 	//void CreateConstantBuffers();
@@ -516,10 +607,21 @@ private:
 	bool CBuffersNeedUpdate(ref_cbuffer buf1[MaxCBuffers], ref_cbuffer buf2[MaxCBuffers], u32& uiMin, u32& uiMax);
 
 private:
+	struct TextureBindingOverride
+	{
+		u32 id = 0;
+		const CTexture* source = nullptr;
+		CTexture* replacement = nullptr;
+	};
+	static constexpr u32 kMaxTextureBindingOverrides = 24;
+
 	ID3DBlob* m_pInputSignature;
 
 	bool m_bChangedRTorZB;
-#endif	//	USE_DX10
+	TextureBindingOverride texture_overrides[kMaxTextureBindingOverrides] = {};
+	u32 texture_override_count = 0;
+	u32 next_texture_override_id = 0;
+#endif
 };
 #pragma warning(pop)
 

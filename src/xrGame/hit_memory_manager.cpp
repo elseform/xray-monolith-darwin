@@ -226,7 +226,7 @@ void CHitMemoryManager::update()
         );
 
     }
-		
+
 #ifdef USE_SELECTED_HIT
 	xr_delete					(m_selected_hit);
 	u32							level_time = 0;

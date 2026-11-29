@@ -1,0 +1,33 @@
+#pragma once
+// The renderer uses D3DX9 only for its math types, the shader constant-table
+// structures and a few vertex-declaration helpers; the full MinGW d3dx9.h also pulls
+// in the mesh, animation, XOF, effect and texture headers. Claim d3dx9.h as already
+// included (the MinGW math and shader headers include it themselves) and include
+// just the parts needed.
+#define __D3DX9_H__
+#include <limits.h>
+#define D3DX_DEFAULT         ((UINT)-1)
+#define D3DX_DEFAULT_NONPOW2 ((UINT)-2)
+#define D3DX_DEFAULT_FLOAT   FLT_MAX
+#define D3DX_FROM_FILE       ((UINT)-3)
+#define D3DFMT_FROM_FILE     ((D3DFORMAT)-3)
+#include "@XRAY_DXMT_ROOT@/include/native/directx/d3d9.h"
+#include "@XRAY_DXMT_ROOT@/include/native/directx/d3dx9math.h"
+// ID3DXBuffer lives in d3dx9core.h, which needs GDI types; only the buffer is used.
+#ifndef __ID3DXBuffer_DEFINED
+#define __ID3DXBuffer_DEFINED
+#undef INTERFACE
+#define INTERFACE ID3DXBuffer
+DECLARE_INTERFACE_(ID3DXBuffer, IUnknown)
+{
+    STDMETHOD(QueryInterface)(THIS_ REFIID iid, LPVOID *out) PURE;
+    STDMETHOD_(ULONG, AddRef)(THIS) PURE;
+    STDMETHOD_(ULONG, Release)(THIS) PURE;
+    STDMETHOD_(LPVOID, GetBufferPointer)(THIS) PURE;
+    STDMETHOD_(DWORD, GetBufferSize)(THIS) PURE;
+};
+typedef ID3DXBuffer *LPD3DXBUFFER;
+#endif
+#include "@XRAY_DXMT_ROOT@/include/native/directx/d3dx9shader.h"
+
+#include "@XRAY_D3D_COMPAT_DIR@/d3dx_compat.h"

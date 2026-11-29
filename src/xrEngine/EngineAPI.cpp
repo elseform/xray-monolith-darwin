@@ -262,6 +262,7 @@ void CEngineAPI::Initialize(void)
 	//////////////////////////////////////////////////////////////////////////
 	// vTune
 	tune_enabled = FALSE;
+#ifndef __APPLE__ // the Intel vTune hook is Windows-only
 	if (Core.ParamsData.test(ECoreParams::tune))
 	{
 		LPCSTR g_name = "vTuneAPI.dll";
@@ -276,6 +277,7 @@ void CEngineAPI::Initialize(void)
 		tune_resume = (VTResume*)GetProcAddress(hTuner, "VTResume");
 		R_ASSERT(tune_resume);
 	}
+#endif
 }
 
 void CEngineAPI::Destroy(void)
@@ -381,12 +383,16 @@ void CEngineAPI::CreateRendererList()
 #ifdef STATIC_RENDERER_R4
 		// try to initialize R4
         Log("Loading DLL:", r4_name);
+#ifndef __APPLE__
         // Hide "d3d10.dll not found" message box for XP
         SetErrorMode(SEM_FAILCRITICALERRORS);
+#endif
         //hRender = LoadLibrary(r4_name);
 		DllMainXrRenderR4(NULL, DLL_PROCESS_ATTACH, NULL);
+#ifndef __APPLE__
         // Restore error handling
         SetErrorMode(0);
+#endif
         //if (hRender)
         {
             //SupportsDX11RenderingREF* test_dx11_rendering = (SupportsDX11RenderingREF*)GetProcAddress(hRender, "SupportsDX11Rendering");

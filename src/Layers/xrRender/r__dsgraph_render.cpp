@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#if defined(__APPLE__) && RENDER == R_R4 && !defined(_EDITOR)
+#include "../xrRenderPC_R4/r4_rendertarget.h"
+#endif
 
 #include "../../xrEngine/render.h"
 #include "../../xrEngine/irenderable.h"
@@ -56,6 +59,27 @@ ICF float calcLOD(float ssa/*fDistSq*/, float R)
 
 namespace
 {
+// Default rigid/static previous world. apply_object, skinning and sky may
+// override this at their own submission boundaries; set_W must not erase them.
+void set_geometry_world(const Fmatrix& world)
+{
+    RCache.set_xform_world(world);
+#if defined(__APPLE__) && RENDER == R_R4 && !defined(_EDITOR)
+    if (RImplementation.Target->temporal.submit && ps_drwn_upscale_mode != 0)
+        RCache.set_xform_world_prev(world);
+#endif
+}
+
+// Scene-pass HUD draws must share the HUD G-buffer jitter. Every CHudInitializer
+// mode switch rebuilds an unjittered projection, which makes HUD emissives and
+// sorted surfaces depth-test against jittered HUD depth and flicker per phase.
+inline void hud_jitter()
+{
+#if defined(__APPLE__) && RENDER == R_R4
+	RImplementation.Target->temporal_jitter_hud();
+#endif
+}
+
 class CCustomFOVInitializer
 {
 	bool enabled;
@@ -102,7 +126,7 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 		VERIFY(V && V->shader._get());
 		RCache.set_Element(item.pSE);
 		CCustomFOVInitializer projection(item.fov);
-		RCache.set_xform_world(*item.pMatrix);
+		set_geometry_world(*item.pMatrix);
 		RImplementation.apply_object(item.pObject);
 		RImplementation.apply_lmaterial();
 		//if (item.b_hud_mode)
@@ -115,12 +139,12 @@ void CDSGraphManager::r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T
 	if (_clear)
 		graph.clear();
 
-	RCache.set_xform_world(Fidentity);
+	set_geometry_world(Fidentity);
 }
 
 void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _priority, bool _clear, bool static_geometry)
 {
-	RCache.set_xform_world(Fidentity);
+	set_geometry_world(Fidentity);
 
 	for (u32 iPass = 0; iPass < SHADER_PASSES_MAX; ++iPass)
 	{
@@ -141,7 +165,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 		PROF_EVENT("r_dsgraph_submit", PROF_CAT(Rendering));
 		vs_type pVS = nullptr;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		gs_type pGS = nullptr;
 #endif
 
@@ -171,7 +195,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
                     RCache.set_States(pState);
                 }
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
                 if (packet.pGS != pGS)
                 {
                     pGS = packet.pGS;
@@ -224,7 +248,7 @@ void CDSGraphManager::r_dsgraph_render_graph(RenderQueueArray& queues, u32 _prio
 			CCustomFOVInitializer projection(item.fov, true);
 			if (!static_geometry)
 			{
-				RCache.set_xform_world(*item.pMatrix);
+				set_geometry_world(*item.pMatrix);
 				RImplementation.apply_object(item.pObject);
 				RImplementation.apply_lmaterial();
 			}
@@ -247,6 +271,7 @@ void CDSGraphManager::r_dsgraph_render_hud()
 {
 	PROF_EVENT("r_dsgraph_render_hud", PROF_CAT(Rendering));
 	CHudInitializer initializer(true);
+	hud_jitter();
 
 	// Rendering
 	RImplementation.rmNear();
@@ -256,6 +281,7 @@ void CDSGraphManager::r_dsgraph_render_hud()
 	if (!RGraph.mapCamAttached.empty())
 	{
 		initializer.SetCamMode();
+		hud_jitter();
 		r_dsgraph_render_graph_sorted(RGraph.mapCamAttached);
 	}
 	RImplementation.rmNormal();
@@ -266,10 +292,13 @@ void CDSGraphManager::r_dsgraph_render_hud()
 		RCache.set_RT(RImplementation.Target->rt_ssfx_temp->pRT, 3); // Render scope_3D to any buffer
 
 		initializer.SetHudMode();
+		hud_jitter();
 		r_dsgraph_render_graph_sorted(RGraph.mapScopeHUD);
 		initializer.SetCamMode();
+		hud_jitter();
 		r_dsgraph_render_graph_sorted(RGraph.mapScopeCamAttached);
 		initializer.SetHudMode();
+		hud_jitter();
 
 		if (!RImplementation.o.ssfx_motionvectors)
 			RCache.set_RT(NULL, 3);
@@ -285,6 +314,7 @@ void CDSGraphManager::r_dsgraph_render_hud_ui()
 {
 	PROF_EVENT("r_dsgraph_render_hud_ui", PROF_CAT(Rendering));
 	CHudInitializer initializer(true);
+	hud_jitter();
 
 	RImplementation.rmNear();
 	g_hud->RenderActiveItemUI();
@@ -297,6 +327,7 @@ void CDSGraphManager::r_dsgraph_render_cam_ui()
 
 	// Change projection
 	CHudInitializer initializer(2);
+	hud_jitter();
 	
 	// Rendering
 	RImplementation.rmNear();
@@ -338,11 +369,13 @@ void CDSGraphManager::r_dsgraph_render_ScopeSorted()  //  Redotix99: for 3D Shad
 {
 	// Change projection
 	CHudInitializer initializer(true);
+	hud_jitter();
 
 	// Rendering
 	RImplementation.rmNear();
 	r_dsgraph_render_graph_sorted(RGraph.mapScopeHUDSorted, true);
 	initializer.SetCamMode();
+	hud_jitter();
 	r_dsgraph_render_graph_sorted(RGraph.mapScopeCamAttachedSorted, true);
 	RImplementation.rmNormal();
 }
@@ -351,14 +384,28 @@ void CDSGraphManager::r_dsgraph_render_ScopeSorted()  //  Redotix99: for 3D Shad
 void CDSGraphManager::r_dsgraph_render_sorted_hud()
 {
 	PROF_EVENT("r_dsgraph_render_sorted_hud", PROF_CAT(Rendering));
-#if	RENDER==R_R4
+#if defined(__APPLE__) && RENDER == R_R4
+	if (RGraph.mapHUDSorted.Sorted.empty() && RGraph.mapCamAttachedSorted.Sorted.empty()) return;
+	auto* target = RImplementation.Target;
+	CTexture* snapshot = target->sorted_hud_scene_texture();
+	// HUD shaders use s_accumulator for the scene behind translucent surfaces.
+	// Keep its FP16 lighting target intact and bind a color-matched snapshot only
+	// for these draws.
+	CBackend::ScopedTextureOverride background(target->rt_Accumulator->pTexture._get(), snapshot);
+#elif RENDER == R_R4
+	#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+	xr_draw_dump::CopyResource(RImplementation.Target->rt_Accumulator->pSurface, RImplementation.Target->rt_Generic_0->pSurface);
+	#else
 	HW.pContext->CopyResource(RImplementation.Target->rt_Accumulator->pSurface, RImplementation.Target->rt_Generic_0->pSurface);
+	#endif
 #endif
 	CHudInitializer initializer(true);
+	hud_jitter();
 
 	RImplementation.rmNear();
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Sorted, true);
 	initializer.SetCamMode();
+	hud_jitter();
 	r_dsgraph_render_graph_sorted(RGraph.mapCamAttachedSorted.Sorted, true);
 	RImplementation.rmNormal();
 }
@@ -375,6 +422,7 @@ void CDSGraphManager::r_dsgraph_render_emissive(bool clear, bool renderHUD)
 	
 	//	HACK: Calculate this only once
 	CHudInitializer initializer(true);
+	hud_jitter();
 
 	RImplementation.rmNear();
 	r_dsgraph_render_graph_sorted(RGraph.mapHUDSorted.Emissive, clear);
@@ -398,15 +446,19 @@ void CDSGraphManager::r_dsgraph_render_water_ssr()
 
 		RCache.set_Shader(RImplementation.Target->s_ssfx_water_ssr);
 
-		RCache.set_xform_world(*N.pMatrix);
+		set_geometry_world(*N.pMatrix);
 		RImplementation.apply_object(N.pObject);
 		RImplementation.apply_lmaterial();
 
-		RCache.set_c("cam_pos", RImplementation.Target->Position_previous.x, RImplementation.Target->Position_previous.y, RImplementation.Target->Position_previous.z, 0.0f);
+		static const shared_str str_cam_pos("cam_pos");
+		static const shared_str str_m_current("m_current");
+		static const shared_str str_m_previous("m_previous");
+
+		RCache.set_c(str_cam_pos, RImplementation.Target->Position_previous.x, RImplementation.Target->Position_previous.y, RImplementation.Target->Position_previous.z, 0.0f);
 
 		// Previous matrix data
-		RCache.set_c("m_current", RImplementation.Target->Matrix_current);
-		RCache.set_c("m_previous", RImplementation.Target->Matrix_previous);
+		RCache.set_c(str_m_current, RImplementation.Target->Matrix_current);
+		RCache.set_c(str_m_previous, RImplementation.Target->Matrix_previous);
 
 		V->Render(calcLOD(N.ssa, V->vis.sphere.R));
 	}
@@ -429,14 +481,15 @@ void CDSGraphManager::r_dsgraph_render_water()
 		}
 #endif
 
-		RCache.set_xform_world(*N.pMatrix);
+		set_geometry_world(*N.pMatrix);
 		RImplementation.apply_object(N.pObject);
 		RImplementation.apply_lmaterial();
 
 		// Wind settings
 		float WindDir = g_pGamePersistent->Environment().CurrentEnv->wind_direction;
 		float WindVel = g_pGamePersistent->Environment().CurrentEnv->wind_velocity;
-		RCache.set_c("wind_setup", WindDir, WindVel, 0, 0);
+		static const shared_str str_wind_setup("wind_setup");
+		RCache.set_c(str_wind_setup, WindDir, WindVel, 0, 0);
 
 		V->Render(calcLOD(N.ssa, V->vis.sphere.R));
 	}
@@ -797,6 +850,58 @@ void CDSGraphManager::r_dsgraph_capture(bool lights, bool dynamic, CObject* O)
 		r_dsgraph_capture_dynamic(O);
 }
 
+#if defined(__APPLE__) && RENDER == R_R4
+void CDSGraphManager::r_dsgraph_render_temporal_hud(const std::function<void(bool)>& before_scope,
+    const std::function<void(ShaderElement*)>& bind_shader)
+{
+	PIX_EVENT(temporal_hud);
+	auto entries = RGraph.temporalHUD.take(Device.dwFrame);
+	auto stage_of = [](const R_dsgraph::TemporalHUDItem& item) -> unsigned
+	{
+		if (!item.scope) return 0u;
+		return item.scope_stencil_writer ? 1u : 2u;
+	};
+	std::stable_sort(entries.begin(), entries.end(), [&](const auto& a, const auto& b)
+	{
+		const unsigned sa = stage_of(a), sb = stage_of(b);
+		if (sa != sb) return sa < sb;
+		if (a.strict != b.strict) return !a.strict;
+		return a.strict ? a.distance > b.distance : a.distance < b.distance;
+	});
+	CHudInitializer projection(true);
+	RImplementation.rmNear();
+	bool scope_started = false;
+	bool has_prior_hud_items = false;
+	for (auto& item : entries)
+	{
+		if (item.scope && !scope_3D_fake_enabled) continue;
+		// Only stencil-254 lens writers magnify the scene snapshot: refresh it once
+		// before stage 1 so the lens sees reflex dots drawn in stage 0. Non-writer
+		// iScopeLense==3 items (transparent_hud, cutouts) run in stage 2 so their
+		// stencil != 254 test still respects stage 1 without triggering lens masking.
+		if (item.scope_stencil_writer && !scope_started)
+		{
+			scope_started = true;
+			if (before_scope) before_scope(has_prior_hud_items);
+		}
+		if (!item.scope)
+		{
+			has_prior_hud_items = true;
+		}
+		if (bind_shader) bind_shader(&*item.shader);
+        else RCache.set_Element(item.shader);
+		CCustomFOVInitializer custom_projection(item.fov);
+		set_geometry_world(item.matrix);
+		RImplementation.apply_object(item.object);
+		RImplementation.apply_lmaterial();
+		item.visual->Render(calcLOD(item.ssa, item.visual->vis.sphere.R));
+	}
+	set_geometry_world(Fidentity);
+	RImplementation.rmNormal();
+	RGraph.temporalHUD.recycle(entries);
+}
+#endif
+
 void CDSGraphManager::r_dsgraph_render_ui_3d()
 {
     const Fmatrix saved_world = RCache.get_xform_world();
@@ -817,7 +922,7 @@ void CDSGraphManager::r_dsgraph_render_ui_3d()
             {
                 // DX11 sorted icons use main's selected mesh material and distance-based LOD.
                 RCache.set_Element(item.pSE);
-                RCache.set_xform_world(*item.pMatrix);
+                set_geometry_world(*item.pMatrix);
                 RImplementation.apply_object(item.pObject);
                 RImplementation.apply_lmaterial();
                 visual->Render(calcLOD(item.sortKey, visual->vis.sphere.R));
@@ -826,7 +931,7 @@ void CDSGraphManager::r_dsgraph_render_ui_3d()
             R_ASSERT(visual->skinning >= -1 && visual->skinning <= 4);
             RCache.set_Shader(RImplementation.Target->s_ui_icons[visual->skinning + 1]);
             RCache.set_Textures(visual->shader->E[0]->passes[0]->T);
-            RCache.set_xform_world(*item.pMatrix);
+            set_geometry_world(*item.pMatrix);
 #if RENDER == R_R4
             RImplementation.apply_object(nullptr);
             RImplementation.apply_lmaterial();

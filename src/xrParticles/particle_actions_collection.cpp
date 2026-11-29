@@ -1669,9 +1669,10 @@ void PAVortex::Transform(const Fmatrix& m)
 #include "noise.h"
 
 static int noise_start = 1;
+extern float ps_particle_update_coeff;
 extern void noise3Init();
 
-#ifndef _EDITOR
+#if !defined(_EDITOR) && !defined(__APPLE__)
 
 #include <xmmintrin.h>
 #include "../xrCPU_Pipe/ttapi.h"
@@ -1871,6 +1872,10 @@ void PATurbulence::Execute(ParticleEffect *effect, const float dt, float& tm_max
 		noise3Init();
 	};
 
+    float native_magnitude = magnitude;
+#ifdef __APPLE__
+    native_magnitude *= ps_particle_update_coeff;
+#endif
     pVector pV;
     pVector vX;
     pVector vY;
@@ -1887,15 +1892,40 @@ void PATurbulence::Execute(ParticleEffect *effect, const float dt, float& tm_max
 
         pVector D;
         float d	=	fractalsum3(pV, frequency, octaves);
-        D.x 	= 	(fractalsum3(vX, frequency, octaves) - d)*(float)magnitude;
-        D.y 	= 	(fractalsum3(vY, frequency, octaves) - d)*(float)magnitude;
-        D.z 	= 	(fractalsum3(vZ, frequency, octaves) - d)*(float)magnitude;
+        D.x 	= 	(fractalsum3(vX, frequency, octaves) - d)* native_magnitude;
+        D.y 	= 	(fractalsum3(vY, frequency, octaves) - d)* native_magnitude;
+        D.z 	= 	(fractalsum3(vZ, frequency, octaves) - d)* native_magnitude;
 
+#ifdef __APPLE__
+        const float32x4_t v_vel = {m.vel.x, m.vel.y, m.vel.z, 0.f};
+        const float32x4_t v_D = {D.x, D.y, D.z, 0.f};
+
+        const float32x4_t v2_orig = vmulq_f32(v_vel, v_vel);
+        const float len2_orig = vgetq_lane_f32(v2_orig, 0) + vgetq_lane_f32(v2_orig, 1) + vgetq_lane_f32(v2_orig, 2);
+
+        const float32x4_t v_new_vel = vaddq_f32(v_vel, v_D);
+        const float32x4_t v2_now = vmulq_f32(v_new_vel, v_new_vel);
+        const float len2_now = vgetq_lane_f32(v2_now, 0) + vgetq_lane_f32(v2_now, 1) + vgetq_lane_f32(v2_now, 2);
+
+        if (len2_now > 0.f)
+        {
+            const float scale = sqrtf(len2_orig / len2_now);
+            const float32x4_t v_scaled = vmulq_n_f32(v_new_vel, scale);
+            m.vel.x = vgetq_lane_f32(v_scaled, 0);
+            m.vel.y = vgetq_lane_f32(v_scaled, 1);
+            m.vel.z = vgetq_lane_f32(v_scaled, 2);
+        }
+        else
+        {
+            m.vel.set(0.f, 0.f, 0.f);
+        }
+#else
         float velMagOrig 	= m.vel.magnitude();
         m.vel.add	(D);
         float	velMagNow 	= m.vel.magnitude();
-        float	valMagScale = velMagOrig/velMagNow;
+        float valMagScale = velMagOrig/velMagNow;
         m.vel.mul(valMagScale);
+#endif
 	}
 }
 #endif

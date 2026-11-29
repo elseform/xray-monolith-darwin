@@ -30,33 +30,13 @@ private:
 	ID3DShaderResourceView* m_CSViews[CBackend::mtMaxComputeShaderTextures];
 #endif
 
-	u32 m_uiMinPSView;
-	u32 m_uiMaxPSView;
-
-	u32 m_uiMinGSView;
-	u32 m_uiMaxGSView;
-
-	u32 m_uiMinVSView;
-	u32 m_uiMaxVSView;
-
+	u32 m_uiDirtyPSMask;
+	u32 m_uiDirtyGSMask;
+	u32 m_uiDirtyVSMask;
 #ifdef USE_DX11
-	u32 m_uiMinHSView;
-	u32 m_uiMaxHSView;
-
-	u32 m_uiMinDSView;
-	u32 m_uiMaxDSView;
-
-	u32 m_uiMinCSView;
-	u32 m_uiMaxCSView;
-#endif
-
-	bool m_bUpdatePSViews;
-	bool m_bUpdateGSViews;
-	bool m_bUpdateVSViews;
-#ifdef USE_DX11
-	bool m_bUpdateHSViews;
-	bool m_bUpdateDSViews;
-	bool m_bUpdateCSViews;
+	u32 m_uiDirtyHSMask;
+	u32 m_uiDirtyDSMask;
+	u32 m_uiDirtyCSMask;
 #endif
 };
 

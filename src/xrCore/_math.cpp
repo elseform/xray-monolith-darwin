@@ -1,8 +1,11 @@
 #include "stdafx.h"
 #pragma hdrstop
 
+#ifndef __APPLE__
 #include <process.h>
+#endif
 
+#ifndef __APPLE__
 // mmsystem.h
 #define MMNOSOUND
 #define MMNOMIDI
@@ -10,6 +13,7 @@
 #define MMNOMIXER
 #define MMNOJOY
 #include <mmsystem.h>
+#endif
 
 #include "profiler.h"
 
@@ -18,7 +22,20 @@ XRCORE_API Fmatrix Fidentity;
 XRCORE_API Dmatrix Didentity;
 XRCORE_API CRandom Random;
 
-#ifdef _M_AMD64
+#if defined(__APPLE__)
+u16 getFPUsw() { return 0; }
+
+namespace FPU
+{
+	XRCORE_API void m24(void) {}
+	XRCORE_API void m24r(void) {}
+	XRCORE_API void m53(void) {}
+	XRCORE_API void m53r(void) {}
+	XRCORE_API void m64(void) {}
+	XRCORE_API void m64r(void) {}
+	void initialize() {}
+};
+#elif defined(_M_AMD64)
 u16 getFPUsw() { return 0; }
 
 namespace FPU
@@ -298,6 +315,22 @@ void _initialize_cpu(void)
 void _initialize_cpu_thread()
 {
 }
+#elif defined(__APPLE__)
+extern void __cdecl _terminate();
+void debug_on_thread_spawn();
+
+void _initialize_cpu_thread()
+{
+	debug_on_thread_spawn();
+#if defined(__aarch64__)
+	// Windows sets SSE flush-to-zero and denormals-are-zero on every engine thread; FPCR.FZ
+	// (bit 24) does both for single and double precision on arm64.
+	u64 fpcr;
+	__asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+	fpcr |= u64(1) << 24;
+	__asm__ volatile("msr fpcr, %0" : : "r"(fpcr));
+#endif
+}
 #else
 // per-thread initialization
 #include <xmmintrin.h>
@@ -348,6 +381,7 @@ struct THREAD_NAME
 
 void thread_name(const char* name)
 {
+#ifndef __APPLE__
 	THREAD_NAME tn;
 	tn.dwType = 0x1000;
 	tn.szName = name;
@@ -360,16 +394,69 @@ void thread_name(const char* name)
 	__except (EXCEPTION_CONTINUE_EXECUTION)
 	{
 	}
+#else
+	if (name) {
+		pthread_setname_np(name);
+	}
+#endif
 }
 #pragma pack(pop)
 
 struct THREAD_STARTUP
 {
-	thread_t* entry;
+	xr_thread_t* entry;
 	char* name;
 	void* args;
 };
 
+#ifdef __APPLE__
+static void* darwin_thread_entry(void* _params)
+{
+	THREAD_STARTUP* startup = (THREAD_STARTUP*)_params;
+	thread_name(startup->name);
+	xr_thread_t* entry = startup->entry;
+	void* arglist = startup->args;
+	_initialize_cpu_thread();
+
+	PROF_THREAD(startup->name);
+	xr_delete(startup);
+
+	entry(arglist);
+	return NULL;
+}
+
+void thread_spawn(xr_thread_t* entry, const char* name, unsigned stack, void* arglist)
+{
+	Debug._initialize(false);
+
+	THREAD_STARTUP* startup = xr_new<THREAD_STARTUP>();
+	startup->entry = entry;
+	startup->name = (char*)name;
+	startup->args = arglist;
+
+	const int error = xr_darwin_start_detached_thread(darwin_thread_entry, startup, stack);
+	if (error) {
+		xr_delete(startup);
+		errno = error;
+		R_ASSERT2(false, "Cannot create engine thread");
+	}
+}
+
+HANDLE thread_spawn_ex(xr_thread_t* entry, const char* name, unsigned stack, void* arglist)
+{
+	Debug._initialize(false);
+
+	THREAD_STARTUP* startup = xr_new<THREAD_STARTUP>();
+	startup->entry = entry;
+	startup->name = (char*)name;
+	startup->args = arglist;
+
+	HANDLE handle = xr_darwin_create_waitable_thread(darwin_thread_entry, startup, stack);
+	if (!handle) xr_delete(startup);
+	return handle;
+}
+
+#else
 void __cdecl thread_entry(void* _params)
 {
 	// initialize
@@ -433,6 +520,7 @@ HANDLE thread_spawn_ex(thread_t* entry, const char* name, unsigned stack, void* 
     // automatically on thread exit, making it unsafe to wait on.
     return (HANDLE)_beginthreadex(NULL, stack, thread_entry_ex, startup, 0, NULL);
 }
+#endif
 
 //void spline1(float t, Fvector* p, Fvector* ret)
 //{

@@ -865,8 +865,7 @@ bool CUIXmlInit::InitFont(CUIXml& xml_doc, LPCSTR path, int index, u32& color, C
 		}
 		else
 		{
-			R_ASSERT3(0, "unknown font", font_name);
-			pFnt = NULL;
+			pFnt = UI().Font().InitializeCustomFont(font_name);
 		}
 	}
 	return true;

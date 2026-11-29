@@ -128,6 +128,20 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
         }
     }
 
+	ShaderElement* sh = RImplementation.rimp_select_sh_dynamic(pVisual, distSQ);
+#if defined(__APPLE__) && RENDER == R_R4
+	if (sh && !(sh_d && sh_d->flags.bDistort) && i_mask[sh->flags.iPriority / 2] && temporal_defer_surface(
+		RImplementation.Target->temporal_late_ready(), Device.m_SecondViewport.IsSVPFrame(),
+		i_mask[CDSGraphManager::fl_hud], i_mask[CDSGraphManager::fl_cam],
+		sh->flags.bAfterUpscaling, sh->flags.iScopeLense))
+	{
+		RGraph.temporalHUD.push(Device.dwFrame, {distSQ, SSA, val_fCustomFOV, val_pObject, pVisual, *xform,
+			ref_selement(sh), bool(sh->flags.bStrictB2F), sh->flags.iScopeLense == 3,
+			bool(sh->flags.bScopeStencilWriter)});
+		return;
+	}
+#endif
+
 	// Distortive geometry should be marked and R2 special-cases it
 	// a) Allow to optimize RT order
 	// b) Should be rendered to special distort buffer in another pass
@@ -144,8 +158,6 @@ void CDSGraphManager::r_dsgraph_insert_dynamic(dxRender_Visual *pVisual, Fmatrix
 	}
 
 	// Select shader
-	ShaderElement* sh = RImplementation.rimp_select_sh_dynamic(pVisual, distSQ);
-
 	if (0==sh)
 		return;
 	u32 shader_priority = sh->flags.iPriority/2;

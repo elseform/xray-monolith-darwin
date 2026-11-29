@@ -1,5 +1,25 @@
 #include "stdafx.h"
 
+#ifdef __APPLE__
+// Native: the D3D11 implementation is DXMT linked into the executable, so the test is a
+// headless device creation (no window, no swap chain, no LoadLibrary).
+bool TestDX11Present()
+{
+	D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0};
+	D3D_FEATURE_LEVEL level;
+	ID3D11Device* device = NULL;
+	ID3D11DeviceContext* context = NULL;
+
+	const HRESULT hr = D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, levels, 1,
+	                                     D3D11_SDK_VERSION, &device, &level, &context);
+	if (FAILED(hr))
+		Msg("* D3D11: device creation failed with hr=0x%08x", hr);
+
+	if (context) context->Release();
+	if (device) device->Release();
+	return SUCCEEDED(hr);
+}
+#else
 LRESULT CALLBACK WndProc2(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	return DefWindowProc(hWnd, message, wParam, lParam);
@@ -104,6 +124,7 @@ bool TestDX11Present()
 
 	return SUCCEEDED(hr);
 }
+#endif
 
 BOOL xrRender_test_hw()
 {

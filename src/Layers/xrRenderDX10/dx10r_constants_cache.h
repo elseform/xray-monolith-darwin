@@ -2,6 +2,8 @@
 #define dx10r_constants_cacheH
 #pragma once
 
+#include <span>
+
 class ECORE_API R_constants
 {
 	enum BufferType
@@ -114,6 +116,17 @@ public:
 		if (C->destination & RC_dest_domain) { set_bytes(C, C->ds, data, bytes, BT_DomainBuffer); }
 		if (C->destination & RC_dest_compute) { set_bytes(C, C->cs, data, bytes, BT_Compute); }
 #endif
+	}
+
+	ICF void set_bytes(R_constant* C, std::span<const std::byte> data)
+	{
+		set_bytes(C, data.data(), static_cast<u32>(data.size_bytes()));
+	}
+
+	template <typename T>
+	ICF void set_span(R_constant* C, std::span<const T> data)
+	{
+		set_bytes(C, data.data(), static_cast<u32>(data.size_bytes()));
 	}
 
 	//

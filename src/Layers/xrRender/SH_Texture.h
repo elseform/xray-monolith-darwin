@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../../xrCore/xr_resource.h"
+#include "TextureSurfaceRef.h"
 
 class ENGINE_API CAviPlayerCustom;
 class CTheoraSurface;
@@ -35,12 +36,16 @@ public:
 
 	void Preload();
 	void Load();
+#if defined(USE_DX11)
+	void QueueLoad();
+#endif
 	void PostLoad();
 	void Unload(void);
 	//	void								Apply			(u32 dwStage);
 
 	void surface_set(ID3DBaseTexture* surf);
 	ID3DBaseTexture* surface_get();
+	TextureSurfaceRef surface_get_ref() { return TextureSurfaceRef(surface_get()); }
 
 	IC BOOL isUser() { return flags.bUser; }
 	IC u32 get_Width()
@@ -64,20 +69,20 @@ public:
 	CTexture();
 	virtual ~CTexture();
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ID3DShaderResourceView*				get_SRView() {return m_pSRView;}
-#endif	//	USE_DX10
+#endif
 
 private:
 	IC void wait_for_loading() const { while (flags.bLoading){SwitchToThread();} }
 	IC BOOL desc_valid() { wait_for_loading(); return pSurface==desc_cache; }
 	IC void desc_enshure() { wait_for_loading(); if (!desc_valid()) desc_update(); }
 	void desc_update();
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	void								Apply			(u32 dwStage);
 	void								ProcessStaging();
 	D3D_USAGE							GetUsage();
-#endif	//	USE_DX10
+#endif
 
 	//	Class data
 public: //	Public class members (must be encapsulated furthur)
@@ -88,12 +93,20 @@ public: //	Public class members (must be encapsulated furthur)
 		u32 bUser : 1;
 		u32 seqCycles : 1;
 		u32 MemoryUsage : 27;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		u32					bLoadedAsStaging: 1;
-#endif	//	USE_DX10
+#endif
 	} flags;
 
     u32 dwLastUsedFrame = 0; // frame index of last Apply() call — used for eviction
+#if defined(USE_DX11)
+    // Set while a QueueLoad() job is pending or running; that job holds a reference.
+    std::atomic<bool> loadQueued{false};
+#endif
+#if defined(__APPLE__) && defined(USE_DX11)
+    u32 unloadedMemoryUsage = 0; // last known size, retained for Darwin memory telemetry
+    u32 dwLastUsedMs = 0; // Device.dwTimeContinual of the last Apply(); pressure eviction age
+#endif
     // Set by owners that copy the surface instead of applying it, eviction skips these
     bool bNoEvict = false;
 
@@ -114,8 +127,13 @@ public: //	Public class members (must be encapsulated furthur)
 		u32 seqMSPF; // Sequence data milliseconds per frame
 	};
 
-private:
+#ifdef _EDITOR
+public:
+#endif
 	ID3DBaseTexture* pSurface;
+#ifdef _EDITOR
+private:
+#endif
 	// Sequence data
 	xr_vector<ID3DBaseTexture*> seqDATA;
 
@@ -125,11 +143,11 @@ private:
 
     CGIFAnimationPlayer* gifPlayer;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ID3DShaderResourceView*			m_pSRView;
 	// Sequence view data
 	xr_vector<ID3DShaderResourceView*>m_seqSRView;
-#endif	//	USE_DX10
+#endif
 };
 
 struct resptrcode_texture : public resptr_base<CTexture>

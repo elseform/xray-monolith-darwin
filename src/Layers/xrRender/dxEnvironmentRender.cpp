@@ -1,5 +1,15 @@
 #include "stdafx.h"
+#if defined(__APPLE__) && RENDER == R_R4 && !defined(_EDITOR)
+#include "../xrRenderPC_R4/r4_rendertarget.h"
+#endif
 #include "dxEnvironmentRender.h"
+#include "../../xrEngine/IGame_Persistent.h"
+
+#ifdef _EDITOR
+#define XRAY_ENV_PAUSED() false
+#else
+#define XRAY_ENV_PAUSED() (g_pGamePersistent->Environment().m_paused)
+#endif
 
 #include "dxRenderDeviceRender.h"
 
@@ -9,6 +19,9 @@
 #include "../../xrEngine/xr_efflensflare.h"
 
 static Fmatrix mSky_prev = Fidentity;
+#if defined(__APPLE__) && RENDER == R_R4
+static xr_temporal::Transforms<Fmatrix> temporalSky;
+#endif
 
 //////////////////////////////////////////////////////////////////////////
 // half box def
@@ -175,7 +188,7 @@ void dxEnvDescriptorRender::OnDeviceCreate(CEnvDescriptor& owner)
 	if (owner.sky_texture_name.size())
 	{
 		sky_texture.create(owner.sky_texture_name.c_str());
-		if (g_pGamePersistent->Environment().m_paused)
+		if (XRAY_ENV_PAUSED())
 		{
 			mixRen.sky_r_textures.clear();
 			mixRen.sky_r_textures.push_back(mk_pair(0, sky_texture));
@@ -188,7 +201,7 @@ void dxEnvDescriptorRender::OnDeviceCreate(CEnvDescriptor& owner)
 		sky_texture_env.create(owner.sky_texture_env_name.c_str());
 		// The combine pass copies this cube with surface_get and never applies it
 		sky_texture_env->bNoEvict = true;
-		if (g_pGamePersistent->Environment().m_paused)
+		if (XRAY_ENV_PAUSED())
 		{
 			mixRen.sky_r_textures_env.clear();
 			mixRen.sky_r_textures_env.push_back(mk_pair(0, sky_texture_env));
@@ -199,7 +212,7 @@ void dxEnvDescriptorRender::OnDeviceCreate(CEnvDescriptor& owner)
 	if (owner.clouds_texture_name.size())
 	{
 		clouds_texture.create(owner.clouds_texture_name.c_str());
-		if (g_pGamePersistent->Environment().m_paused)
+		if (XRAY_ENV_PAUSED())
 		{
 			mixRen.clouds_r_textures.clear();
 			mixRen.clouds_r_textures.push_back(mk_pair(0, clouds_texture));
@@ -255,9 +268,9 @@ void dxEnvironmentRender::OnFrame(CEnvironment& env)
 	_RELEASE(e1);
 
 	// ******************** Environment params (setting)
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	//	TODO: DX10: Implement environment parameters setting for DX10 (if necessary)
-#else	//	USE_DX10
+#else
 
 #if		RENDER==R_R1
 	Fvector3 fog_color = env.CurrentEnv->fog_color;
@@ -269,7 +282,7 @@ void dxEnvironmentRender::OnFrame(CEnvironment& env)
 	CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGCOLOR, color_rgba_f(fog_color.x,fog_color.y,fog_color.z,0) ));
 	CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGSTART, *(u32 *)(&env.CurrentEnv->fog_near) ));
 	CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGEND, *(u32 *)(&env.CurrentEnv->fog_far) ));
-#endif	//	USE_DX10
+#endif
 }
 
 void dxEnvironmentRender::OnLoad()
@@ -314,9 +327,7 @@ void dxEnvironmentRender::RenderSky(CEnvironment& env, bool OnlyMV)
 	                   iFloor(env.CurrentEnv->sky_color.z * 255.f), iFloor(env.CurrentEnv->weight * 255.f));
 
 	// Fill index buffer
-	u16* pib = RCache.Index.Lock(20 * 3, i_offset);
-	CopyMemory(pib, hbox_faces, 20*3*2);
-	RCache.Index.Unlock(20 * 3);
+	i_offset = RCache.Index.Upload(std::span<const u16>(hbox_faces, 20 * 3));
 
 	// Fill vertex buffer
 	v_skybox* pv = (v_skybox*)RCache.Vertex.Lock(12, sh_2geom.stride(), v_offset);
@@ -328,8 +339,20 @@ void dxEnvironmentRender::RenderSky(CEnvironment& env, bool OnlyMV)
 
 	if (OnlyMV)
 	{
-		RCache.set_xform_world_prev(mSky_prev);
-		mSky_prev = mSky;
+#if defined(__APPLE__) && RENDER == R_R4
+        if (RImplementation.Target->temporal.submit && ps_drwn_upscale_mode != 0)
+        {
+            if (!Device.m_SecondViewport.IsSVPFrame())
+                temporalSky.stage(mSky, Device.dwFrame, RImplementation.Target->temporal.history);
+            RCache.set_xform_world_prev(Device.m_SecondViewport.IsSVPFrame() ? mSky :
+                temporalSky.previous(mSky, RImplementation.Target->temporal.history));
+        }
+        else
+#endif
+        {
+            RCache.set_xform_world_prev(mSky_prev);
+            if (!Device.m_SecondViewport.IsSVPFrame()) mSky_prev = mSky;
+        }
 
 		RCache.set_Geometry(sh_2geom);
 		RCache.set_Shader(sh_2sky);
@@ -390,9 +413,7 @@ void dxEnvironmentRender::RenderClouds(CEnvironment& env)
 	                    iFloor(env.CurrentEnv->clouds_color.z * 255.f), iFloor(env.CurrentEnv->clouds_color.w * 255.f));
 
 	// Fill index buffer
-	u16* pib = RCache.Index.Lock(env.CloudsIndices.size(), i_offset);
-	CopyMemory(pib, &env.CloudsIndices.front(), env.CloudsIndices.size()*sizeof(u16));
-	RCache.Index.Unlock(env.CloudsIndices.size());
+	i_offset = RCache.Index.Upload(std::span<const u16>(env.CloudsIndices));
 
 	// Fill vertex buffer
 	v_clouds* pv = (v_clouds*)RCache.Vertex.Lock(env.CloudsVerts.size(), clouds_geom.stride(), v_offset);

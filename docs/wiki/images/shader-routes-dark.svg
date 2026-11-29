@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 492" width="760" height="492" role="img" aria-label="The DXMT route compiles HLSL to DXBC. The native route converts eligible vertex and pixel stages via DXIL to Metal libraries. DXMT submits draws from both routes."><defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#8c9ae6"/></marker></defs>
+<text x="240.0" y="24" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">DXMT ROUTE</text>
+<text x="600.0" y="24" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">NATIVE ROUTE</text>
+<rect x="96" y="38" width="648" height="50" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="420.0" y="59.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">HLSL shaders</text>
+<text x="420.0" y="76.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">shaders/r3, resolved through the mod overlay</text>
+<polyline points="240.0,88 240.0,128" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="600.0,88 600.0,128" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="8" y="112" width="744" height="176" rx="10" fill="#222b33"/>
+<text x="50" y="200.0" transform="rotate(-90 50 200.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">PREPARATION</text>
+<rect x="96" y="128" width="288" height="56" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="240.0" y="152.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">vkd3d-shader → DXBC</text>
+<text x="240.0" y="169.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Cache: shaders_cache/darwin/r4</text>
+<rect x="456" y="128" width="288" height="56" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="600.0" y="152.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">DXC → DXIL</text>
+<text x="600.0" y="169.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Eligible vertex and pixel stages</text>
+<rect x="96" y="216" width="288" height="56" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="240.0" y="240.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Recorded pipelines → archives</text>
+<text x="240.0" y="257.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">DXMT airconv · from earlier sessions</text>
+<rect x="456" y="216" width="288" height="56" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="600.0" y="240.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Metal Shader Converter</text>
+<text x="600.0" y="257.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Metal library in .native-metal</text>
+<polyline points="240.0,184 240.0,216" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="600.0,184 600.0,216" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="8" y="296" width="744" height="104" rx="10" fill="#222b33"/>
+<text x="50" y="348.0" transform="rotate(-90 50 348.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">PLAY</text>
+<rect x="96" y="320" width="288" height="56" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="240.0" y="344.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">New pipelines: airconv → AIR</text>
+<text x="240.0" y="361.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">On first use, kept in a session archive</text>
+<rect x="456" y="320" width="288" height="56" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="600.0" y="344.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Pipeline on first draw</text>
+<text x="600.0" y="361.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Per shader pair, layout and targets</text>
+<polyline points="240.0,272 240.0,320" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="600.0,272 600.0,320" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="456,348 384,348" fill="none" stroke="#8c9ae6" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<text x="420.0" y="338" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#8d9ba6">fallback</text>
+<rect x="96" y="424" width="648" height="56" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="420.0" y="448.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">One Metal render encoder</text>
+<text x="420.0" y="465.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Both routes can share an encoder. DXMT submits the frame.</text>
+<polyline points="240.0,376 240.0,424" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="600.0,376 600.0,424" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+</svg>

@@ -22,6 +22,7 @@ public:
 	//	DX10 specific
 	void UpdateStencilRef(UINT Ref) { m_uiStencilRef = Ref; }
 	void UpdateAlphaRef(UINT Ref) { m_uiAlphaRef = Ref; }
+	UINT GetStencilRef() const { return m_uiStencilRef; }
 
 	//	User restricted interface
 private:

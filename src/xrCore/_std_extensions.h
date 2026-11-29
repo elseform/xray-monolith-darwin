@@ -29,48 +29,6 @@
 #undef max
 #endif
 
-#ifdef _EDITOR
-IC char* strncpy_s(char* strDestination, size_t sizeInBytes, const char* strSource, size_t count)
-{
-    return strncpy(strDestination, strSource, count);
-}
-
-IC char* xr_strcpy(char* strDestination, size_t sizeInBytes, const char* strSource)
-{
-    return strcpy(strDestination, strSource);
-}
-
-IC char* xr_strcpy(char* strDestination, const char* strSource)
-{
-    return strcpy(strDestination, strSource);
-}
-
-IC char* _strlwr_s(char* strDestination, size_t sizeInBytes)
-{
-    return strlwr(strDestination);
-}
-
-IC char* xr_strcat(char* strDestination, size_t sizeInBytes, const char* strSource)
-{
-    return strncat(strDestination, strSource, sizeInBytes);
-}
-
-IC char* xr_strcat(char* strDestination, const char* strSource)
-{
-    return strcat(strDestination, strSource);
-}
-
-IC int xr_sprintf(char* dest, size_t sizeOfBuffer, const char* format, ...)
-{
-    va_list mark;
-    va_start(mark, format);
-    int sz = _vsnprintf(dest, sizeOfBuffer, format, mark);
-    dest[sizeOfBuffer - 1] = 0;
-    va_end(mark);
-    return sz;
-}
-#endif
-
 // token type definition
 struct XRCORE_API xr_token
 {
@@ -112,28 +70,32 @@ IC T _sqr(T a) { return a * a; }
 
 // float
 IC float _abs(float x) { return fabsf(x); }
+#if defined(__x86_64__) || defined(_M_X64) || defined(_M_IX86)
 #include <xmmintrin.h>
 IC float _sqrt_sse(float x)
 {
     return _mm_cvtss_f32(_mm_sqrt_ss(_mm_set_ps1(x)));
 }
+#else
+IC float _sqrt_sse(float x)
+{
+    return sqrtf(x);
+}
+#endif
 IC float _sqrt(float x) { return sqrtf(x); }
 IC float _sin(float x) { return sinf(x); }
 IC float _cos(float x) { return cosf(x); }
 IC BOOL _valid(const float x)
 {
+#ifdef _MSC_VER
 	// check for: Signaling NaN, Quiet NaN, Negative infinity (-INF), Positive infinity (+INF), Negative denormalized, Positive denormalized
 	int cls = _fpclass(double(x));
 	if (cls & (_FPCLASS_SNAN + _FPCLASS_QNAN + _FPCLASS_NINF + _FPCLASS_PINF + _FPCLASS_ND + _FPCLASS_PD))
 		return false;
-
-	/* *****other cases are*****
-	_FPCLASS_NN Negative normalized non-zero
-	_FPCLASS_NZ Negative zero ( – 0)
-	_FPCLASS_PZ Positive 0 (+0)
-	_FPCLASS_PN Positive normalized non-zero
-	*/
 	return true;
+#else
+	return std::isfinite(x) ? TRUE : FALSE;
+#endif
 }
 
 
@@ -144,18 +106,17 @@ IC double _sin(double x) { return sin(x); }
 IC double _cos(double x) { return cos(x); }
 IC BOOL _valid(const double x)
 {
+#ifdef _MSC_VER
 	// check for: Signaling NaN, Quiet NaN, Negative infinity ( –INF), Positive infinity (+INF), Negative denormalized, Positive denormalized
 	int cls = _fpclass(x);
 	if (cls & (_FPCLASS_SNAN + _FPCLASS_QNAN + _FPCLASS_NINF + _FPCLASS_PINF + _FPCLASS_ND + _FPCLASS_PD))
 		return false;
-
-	/* *****other cases are*****
-	_FPCLASS_NN Negative normalized non-zero
-	_FPCLASS_NZ Negative zero ( – 0)
-	_FPCLASS_PZ Positive 0 (+0)
-	_FPCLASS_PN Positive normalized non-zero
-	*/
 	return true;
+#else
+	// Unlike float-to-double promotion above, a double can remain subnormal.
+	const int cls = std::fpclassify(x);
+	return (cls == FP_NORMAL || cls == FP_ZERO) ? TRUE : FALSE;
+#endif
 }
 
 // int8
@@ -227,7 +188,6 @@ IC int xr_strcmp(const char* S1, const char* S2)
 }
 #endif
 
-#ifndef _EDITOR
 #ifndef MASTER_GOLD
 
 inline errno_t xr_strcpy(LPSTR destination, size_t const destination_size, LPCSTR source)
@@ -305,7 +265,16 @@ inline errno_t xr_strcat(char (&destination)[count], LPCSTR source)
 {
 	return xr_strcat(destination, count, source);
 }
-#endif // #ifndef _EDITOR
+
+inline char* xr_strcpy(char* destination, const char* source)
+{
+	return strcpy(destination, source);
+}
+
+inline char* xr_strcat(char* destination, const char* source)
+{
+	return strcat(destination, source);
+}
 
 XRCORE_API char* timestamp(string64& dest);
 

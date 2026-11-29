@@ -3,11 +3,17 @@
 
 #include "ParticleEffect.h"
 #include "CHudInitializer.h"
+#include <atomic>
+#include <span>
 #include <tbb/parallel_for.h>
 #include <tbb/blocked_range.h>
 
-#ifndef _EDITOR
+#if !defined(_EDITOR)
+#ifndef __APPLE__
 #include <xmmintrin.h>
+#else
+#include <arm_neon.h>
+#endif
 #endif
 
 using namespace PAPI;
@@ -17,7 +23,7 @@ static void ApplyTexgen(const Fmatrix& mVP)
 {
 	Fmatrix mTexgen;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	Fmatrix mTexelAdjust =
 	{
 		0.5f, 0.0f, 0.0f, 0.0f,
@@ -25,7 +31,7 @@ static void ApplyTexgen(const Fmatrix& mVP)
 		0.0f, 0.0f, 1.0f, 0.0f,
 		0.5f, 0.5f, 0.0f, 1.0f
 	};
-#else	//	USE_DX10
+#else
 	float _w = float(RDEVICE.dwWidth);
 	float _h = float(RDEVICE.dwHeight);
 	float o_w = (.5f / _w);
@@ -37,10 +43,11 @@ static void ApplyTexgen(const Fmatrix& mVP)
 		0.0f, 0.0f, 1.0f, 0.0f,
 		0.5f + o_w, 0.5f + o_h, 0.0f, 1.0f
 	};
-#endif	//	USE_DX10
+#endif
 
 	mTexgen.mul(mTexelAdjust, mVP);
-	RCache.set_c("mVPTexgen", mTexgen);
+	static const shared_str str_mVPTexgen("mVPTexgen");
+	RCache.set_c(str_mVPTexgen, mTexgen);
 }
 
 void PS::OnEffectParticleBirth(void* owner, u32, PAPI::Particle& m, u32)
@@ -176,7 +183,8 @@ void CParticleEffect::OnFrame(u32 frame_dt)
 				//-move action
 				if (p_cnt)
 				{
-					vis.box.invalidate();
+					Fbox local_box;
+					local_box.invalidate();
 					float p_size = 0.f;
 					for (u32 i = 0; i < p_cnt; i++)
 					{
@@ -188,12 +196,20 @@ void CParticleEffect::OnFrame(u32 frame_dt)
 							m.velI.set(m.vel);
 							m.sizeI.set(m.size);
 						}
-						vis.box.modify((Fvector&)m.pos);
+						local_box.modify((Fvector&)m.pos);
 						if (m.size.x > p_size) p_size = m.size.x;
 						if (m.size.y > p_size) p_size = m.size.y;
 						if (m.size.z > p_size) p_size = m.size.z;
 					}
-					vis.box.grow(p_size);
+					local_box.grow(p_size);
+
+					static_assert(std::atomic_ref<float>::required_alignment <= alignof(float));
+					std::atomic_ref<float>(vis.box.min.x).store(local_box.min.x, std::memory_order_relaxed);
+					std::atomic_ref<float>(vis.box.min.y).store(local_box.min.y, std::memory_order_relaxed);
+					std::atomic_ref<float>(vis.box.min.z).store(local_box.min.z, std::memory_order_relaxed);
+					std::atomic_ref<float>(vis.box.max.x).store(local_box.max.x, std::memory_order_relaxed);
+					std::atomic_ref<float>(vis.box.max.y).store(local_box.max.y, std::memory_order_relaxed);
+					std::atomic_ref<float>(vis.box.max.z).store(local_box.max.z, std::memory_order_relaxed);
 					vis.box.getsphere(vis.sphere.P, vis.sphere.R);
 				}
 				if (m_RT_Flags.is(flRT_DefferedStop) && (0 == p_cnt))
@@ -225,18 +241,27 @@ void CParticleEffect::OnFrame(u32 frame_dt)
 				m_Def->ExecuteCollision(particles, p_cnt, Device.fTimeDelta, this, m_CollisionCallback);
 			if (p_cnt)
 			{
-				vis.box.invalidate();
+				Fbox local_box;
+				local_box.invalidate();
 				float p_size = 0.f;
 				for (u32 i = 0; i < p_cnt; i++)
 				{
 					Particle& m = particles[i];
 					if (!_valid(m.pos)) continue;
-					vis.box.modify(Fvector(m.pos));
+					local_box.modify(Fvector(m.pos));
 					if (m.size.x > p_size) p_size = m.size.x;
 					if (m.size.y > p_size) p_size = m.size.y;
 					if (m.size.z > p_size) p_size = m.size.z;
 				}
-				vis.box.grow(p_size);
+				local_box.grow(p_size);
+
+				static_assert(std::atomic_ref<float>::required_alignment <= alignof(float));
+				std::atomic_ref<float>(vis.box.min.x).store(local_box.min.x, std::memory_order_relaxed);
+				std::atomic_ref<float>(vis.box.min.y).store(local_box.min.y, std::memory_order_relaxed);
+				std::atomic_ref<float>(vis.box.min.z).store(local_box.min.z, std::memory_order_relaxed);
+				std::atomic_ref<float>(vis.box.max.x).store(local_box.max.x, std::memory_order_relaxed);
+				std::atomic_ref<float>(vis.box.max.y).store(local_box.max.y, std::memory_order_relaxed);
+				std::atomic_ref<float>(vis.box.max.z).store(local_box.max.z, std::memory_order_relaxed);
 				vis.box.getsphere(vis.sphere.P, vis.sphere.R);
 			}
 			
@@ -365,15 +390,59 @@ IC void FillSprite_fpu(FVF::LIT*& pv, const Fvector& T, const Fvector& R, const 
 	pv++;
 }
 
-#include "../../xrCore/Lock.hpp"
-
-Lock m_sprite_section;
-
 IC void FillSprite(FVF::LIT*& pv, const Fvector& T, const Fvector& R, const Fvector& pos, const Fvector2& lt,
                    const Fvector2& rb, float r1, float r2, u32 clr, float sina, float cosa)
 {
-	m_sprite_section.Enter();
 
+#ifdef __APPLE__
+	const float32x4_t vT = {T.x, T.y, T.z, 0.f};
+	const float32x4_t vR = {R.x, R.y, R.z, 0.f};
+	const float32x4_t vPos = {pos.x, pos.y, pos.z, 0.f};
+
+	const float32x4_t vSina = vdupq_n_f32(sina);
+	const float32x4_t vCosa = vdupq_n_f32(cosa);
+	const float32x4_t vR1 = vdupq_n_f32(r1);
+	const float32x4_t vR2 = vdupq_n_f32(r2);
+
+	// Vr = r1 * (T * sina + R * cosa)
+	float32x4_t vVr = vmulq_f32(vT, vSina);
+	vVr = vfmaq_f32(vVr, vR, vCosa);
+	vVr = vmulq_f32(vVr, vR1);
+
+	// Vt = r2 * (T * cosa - R * sina)
+	float32x4_t vVt = vmulq_f32(vT, vCosa);
+	vVt = vfmsq_f32(vVt, vR, vSina);
+	vVt = vmulq_f32(vVt, vR2);
+
+	const float32x4_t diff = vsubq_f32(vVt, vVr);
+	const float32x4_t sum  = vaddq_f32(vVt, vVr);
+
+	const float32x4_t a = vaddq_f32(vPos, diff);
+	const float32x4_t b = vaddq_f32(vPos, sum);
+	const float32x4_t c = vsubq_f32(vPos, diff);
+	const float32x4_t d = vsubq_f32(vPos, sum);
+
+	pv->p.x = vgetq_lane_f32(d, 0); pv->p.y = vgetq_lane_f32(d, 1); pv->p.z = vgetq_lane_f32(d, 2);
+	pv->color = clr;
+	pv->t.set(lt.x, rb.y);
+	pv++;
+
+	pv->p.x = vgetq_lane_f32(a, 0); pv->p.y = vgetq_lane_f32(a, 1); pv->p.z = vgetq_lane_f32(a, 2);
+	pv->color = clr;
+	pv->t.set(lt.x, lt.y);
+	pv++;
+
+	pv->p.x = vgetq_lane_f32(c, 0); pv->p.y = vgetq_lane_f32(c, 1); pv->p.z = vgetq_lane_f32(c, 2);
+	pv->color = clr;
+	pv->t.set(rb.x, rb.y);
+	pv++;
+
+	pv->p.x = vgetq_lane_f32(b, 0); pv->p.y = vgetq_lane_f32(b, 1); pv->p.z = vgetq_lane_f32(b, 2);
+	pv->color = clr;
+	pv->t.set(rb.x, lt.y);
+	pv++;
+
+#else
 	__m128 Vr, Vt, _T, _R, _pos, _zz, _sa, _ca, a, b, c, d;
 
 	_sa = _mm_set1_ps(sina);
@@ -427,7 +496,7 @@ IC void FillSprite(FVF::LIT*& pv, const Fvector& T, const Fvector& R, const Fvec
 	pv->t.set(rb.x, lt.y);
 	pv++;
 
-	m_sprite_section.Leave();
+#endif
 }
 
 IC void FillSprite(FVF::LIT*& pv, const Fvector& pos, const Fvector& dir, const Fvector2& lt, const Fvector2& rb,
@@ -442,6 +511,34 @@ IC void FillSprite(FVF::LIT*& pv, const Fvector& pos, const Fvector& dir, const 
 
 	// R.crossproduct(T,RDEVICE.vCameraDirection).normalize_safe();
 
+#ifdef __APPLE__
+	const float32x4_t a = {T.x, T.y, T.z, 0.0f};
+	const float32x4_t b = {RDEVICE.vCameraDirection.x, RDEVICE.vCameraDirection.y, RDEVICE.vCameraDirection.z, 0.0f};
+
+	const float32x4_t a_yzx = {vgetq_lane_f32(a, 1), vgetq_lane_f32(a, 2), vgetq_lane_f32(a, 0), 0.0f};
+	const float32x4_t b_zxy = {vgetq_lane_f32(b, 2), vgetq_lane_f32(b, 0), vgetq_lane_f32(b, 1), 0.0f};
+	const float32x4_t a_zxy = {vgetq_lane_f32(a, 2), vgetq_lane_f32(a, 0), vgetq_lane_f32(a, 1), 0.0f};
+	const float32x4_t b_yzx = {vgetq_lane_f32(b, 1), vgetq_lane_f32(b, 2), vgetq_lane_f32(b, 0), 0.0f};
+
+	float32x4_t cp = vmulq_f32(a_yzx, b_zxy);
+	cp = vfmsq_f32(cp, a_zxy, b_yzx);
+
+	const float32x4_t cp2 = vmulq_f32(cp, cp);
+	const float len2 = vgetq_lane_f32(cp2, 0) + vgetq_lane_f32(cp2, 1) + vgetq_lane_f32(cp2, 2);
+
+	if (len2 > std::numeric_limits<float>::min())
+	{
+		const float inv = 1.f / sqrtf(len2);
+		R.x = vgetq_lane_f32(cp, 0) * inv;
+		R.y = vgetq_lane_f32(cp, 1) * inv;
+		R.z = vgetq_lane_f32(cp, 2) * inv;
+	}
+	else
+	{
+		R.set(0.f, 0.f, 0.f);
+	}
+
+#else
 	__m128 _t, _t1, _t2, _r, _r1, _r2;
 
 	// crossproduct
@@ -483,6 +580,8 @@ IC void FillSprite(FVF::LIT*& pv, const Fvector& pos, const Fvector& dir, const 
 	_mm_store_ss((float*)&R.x, _t1);
 	_mm_storeh_pi((__m64*)&R.y, _t1);
 
+#endif
+
 	FillSprite(pv, T, R, pos, lt, rb, r1, r2, clr, sina, cosa);
 }
 
@@ -495,6 +594,14 @@ struct PRS_PARAMS
 	CParticleEffect* pPE;
 };
 
+#ifdef __APPLE__
+__forceinline void magnitude_sse(Fvector& vec, float& res)
+{
+	const float32x4_t v = {vec.x, vec.y, vec.z, 0.f};
+	const float32x4_t v2 = vmulq_f32(v, v);
+	res = sqrtf(vgetq_lane_f32(v2, 0) + vgetq_lane_f32(v2, 1) + vgetq_lane_f32(v2, 2));
+}
+#else
 __forceinline void magnitude_sse(Fvector& vec, float& res)
 {
 	__m128 tv, tu;
@@ -509,16 +616,18 @@ __forceinline void magnitude_sse(Fvector& vec, float& res)
 	tv = _mm_sqrt_ss(tv); // tv = zz | yy | 0 | sqrt( xx + yy + zz )
 	_mm_store_ss((float*)&res, tv);
 }
+#endif
 
-bool ParticleRenderStream(FVF::LIT* pv, u32 count, PAPI::Particle * particles, CParticleEffect * pPE)
+bool ParticleRenderStream(std::span<FVF::LIT> out_verts, std::span<PAPI::Particle> particles, CParticleEffect * pPE)
 {
 	float sina = 0.0f, cosa = 0.0f;
 	// Xottab_DUTY: changed angle to be float instead of DWORD
 	// But it must be 0xFFFFFFFF or otherwise some particles won't play
 	float angle = 0xFFFFFFFF;
 
+	FVF::LIT* pv = out_verts.data();
 
-	for (u32 i = 0; i != count; ++i)
+	for (size_t i = 0; i != particles.size(); ++i)
 	{
 		PAPI::Particle& m = particles[i];
 		{
@@ -665,8 +774,8 @@ void CParticleEffect::Render(float)
 	{
 		if (m_Def && m_Def->m_Flags.is(CPEDef::dfSprite))
 		{
-			FVF::LIT* pv_start = (FVF::LIT*)RCache.Vertex.Lock(p_cnt * 4 * 4, geom->vb_stride, dwOffset);
-			bool NeedExit = ParticleRenderStream(pv_start, p_cnt, particles, this);
+			auto pv_span = RCache.Vertex.LockSpan<FVF::LIT>(p_cnt * 4 * 4, geom->vb_stride, dwOffset);
+			bool NeedExit = ParticleRenderStream(pv_span, std::span<PAPI::Particle>(particles, p_cnt), this);
 
 			dwCount = p_cnt << 2;
 
@@ -796,9 +905,9 @@ void CParticleEffect::Render(float )
                             Fvector p;
                             m_XFORM.transform_tiny(p,m.pos);
 	                        M.mulA_43		(m_XFORM);
-                            FillSprite		(pv,M.k,M.i,p,lt,rb,r_x,r_y,m.color,m.rot.x);
+                            FillSprite		(pv,M.k,M.i,p,lt,rb,r_x,r_y,color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA),m.rot.x);
                         }else{
-                            FillSprite		(pv,M.k,M.i,m.pos,lt,rb,r_x,r_y,m.color,m.rot.x);
+                            FillSprite		(pv,M.k,M.i,m.pos,lt,rb,r_x,r_y,color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA),m.rot.x);
                         }
                     }else if ((speed>=EPS_S)&&m_Def->m_Flags.is(CPEDef::dfFaceAlign)){
                     	Fmatrix	M;  		M.identity();
@@ -810,9 +919,9 @@ void CParticleEffect::Render(float )
                             Fvector p;
                             m_XFORM.transform_tiny(p,m.pos);
 	                        M.mulA_43		(m_XFORM);
-                            FillSprite		(pv,M.j,M.i,p,lt,rb,r_x,r_y,m.color,m.rot.x);
+                            FillSprite		(pv,M.j,M.i,p,lt,rb,r_x,r_y,color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA),m.rot.x);
                         }else{
-                            FillSprite		(pv,M.j,M.i,m.pos,lt,rb,r_x,r_y,m.color,m.rot.x);
+                            FillSprite		(pv,M.j,M.i,m.pos,lt,rb,r_x,r_y,color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA),m.rot.x);
                         }
                     }else{
 						Fvector 			dir;
@@ -822,18 +931,18 @@ void CParticleEffect::Render(float )
                             Fvector p,d;
                             m_XFORM.transform_tiny	(p,m.pos);
                             m_XFORM.transform_dir	(d,dir);
-                            FillSprite	(pv,p,d,lt,rb,r_x,r_y,m.color,m.rot.x);
+                            FillSprite	(pv,p,d,lt,rb,r_x,r_y,color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA),m.rot.x);
                         }else{
-                            FillSprite	(pv,m.pos,dir,lt,rb,r_x,r_y,m.color,m.rot.x);
+                            FillSprite	(pv,m.pos,dir,lt,rb,r_x,r_y,color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA),m.rot.x);
                         }
                     }
 				}else{
 					if (m_RT_Flags.is(flRT_XFORM)){
 						Fvector p;
 						m_XFORM.transform_tiny	(p,m.pos);
-						FillSprite	(pv,RDEVICE.vCameraTop,RDEVICE.vCameraRight,p,lt,rb,r_x,r_y,m.color,m.rot.x);
+						FillSprite	(pv,RDEVICE.vCameraTop,RDEVICE.vCameraRight,p,lt,rb,r_x,r_y,color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA),m.rot.x);
 					}else{
-						FillSprite	(pv,RDEVICE.vCameraTop,RDEVICE.vCameraRight,m.pos,lt,rb,r_x,r_y,m.color,m.rot.x);
+						FillSprite	(pv,RDEVICE.vCameraTop,RDEVICE.vCameraRight,m.pos,lt,rb,r_x,r_y,color_rgba_f(m.colorR, m.colorG, m.colorB, m.colorA),m.rot.x);
 					}
 				}
 			}

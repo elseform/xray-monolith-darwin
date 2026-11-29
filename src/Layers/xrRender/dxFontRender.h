@@ -14,6 +14,7 @@ public:
 	virtual void OnRender(CGameFont& owner);
 
 private:
+	void RenderFragment(CGameFont& owner, u32 first, u32 last, u32 length, bool shadow);
 	ref_shader pShader;
 	ref_geom pGeom;
 };

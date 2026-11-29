@@ -1,5 +1,6 @@
 #pragma once
 #include "phsimplecharacter.h"
+#include "ExtendedGeom.h"
 #include "PHActorCharacterInline.h"
 
 class CPhysicShellHolder;

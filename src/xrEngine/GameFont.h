@@ -3,6 +3,11 @@
 #pragma once
 
 #include "MbHelpers.h"
+#include "font_support.h"
+
+extern ENGINE_API float g_fontWidthScale;
+extern ENGINE_API float g_fontHeightScale;
+extern ENGINE_API Flags32 g_fontFlags;
 
 #include "../Include/xrRender/FontRender.h"
 
@@ -42,6 +47,9 @@ protected:
 	float fXStep;
 	float fYStep;
 	float fTCHeight;
+	float fXScale = 1.f;
+	float fYScale = 1.f;
+	font_support::Encoding m_encoding = font_support::Encoding::automatic;
 	xr_vector<String> strings;
 
 	IFontRender* pFontRender;
@@ -67,10 +75,15 @@ protected:
 
 public:
 	CGameFont(LPCSTR section, u32 flags = 0);
-	CGameFont(LPCSTR shader, LPCSTR texture, u32 flags = 0);
+	CGameFont(LPCSTR shader, LPCSTR texture, u32 flags = 0, LPCSTR section = nullptr);
 	~CGameFont();
 
-	void Initialize(LPCSTR shader, LPCSTR texture);
+	void Initialize(LPCSTR shader, LPCSTR texture, LPCSTR section = nullptr);
+	u16 DecodeText(wide_char* text, wide_char* positions, u16 capacity, LPCSTR source) const;
+	float CharAdvance(u16 character) const;
+	float GetWidthScale(float height) const;
+	float GetWidthScale() const { return GetWidthScale(fCurrentHeight); }
+	float GetHeightScale() const;
 
 	IC void SetColor(u32 C) { dwCurrentColor = C; };
 
@@ -112,9 +125,8 @@ public:
 
 	IC void Clear() { strings.clear(); };
 
-#ifdef DEBUG
-    shared_str m_font_name;
-#endif
+	shared_str m_font_name;
+	bool m_bCustom = false;
 };
 
 // Resolves which atlas key of `section` to load for the current Device.dwHeight.

@@ -10,9 +10,12 @@
 
 #include <stdio.h>
 
+#ifdef _WIN32
 #define _WIN32_ENVIRONMENT_
+#else
+#define _POSIX_ENVIRONMENT_
+#endif
 //#define _DOS32_ENVIRONMENT_
-//#define _POSIX_ENVIRONMENT_
 //#define _UNKNOWN_ENVIRONMENT_
 #if defined(_WIN32_ENVIRONMENT_)+defined(_DOS32_ENVIRONMENT_)+defined(_POSIX_ENVIRONMENT_)+defined(_UNKNOWN_ENVIRONMENT_) != 1
 #error Only one environment must be defined
@@ -21,13 +24,7 @@
 #if defined(_WIN32_ENVIRONMENT_)
 #include <windows.h>
 #else /* _DOS32_ENVIRONMENT_ || _POSIX_ENVIRONMENT_ || _UNKNOWN_ENVIRONMENT_ */
-typedef int   BOOL;
-#define FALSE 0
-#define TRUE  1
-typedef unsigned char  BYTE;
-typedef unsigned short WORD;
-typedef unsigned long  DWORD;
-typedef unsigned int   UINT;
+#include "xrPlatform_Darwin.h"
 #endif /* defined(_WIN32_ENVIRONMENT_)  */
 
 const DWORD PPMdSignature = 0x84ACAF8F, Variant = 'I';

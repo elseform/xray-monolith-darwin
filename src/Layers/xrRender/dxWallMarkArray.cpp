@@ -22,12 +22,14 @@ void dxWallMarkArray::AppendMark(LPCSTR s_textures)
 
 	LPCSTR sh_name = "effects\\wallmark";
 
+#ifndef _EDITOR
 	if (RImplementation.o.ssfx_blood)
 	{
 		// Use the blood shader for any texture with the name wm_blood_*
 		if (strstr(s_textures, "wm_blood_"))
 			sh_name = "effects\\wallmark_blood";
 	}
+#endif
 
 	s.create(sh_name, s_textures);
 

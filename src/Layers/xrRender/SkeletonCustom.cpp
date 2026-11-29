@@ -3,6 +3,7 @@
 #pragma hdrstop
 
 #include 	"SkeletonCustom.h"
+#include <atomic>
 #include	"SkeletonX.h"
 #include	"../../xrEngine/fmesh.h"
 #ifndef _EDITOR
@@ -447,7 +448,8 @@ void CKinematics::Copy(dxRender_Visual* P)
 
 void CKinematics::CalculateBones_Invalidate()
 {
-	UCalc_Time = 0x0;
+	static_assert(std::atomic_ref<u32>::required_alignment <= alignof(u32));
+	std::atomic_ref<u32>(UCalc_Time).store(0x0, std::memory_order_release);
 	UCalc_Visibox = psSkeletonUpdate;
 }
 
@@ -481,7 +483,9 @@ void CKinematics::Depart()
 		if (count > 64)
 			Msg("ahtung !!! %d", count);
 #endif // #ifdef DEBUG
-		for (u32 b = 0; b < count; b++) { visimask.set((u64(1) << b), TRUE); hidden_bones.set((u64(1) << b), TRUE); }
+		u64 all_mask = (count >= 64) ? ~u64(0) : ((u64(1) << count) - 1);
+		visimask.assign(all_mask);
+		hidden_bones.assign(all_mask);
 	}
 	// visibility
 	children.insert(children.end(), children_invisible.begin(), children_invisible.end());
@@ -511,7 +515,7 @@ void CKinematics::LL_SetBoneVisible(u16 bone_id, BOOL val, BOOL bRecursive)
 	VERIFY(bone_id < LL_BoneCount());
 	if (bone_id >= LL_BoneCount())
 		return;
-	u64 mask = u64(1) << bone_id;
+	u64 mask = u64(1) << (bone_id & 63);
 	visimask.set(mask, val);
 	if (!visimask.is(mask))
 	{
@@ -544,7 +548,7 @@ void CKinematics::LL_SetBonesVisible(u64 mask)
 	visimask.assign(0);
 	for (u32 bone_id = 0; bone_id < bones->size(); bone_id++)
 	{
-		u64 bm = u64(1) << bone_id;
+		u64 bm = u64(1) << (bone_id & 63);
 		if (mask & bm)
 		{
 			visimask.set(bm, TRUE);
@@ -731,10 +735,13 @@ void CKinematics::AddWallmark(const Fmatrix* parent_xform, const Fvector3& start
 	IKinematics::pick_result r;
 	r.normal = normal;
 	r.dist = dist;
-	for (u16 k = 0; k < LL_BoneCount(); k++)
+	const u32 bone_count = LL_BoneCount();
+	const u64 visible_mask = visimask.flags & ((bone_count >= 64) ? ~u64(0) : ((u64(1) << bone_count) - 1));
+	for (u64 m = visible_mask; m != 0; m &= m - 1)
 	{
+		u16 k = (u16)std::countr_zero(m);
 		CBoneData& BD = LL_GetData(k);
-		if (LL_GetBoneVisible(k) && !BD.shape.flags.is(SBoneShape::sfNoPickable))
+		if (!BD.shape.flags.is(SBoneShape::sfNoPickable))
 		{
 			Fobb& obb = cache_obb[k];
 			obb.transform(BD.obb, LL_GetBoneInstance(k).mTransform);
@@ -761,11 +768,12 @@ void CKinematics::AddWallmark(const Fmatrix* parent_xform, const Fvector3& start
 	Fsphere test_sphere;
 	test_sphere.set(cp, size);
 	U16Vec test_bones;
-	test_bones.reserve(LL_BoneCount());
-	for (u16 k = 0; k < LL_BoneCount(); k++)
+	test_bones.reserve(bone_count);
+	for (u64 m = visible_mask; m != 0; m &= m - 1)
 	{
+		u16 k = (u16)std::countr_zero(m);
 		CBoneData& BD = LL_GetData(k);
-		if (LL_GetBoneVisible(k) && !BD.shape.flags.is(SBoneShape::sfNoPickable))
+		if (!BD.shape.flags.is(SBoneShape::sfNoPickable))
 		{
 			Fobb& obb = cache_obb[k];
 			if (CDB::TestSphereOBB(test_sphere, obb))

@@ -317,10 +317,13 @@ float blurred_depth (float2 tc, float fp_start, float fp_end)
     float Directions = 12.0; // BLUR DIRECTIONS (Default 16.0 - More is better but slower)
     float Quality = 4.0; // BLUR QUALITY (Default 4.0 - More is better but slower)
 	float Size = 4;
-	float2 Radius = Size/screen_res.xy;
+	uint depth_w = 0, depth_h = 0;
+	s_position.GetDimensions(depth_w, depth_h);
+	float2 depth_res = (depth_w == 0 || depth_h == 0) ? screen_res.xy : float2(depth_w, depth_h);
+	float2 Radius = Size/depth_res;
 
 	// how far away is the center of our COC
-   	float center_depth = s_position.Load( int3( (tc)*screen_res.xy, 0 ), 0 ).z;
+   	float center_depth = s_position.Load( int3( (tc)*depth_res, 0 ), 0 ).z;
 		if (center_depth == 0) { center_depth = 10000; }
 	// set our average depth to be center depth
 	float depth_average = 0;
@@ -339,7 +342,7 @@ float blurred_depth (float2 tc, float fp_start, float fp_end)
 		for( float d=0.0; d<Pi; d+=Pi/Directions) // where are we around the circle
 		{
 			// pull depth at our sample point
-			depth_sample = s_position.Load( int3( ((tc+float2(cos(d),sin(d))*Radius*i) * screen_res.xy), 0 ), 0 ).z;
+			depth_sample = s_position.Load( int3( ((tc+float2(cos(d),sin(d))*Radius*i) * depth_res), 0 ), 0 ).z;
 			
 			// if we hit the sky, give it a depth of 10k
 			if (depth_sample == 0) {depth_sample = 10000.0f; }

@@ -4,18 +4,28 @@
 #include "stdafx.h"
 #pragma hdrstop
 
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+extern ENGINE_API HMONITOR GetStartupMonitor();
+#endif
+
 #pragma warning(disable:4995)
 #include <d3dx9.h>
-#ifdef USE_DX11
 # include <d3d11_4.h>
 # include <dxgi1_5.h>
-#endif
 #pragma warning(default:4995)
 #include "../xrRender/HW.h"
 #include "../../xrEngine/XR_IOConsole.h"
 #include "../../xrEngine/renderdoc_integration.h"
 #include "../../Include/xrAPI/xrAPI.h"
+#ifndef _EDITOR
 #include "../xrRender/xrRender_console.h"
+#endif
+#if defined(__APPLE__) && !defined(_EDITOR)
+#include "../../xrEngine/darwin/xr_scene_scaler.h"
+#include "../../xrEngine/darwin/xr_display_modes.h"
+#include "../../xrCore/DarwinEnv.h"
+#endif
 
 #include "StateManager\dx10SamplerStateCache.h"
 #include "StateManager\dx10StateCache.h"
@@ -48,23 +58,23 @@ CHW::CHW() :
 	m_pAdapter(0),
 	m_pOutput(nullptr),
 	pDevice(NULL),
-#if defined(USE_DX11)
 	m_move_window(true),
 	pAnnotation(nullptr)
-#else
-    m_move_window(true)
-#endif
 //pBaseRT(NULL),
 //pBaseZB(NULL)
 {
+#ifndef _EDITOR
     Device.seqAppActivate.Add(this);
     Device.seqAppDeactivate.Add(this);
+#endif
 }
 
 CHW::~CHW()
 {
+#ifndef _EDITOR
     Device.seqAppActivate.Remove(this);
     Device.seqAppDeactivate.Remove(this);
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////
@@ -97,7 +107,6 @@ IDXGIOutput* CHW::FindOutputOnCurrentAdapter(HMONITOR hMon)
     return nullptr;
 }
 
-#if defined(USE_DX11)
 void CHW::SelectAdapterAndOutput(HMONITOR hTargetMonitor)
 {
     m_pAdapter = nullptr;
@@ -132,7 +141,6 @@ void CHW::SelectAdapterAndOutput(HMONITOR hTargetMonitor)
     R_CHK(m_pFactory->EnumAdapters1(0, &m_pAdapter));
     AcquireDefaultOutput();
 }
-#endif
 
 void CHW::CreateD3D()
 {
@@ -156,12 +164,7 @@ void CHW::CreateD3D()
     pFactory->Release();
     */
 
-#if defined(USE_DX11)
     R_CHK(CreateDXGIFactory2(0, IID_PPV_ARGS(&m_pFactory)));
-#elif defined(USE_DX10)
-    IDXGIFactory* pFactory;
-    R_CHK(CreateDXGIFactory(__uuidof(IDXGIFactory), (void**)(&pFactory)));
-#endif
 
     m_pAdapter    = 0;
     m_pOutput     = nullptr;
@@ -171,11 +174,7 @@ void CHW::CreateD3D()
     // Look for 'NVIDIA NVPerfHUD' adapter
     // If it is present, override default settings
     UINT i = 0;
-#if defined(USE_DX11)
     while (m_pFactory->EnumAdapters1(i, &m_pAdapter) != DXGI_ERROR_NOT_FOUND)
-#elif defined(USE_DX10)
-    while (pFactory->EnumAdapters(i, &m_pAdapter) != DXGI_ERROR_NOT_FOUND)
-#endif
     {
         DXGI_ADAPTER_DESC desc;
         m_pAdapter->GetDesc(&desc);
@@ -195,47 +194,14 @@ void CHW::CreateD3D()
 #endif	//	MASTER_GOLD
 
     if (!m_pAdapter) {
-#if defined(USE_DX11)
+#ifdef __APPLE__
+        // The window sits on the startup monitor (a 1-based index into the platform layer's list).
+        SelectAdapterAndOutput(GetStartupMonitor());
+#else
         SelectAdapterAndOutput(MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTOPRIMARY));
-#elif defined(USE_DX10)
-        const HMONITOR hTarget = MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTOPRIMARY);
-        bool found = false;
-        for (UINT ai = 0; !found; ++ai)
-        {
-            IDXGIAdapter* adapter = nullptr;
-            if (pFactory->EnumAdapters(ai, &adapter) == DXGI_ERROR_NOT_FOUND)
-                break;
-
-            for (UINT oi = 0; !found; ++oi)
-            {
-                IDXGIOutput* output = nullptr;
-                if (adapter->EnumOutputs(oi, &output) == DXGI_ERROR_NOT_FOUND)
-                    break;
-
-                DXGI_OUTPUT_DESC desc;
-                if (SUCCEEDED(output->GetDesc(&desc)) && desc.Monitor == hTarget)
-                {
-                    m_pAdapter = adapter;
-                    m_pOutput  = output;
-                    found = true;
-                    break;
-                }
-                output->Release();
-            }
-            if (!found)
-                adapter->Release();
-        }
-
-        if (!found)
-        {
-            Msg("!HW: selected monitor not found on any adapter, falling back to default (DX10)");
-            R_CHK(pFactory->EnumAdapters(0, &m_pAdapter));
-            AcquireDefaultOutput();
-        }
 #endif
     }
 
-#if defined(USE_DX11)
     // when using FLIP_* present modes, to disable DWM vsync we have to use DXGI_PRESENT_ALLOW_TEARING with ->Present()
     // when vsync is off (PresentInterval = 0) and only when in window mode
     // store whether we can use the flag for later use (swapchain creation, buffer resize, present call)
@@ -265,11 +231,7 @@ void CHW::CreateD3D()
             m_SupportsVRR = false;
         }
     }
-#endif
 
-#ifdef USE_DX10
-    pFactory->Release();
-#endif
 
     /*
 	R_ASSERT2	           	 	(hD3D,"Can't find 'd3d10.dll'\nPlease install latest version of DirectX before running this program");
@@ -290,10 +252,8 @@ void CHW::DestroyD3D()
     _SHOW_REF("refCount:m_pAdapter", m_pAdapter);
     _RELEASE(m_pAdapter);
 
-#if defined(USE_DX11)
     _SHOW_REF("refCount:m_pFactory", m_pFactory);
     _RELEASE(m_pFactory);
-#endif
 
     //	FreeLibrary(hD3D);
 }
@@ -302,9 +262,7 @@ extern u32 g_screenmode;
 
 void CHW::CreateDevice(HWND hwnd, bool move_window)
 {
-#if defined(USE_DX10) || defined(USE_DX11)
     m_hWnd = hwnd;
-#endif
     m_move_window = move_window;
     CreateD3D();
 
@@ -331,7 +289,11 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
     // TODO: DX10: Create appropriate initialization
 
     // General - select adapter and device
+#ifdef __APPLE__
+    const BOOL bWindowed = TRUE; // native full screen belongs to the window layer, not DXGI
+#else
     BOOL bWindowed = (g_screenmode != 2);
+#endif
 
     m_DriverType = Caps.bForceGPU_REF ? D3D_DRIVER_TYPE_REFERENCE : D3D_DRIVER_TYPE_HARDWARE;
 
@@ -444,23 +406,14 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 
     // Set up the presentation parameters
 
-#if defined(USE_DX11)
     DXGI_SWAP_CHAIN_DESC1& sd = m_ChainDesc;
     ZeroMemory(&sd, sizeof(sd));
 
     DXGI_SWAP_CHAIN_FULLSCREEN_DESC& sd_fullscreen = m_ChainDescFullscreen;
     ZeroMemory(&sd_fullscreen, sizeof(sd_fullscreen));
-#elif defined(USE_DX10)
-    DXGI_SWAP_CHAIN_DESC& sd = m_ChainDesc;
-    ZeroMemory(&sd, sizeof(sd));
-#endif
 
-#if defined(USE_DX11)
     selectResolution(sd.Width, sd.Height, bWindowed);
     sd_fullscreen.Windowed = bWindowed;
-#elif defined(USE_DX10)
-    selectResolution(sd.BufferDesc.Width, sd.BufferDesc.Height, bWindowed);
-#endif
 
     // Back buffer
     //.	P.BackBufferWidth		= dwWidth;
@@ -468,11 +421,11 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
     //	TODO: DX10: implement dynamic format selection
     //sd.BufferDesc.Format		= fTarget;
 
-#if defined(USE_DX11)
     sd.AlphaMode   = DXGI_ALPHA_MODE_IGNORE;
+#ifdef _EDITOR
+    sd.Format      = DXGI_FORMAT_R8G8B8A8_UNORM;
+#else
     sd.Format      = ps_r4_hdr10_on ? DXGI_FORMAT_R10G10B10A2_UNORM : DXGI_FORMAT_R8G8B8A8_UNORM;
-#elif defined(USE_DX10)
-    sd.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
 #endif
     sd.BufferCount = 2;
 
@@ -485,19 +438,9 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 	//P.hDeviceWindow			= m_hWnd;
 	//P.Windowed				= bWindowed;
 
-#if defined(USE_DX11)
     // Required for HDR, provides better performance in windowed/borderless mode
     // https://learn.microsoft.com/en-us/windows/win32/direct3ddxgi/for-best-performance--use-dxgi-flip-
     sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-#elif defined(USE_DX10)
-    if (sd.BufferCount > 1)
-        sd.SwapEffect = DXGI_SWAP_EFFECT_SEQUENTIAL;
-    else
-        sd.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
-
-    sd.OutputWindow = hwnd;
-    sd.Windowed = bWindowed;
-#endif
 
     // Depth/stencil
     // DX10 don't need this?
@@ -512,30 +455,19 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 
 	if (bWindowed) {
         // TODO: fix this, shouldn't just default to 60hz
-#if defined(USE_DX11)
         sd_fullscreen.RefreshRate.Numerator   = 60;
         sd_fullscreen.RefreshRate.Denominator = 1;
-#elif defined(USE_DX10)
-        sd.BufferDesc.RefreshRate.Numerator = 60;
-		sd.BufferDesc.RefreshRate.Denominator = 1;
-#endif
     } else {
-#if defined(USE_DX11)
 		sd_fullscreen.RefreshRate = selectRefresh(sd.Width, sd.Height, sd.Format);
-#elif defined(USE_DX10)
-        sd.BufferDesc.RefreshRate = selectRefresh(sd.BufferDesc.Width, sd.BufferDesc.Height, sd.BufferDesc.Format);
-#endif
     }
 
     //	Additional set up
     sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
     sd.Flags       = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
 
-#if defined(USE_DX11)
     if (m_SupportsVRR) {
         sd.Flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
     }
-#endif
 
     UINT createDeviceFlags = 0;
 #ifdef DEBUG
@@ -545,12 +477,9 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
     // Create the device
     //	DX10 don't need it?
 	//u32 GPU		= selectGPU();
-#ifdef USE_DX11
     D3D_FEATURE_LEVEL pFeatureLevels[] = {
         // D3D_FEATURE_LEVEL_11_1,
         D3D_FEATURE_LEVEL_11_0,
-        // D3D_FEATURE_LEVEL_10_1,
-        // D3D_FEATURE_LEVEL_10_0,
     };
 
     UINT create_device_flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
@@ -582,7 +511,12 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
     _RELEASE(context);
 
     // create swapchain
+#ifdef __APPLE__
+    // DXMT's native swapchain attaches to the NSView the window layer hosts, not the window.
+    R_CHK(m_pFactory->CreateSwapChainForHwnd(pDevice, (HWND)xr_window_get_view(m_hWnd), &sd, &sd_fullscreen, NULL, &m_pSwapChain));
+#else
     R_CHK(m_pFactory->CreateSwapChainForHwnd(pDevice, m_hWnd, &sd, &sd_fullscreen, NULL, &m_pSwapChain));
+#endif
 
     // setup colorspace
     // HDR10 (U10 output) -> DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020
@@ -591,7 +525,11 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
     IDXGISwapChain3* swapchain3;
     R_CHK(m_pSwapChain->QueryInterface(&swapchain3));
 
+#ifdef _EDITOR
+    if (false) {
+#else
     if (ps_r4_hdr10_on) {
+#endif
         UINT color_space_supported = 0;
         R_CHK(swapchain3->CheckColorSpaceSupport(
             DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020,
@@ -613,24 +551,6 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
 
     renderdoc_set_active_window(pDevice, m_hWnd);
 
-#else
-	R = D3DX10CreateDeviceAndSwapChain(m_pAdapter,
-        m_DriverType,
-        NULL,
-        createDeviceFlags,
-        &sd,
-        &m_pSwapChain,
-        &pDevice);
-
-	pContext = pDevice;
-    FeatureLevel = D3D_FEATURE_LEVEL_10_0;
-	if (!FAILED(R))
-	{
-        D3DX10GetFeatureLevel1(pDevice, &pDevice1);
-        FeatureLevel = D3D_FEATURE_LEVEL_10_1;
-    }
-    pContext1 = pDevice1;
-#endif
 
     /*
     if (FAILED(R))	{
@@ -687,7 +607,13 @@ void CHW::CreateDevice(HWND hwnd, bool move_window)
     // probably the sequence ResizeTarget, ResizeBuffers, and UpdateViews is important
     
     // u32	memory									= pDevice->GetAvailableTextureMem	();
+#ifdef __APPLE__
+    // Native life-cycle: the swapchain stays windowed flip-discard and the window layer owns
+    // fullscreen, so -dxgi-old (a DXGI exclusive-fullscreen workaround) has no meaning here.
+    if (false) {
+#else
     if (Core.ParamsData.test(ECoreParams::dxgi_old)) {
+#endif
         Msg("* %s enabled", "dxgi-old");
         UpdateViews();
         size_t memory = Desc.DedicatedVideoMemory;
@@ -731,17 +657,16 @@ void CHW::DestroyDevice()
 	//#endif
 
     //	Must switch to windowed mode to release swap chain
-#if defined(USE_DX11)
+#ifdef __APPLE__
+    BOOL is_windowed = TRUE; // never in DXGI fullscreen
+#else
     BOOL is_windowed = m_ChainDescFullscreen.Windowed;
-#elif defined(USE_DX10)
-    BOOL is_windowed = m_ChainDesc.Windowed;
 #endif
 
     if (!is_windowed) {
         m_pSwapChain->SetFullscreenState(FALSE, NULL);
 
         if (Core.ParamsData.test(ECoreParams::dxgi_old)) {
-#ifdef USE_DX11
             const auto& cd = m_ChainDesc;
             CHK_DX(m_pSwapChain->ResizeBuffers(
                 cd.BufferCount,
@@ -751,25 +676,17 @@ void CHW::DestroyDevice()
                 DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH));
 
             UpdateViews();
-#endif
 		}
     }
     _SHOW_REF("refCount:m_pSwapChain", m_pSwapChain);
     _RELEASE(m_pSwapChain);
 
-#ifdef USE_DX11
     _RELEASE(pContext);
-#endif
 
-#ifndef USE_DX11
-    _RELEASE(HW.pDevice1);
-#endif
     _SHOW_REF("DeviceREF:", HW.pDevice);
     _RELEASE(HW.pDevice);
 
-#if defined(USE_DX11)
     _RELEASE(pAnnotation);
-#endif
 
     DestroyD3D();
 
@@ -783,20 +700,19 @@ void CHW::DestroyDevice()
 //////////////////////////////////////////////////////////////////////
 void CHW::Reset(HWND hwnd)
 {
-#if defined(USE_DX11)
     DXGI_SWAP_CHAIN_DESC1&           cd    = m_ChainDesc;
     DXGI_SWAP_CHAIN_FULLSCREEN_DESC& cd_fs = m_ChainDescFullscreen;
-#elif defined(USE_DX10)
-    DXGI_SWAP_CHAIN_DESC& cd = m_ChainDesc;
-#endif
 
+#ifdef __APPLE__
+    // Native life-cycle: no SetFullscreenState and no ResizeTarget. Native full screen is
+    // the window layer's (xr_window_set_mode); the swapchain is always windowed.
+    const BOOL bWindowed = TRUE;
+    cd_fs.Windowed = TRUE;
+    selectResolution(cd.Width, cd.Height, bWindowed);
+#else
     BOOL bWindowed = (g_screenmode != 2);
 
-#if defined(USE_DX11)
     cd_fs.Windowed = bWindowed;
-#elif defined(USE_DX10)
-    cd.Windowed = bWindowed;
-#endif
 
     if (!bWindowed)
     {
@@ -806,33 +722,20 @@ void CHW::Reset(HWND hwnd)
 
     m_pSwapChain->SetFullscreenState(!bWindowed, bWindowed ? NULL : m_pOutput);
 
-#if defined(USE_DX11)
     selectResolution(cd.Width, cd.Height, bWindowed);
-#elif defined(USE_DX10)
-    DXGI_MODE_DESC& desc = m_ChainDesc.BufferDesc;
-    selectResolution(desc.Width, desc.Height, bWindowed);
 #endif
 
 	if (bWindowed)
 	{
-#if defined(USE_DX11)
         // TODO: fix
 		cd_fs.RefreshRate.Numerator = 60;
         cd_fs.RefreshRate.Denominator = 1;
-#elif defined(USE_DX10)
-		desc.RefreshRate.Numerator = 60;
-		desc.RefreshRate.Denominator = 1;
-#endif
 	}
 	else {
-#if defined(USE_DX11)
         cd_fs.RefreshRate = selectRefresh(cd.Width, cd.Height, cd.Format);
-#elif defined(USE_DX10)
-        desc.RefreshRate = selectRefresh(desc.Width, desc.Height, desc.Format);
-#endif
     }
 
-#if defined(USE_DX11)
+#ifndef __APPLE__
     DXGI_MODE_DESC mode;
     ZeroMemory(&mode, sizeof(mode));
 
@@ -841,8 +744,6 @@ void CHW::Reset(HWND hwnd)
     mode.Format      = cd.Format;
     mode.RefreshRate = cd_fs.RefreshRate;
     CHK_DX(m_pSwapChain->ResizeTarget(&mode));
-#elif defined(USE_DX10)
-    CHK_DX(m_pSwapChain->ResizeTarget(&desc));
 #endif
 
 
@@ -855,8 +756,11 @@ void CHW::Reset(HWND hwnd)
     _RELEASE(pBaseZB);
     _RELEASE(pBaseRT);
 
-#if defined(USE_DX11)
+#ifdef __APPLE__
+    UINT flags = 0;
+#else
     UINT flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
+#endif
     if (m_SupportsVRR) {
         flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
     }
@@ -867,14 +771,6 @@ void CHW::Reset(HWND hwnd)
         cd.Height,
         cd.Format,
         flags));
-#elif defined(USE_DX10)
-	CHK_DX(m_pSwapChain->ResizeBuffers(
-		cd.BufferCount,
-		desc.Width,
-		desc.Height,
-		desc.Format,
-		DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH));
-#endif
 
     UpdateViews();
 
@@ -955,8 +851,38 @@ extern void GetMonitorPosition(int& x, int& y);
 
 void CHW::selectResolution(u32& dwWidth, u32& dwHeight, BOOL bWindowed)
 {
+#ifdef _EDITOR
+    (void)bWindowed;
+    dwWidth = Device.dwWidth ? Device.dwWidth : 1280;
+    dwHeight = Device.dwHeight ? Device.dwHeight : 720;
+    return;
+#else
     fill_vid_mode_list(this);
 
+#ifdef __APPLE__
+    (void)bWindowed;
+    u32 mon_w = 0, mon_h = 0;
+    GetMonitorResolution(mon_w, mon_h);
+
+    auto apply_default = [&]()
+    {
+        unsigned def_w = 0, def_h = 0;
+        xr_darwin_fit_supported_aspect(mon_w, mon_h, def_w, def_h);
+        psCurrentVidMode[0] = def_w;
+        psCurrentVidMode[1] = def_h;
+    };
+
+    if (psCurrentVidMode[0] == 0 || psCurrentVidMode[1] == 0)
+        apply_default();
+
+    string64 buff;
+    xr_sprintf(buff, sizeof(buff), "%dx%d", psCurrentVidMode[0], psCurrentVidMode[1]);
+    if (_ParseItem(buff, vid_mode_token) == u32(-1))
+        apply_default();
+
+    dwWidth = psCurrentVidMode[0];
+    dwHeight = psCurrentVidMode[1];
+#else
     if (psCurrentVidMode[0] == 0 || psCurrentVidMode[1] == 0)
         GetMonitorResolution(psCurrentVidMode[0], psCurrentVidMode[1]);
 
@@ -987,6 +913,8 @@ void CHW::selectResolution(u32& dwWidth, u32& dwHeight, BOOL bWindowed)
 		dwWidth = psCurrentVidMode[0];
         dwHeight = psCurrentVidMode[1];
     }
+#endif
+#endif // _EDITOR
 }
 
 //	TODO: DX10: check if we need these
@@ -1081,20 +1009,21 @@ extern bool use_reshade;
 extern bool init_reshade();
 extern void unregister_reshade();
 
+#ifdef __APPLE__
+// The swapchain never leaves windowed mode, so the views survive activation and
+// deactivation and the window is never minimised from here.
+void CHW::OnAppActivate() {}
+void CHW::OnAppDeactivate() {}
+#else
 void CHW::OnAppActivate()
 {
-#if defined(USE_DX11)
     BOOL is_windowed = m_ChainDescFullscreen.Windowed;
-#elif defined(USE_DX10)
-    BOOL is_windowed = m_ChainDesc.Windowed;
-#endif
 
 	if (m_pSwapChain && !is_windowed)
 	{
         ShowWindow(m_hWnd, SW_RESTORE);
         m_pSwapChain->SetFullscreenState(TRUE, m_pOutput);
 
-#ifdef USE_DX11
         if (!Core.ParamsData.test(ECoreParams::dxgi_old)) {
             _SHOW_REF("refCount:pBaseZB", pBaseZB);
             _RELEASE(pBaseZB);
@@ -1118,7 +1047,6 @@ void CHW::OnAppActivate()
             flags);
 
         UpdateViews();
-#endif
 
 		if (use_reshade)
             init_reshade();
@@ -1127,11 +1055,7 @@ void CHW::OnAppActivate()
 
 void CHW::OnAppDeactivate()
 {
-#if defined(USE_DX11)
     BOOL is_windowed = m_ChainDescFullscreen.Windowed;
-#elif defined(USE_DX10)
-    BOOL is_windowed = m_ChainDesc.Windowed;
-#endif
 
 	if (m_pSwapChain && !is_windowed)
 	{
@@ -1140,7 +1064,6 @@ void CHW::OnAppDeactivate()
 		
         m_pSwapChain->SetFullscreenState(FALSE, NULL);
 
-#ifdef USE_DX11
         if (!Core.ParamsData.test(ECoreParams::dxgi_old)) {
             _SHOW_REF("refCount:pBaseZB", pBaseZB);
             _RELEASE(pBaseZB);
@@ -1164,11 +1087,11 @@ void CHW::OnAppDeactivate()
             flags);
 
         UpdateViews();
-#endif
 
         ShowWindow(m_hWnd, SW_MINIMIZE);
     }
 }
+#endif
 
 
 BOOL CHW::support(D3DFORMAT fmt, DWORD type, DWORD usage)
@@ -1183,6 +1106,18 @@ BOOL CHW::support(D3DFORMAT fmt, DWORD type, DWORD usage)
     return TRUE;
 }
 
+#ifdef __APPLE__
+// The window layer owns style and placement; this hands the cursor to the game's virtual
+// cursor (hidden hardware cursor, confined to the image).
+void CHW::updateWindowProps(HWND m_hWnd)
+{
+    ShowCursor(FALSE);
+    xr_window_request_foreground(m_hWnd);
+    RECT winRect;
+    GetClientRect(m_hWnd, &winRect);
+    ClipCursor(&winRect);
+}
+#else
 void CHW::updateWindowProps(HWND m_hWnd)
 {
     BOOL bWindowed = (g_screenmode != 2);
@@ -1256,6 +1191,7 @@ void CHW::updateWindowProps(HWND m_hWnd)
     MapWindowPoints(m_hWnd, nullptr, reinterpret_cast<LPPOINT>(&winRect), 2);
     ClipCursor(&winRect);
 }
+#endif
 
 
 struct _uniq_mode
@@ -1353,6 +1289,33 @@ void free_vid_mode_list()
     vid_mode_token = NULL;
 }
 
+#ifdef __APPLE__
+// Native render sizes cover 16:9 and 16:10 ladders that fit inside the monitor's
+// usable (below-notch) pixel grid, plus the largest fitting 16:9 and 16:10 sizes.
+extern void GetMonitorResolution(u32& horizontal, u32& vertical);
+
+void fill_vid_mode_list(CHW* _hw)
+{
+	(void)_hw;
+	if (vid_mode_token != NULL) return;
+
+	u32 mon_w = 0, mon_h = 0;
+	GetMonitorResolution(mon_w, mon_h);
+	const XrDisplayModeList list = xr_darwin_build_vid_modes(mon_w, mon_h);
+
+	const u32 count = list.count;
+	vid_mode_token = xr_alloc<xr_token>(count + 1);
+	for (u32 i = 0; i < count; ++i)
+	{
+		string32 str;
+		xr_sprintf(str, sizeof(str), "%ux%u", list.modes[i].w, list.modes[i].h);
+		vid_mode_token[i].id = i;
+		vid_mode_token[i].name = xr_strdup(str);
+	}
+	vid_mode_token[count].id = -1;
+	vid_mode_token[count].name = NULL;
+}
+#else
 void fill_vid_mode_list(CHW* _hw)
 {
 	if (vid_mode_token != NULL) return;
@@ -1455,14 +1418,12 @@ void fill_vid_mode_list(CHW* _hw)
     }
     */
 }
+#endif // __APPLE__
+#endif // _EDITOR
 
 void CHW::UpdateViews()
 {
-#if defined(USE_DX11)
     DXGI_SWAP_CHAIN_DESC1& sd = m_ChainDesc;
-#elif defined(USE_DX10)
-    DXGI_SWAP_CHAIN_DESC& sd = m_ChainDesc;
-#endif
 	HRESULT R;
 
     // Create a render target view
@@ -1481,13 +1442,8 @@ void CHW::UpdateViews()
 	ID3DTexture2D* pDepthStencil = NULL;
 
     D3D_TEXTURE2D_DESC descDepth;
-#if defined(USE_DX11)
 	descDepth.Width  = sd.Width;
 	descDepth.Height = sd.Height;
-#elif defined(USE_DX10)
-    descDepth.Width  = sd.BufferDesc.Width;
-	descDepth.Height = sd.BufferDesc.Height;
-#endif
 	descDepth.MipLevels          = 1;
 	descDepth.ArraySize          = 1;
 	descDepth.Format             = DXGI_FORMAT_D24_UNORM_S8_UINT;
@@ -1511,4 +1467,3 @@ void CHW::UpdateViews()
 
     pDepthStencil->Release();
 }
-#endif

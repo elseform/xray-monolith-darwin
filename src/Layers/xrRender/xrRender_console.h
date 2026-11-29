@@ -6,6 +6,14 @@
 extern ECORE_API float ps_ssfx_fog_scattering;
 extern ECORE_API Fvector4 ps_ssfx_motionblur;
 extern ECORE_API Fvector4 ps_ssfx_taa;
+#ifdef __APPLE__
+extern ECORE_API u32 ps_drwn_upscale_mode; // 0 fixed scene scale, 1 temporal
+extern ECORE_API int ps_drwn_msc;
+extern ECORE_API u32 ps_drwn_temporal_preset; // 0 native .. 4 ultra performance
+extern ECORE_API int ps_drwn_temporal_cut; // 1 clears temporal history on a camera jump over 5 m
+extern ECORE_API Fvector4 ps_drwn_temporal_reactive; // x difference scale, y foliage floor, z cap, w enable
+extern bool g_temporal_force_output;
+#endif
 
 extern ECORE_API Fvector4 ps_ssfx_rain_drops_setup;
 extern ECORE_API int ps_ssfx_terrain_grass_align;
@@ -95,6 +103,8 @@ extern ECORE_API float ps_r__ssaDONTSORT;
 extern ECORE_API float ps_r__ssaHZBvsTEX;
 extern ECORE_API int ps_r__tf_Anisotropic;
 extern ECORE_API float ps_r__tf_Mipbias;
+float r__base_mip_bias(); // user bias in Off; 0 in Temporal mode
+float r__effective_mip_bias(); // user bias in Off; pure log2(scene/output) in Temporal mode
 
 enum
 {
@@ -239,6 +249,7 @@ extern ECORE_API float ps_r4_hdr10_saturation;    		 // r4-only
 extern ECORE_API float ps_r4_hdr10_brightness;			 // r4-only
 extern ECORE_API float ps_r4_hdr10_gamma;				 // r4-only
 extern ECORE_API float ps_r4_hdr10_ui_saturation;		 // r4-only
+
 
 extern ECORE_API int   ps_r4_hdr10_bloom_on;		  // r4-only
 extern ECORE_API int   ps_r4_hdr10_bloom_blur_passes; // r4-only
@@ -396,6 +407,9 @@ extern ECORE_API int ps_r__tex_evict_enabled;
 extern ECORE_API int ps_r__tex_evict_age_frames;
 extern ECORE_API int ps_r__tex_evict_batch_size;
 extern ECORE_API int ps_r__tex_evict_interval;
+#ifdef __APPLE__
+extern ECORE_API int ps_r__tex_evict_age_sec;
+#endif
 
 extern void xrRender_initconsole();
 extern BOOL xrRender_test_hw();

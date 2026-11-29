@@ -1,0 +1,12 @@
+-- Tool access is independent of global DEV_DEBUG (used by printdbg and mods).
+-- Loaded during Lua initialization, before the initial main menu is constructed.
+-- axr_main may also discover this module later when a level starts.
+-- Patch the effective namespaces, preserving base and MO2-provided functions.
+if dev_tools_enabled and dev_tools_enabled() and not DEV_DEBUG then
+    for _, name in ipairs({"ui_main_menu", "ui_debug_launcher", "xrs_debug_tools"}) do
+        local namespace = _G[name]
+        if type(namespace) == "table" then
+            rawset(namespace, "DEV_DEBUG", true)
+        end
+    end
+end

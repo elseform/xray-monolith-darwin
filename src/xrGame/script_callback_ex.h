@@ -100,6 +100,10 @@ public:
         new(&m_object) object_type();
     }
 
+#ifdef __APPLE__
+    lua_State* diagnostic_lua_state() const { return m_functor.lua_state(); }
+#endif
+
     operator unspecified_bool_type() const
     {
         return !m_functor.is_valid() ? 0 : &CScriptCallbackEx::empty;

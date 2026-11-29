@@ -4,7 +4,7 @@
 #include "particle_manager.h"
 #include "particle_effect.h"
 #include "particle_actions_collection.h"
-#include "../xrGame/ParticlesObject.h"
+#include "../xrEngine/device.h"
 #include "ParticlesAsyncManager.h"
 
 using namespace PAPI;
@@ -24,12 +24,14 @@ PARTICLES_API IParticleManager* PAPI::ParticleManager()
 // 
 CParticleManager::CParticleManager()
 {
-	Device.seqFrame.Add(this, REG_PRIORITY_HIGH + 10500);
+	if (DevicePtr)
+		DevicePtr->seqFrame.Add(this, REG_PRIORITY_HIGH + 10500);
 }
 
 CParticleManager::~CParticleManager()
 {
-	Device.seqFrame.Remove(this);
+	if (DevicePtr)
+		DevicePtr->seqFrame.Remove(this);
 }
 
 CParticleManager::SharedParticleEffect CParticleManager::GetEffectPtr(int effect_id)
@@ -170,8 +172,8 @@ void CParticleManager::StopEffect(int effect_id, int alist_id, BOOL deffered)
 		SharedParticleEffect particleEffect = GetEffectPtr(effect_id);
 		if (particleEffect != nullptr)
 		{
-			xrCriticalSectionGuard cs(ParticleEffect::mParticleRemoveCS);
-			particleEffect->p_count = 0;
+			static_assert(std::atomic_ref<u32>::required_alignment <= alignof(u32));
+			std::atomic_ref<u32>(particleEffect->p_count).store(0, std::memory_order_release);
 		}
 	}
 }
@@ -263,7 +265,8 @@ void CParticleManager::GetParticles(int effect_id, Particle*& particles, u32& cn
 	}
 
 	particles = pe->particles;
-	cnt = pe->p_count;
+	static_assert(std::atomic_ref<u32>::required_alignment <= alignof(u32));
+	cnt = std::atomic_ref<u32>(pe->p_count).load(std::memory_order_acquire);
 }
 
 u32	CParticleManager::GetParticlesCount(int effect_id)
@@ -272,7 +275,8 @@ u32	CParticleManager::GetParticlesCount(int effect_id)
 	if (!pe)
 		return 0;
 
-	return pe->p_count;
+	static_assert(std::atomic_ref<u32>::required_alignment <= alignof(u32));
+	return std::atomic_ref<u32>(pe->p_count).load(std::memory_order_acquire);
 }
 
 // action

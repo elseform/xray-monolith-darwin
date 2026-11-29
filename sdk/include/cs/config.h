@@ -14,6 +14,9 @@
 #if defined(WIN32)
 #	define CS_PLATFORM_WINDOWS_32
 #	define CS_PLATFORM_ID
+#elif defined(__APPLE__)
+#	define CS_PLATFORM_MACOS
+#	define CS_PLATFORM_ID				[macos]
 #elif defined(_XBOX) // #if defined(WIN32)
 #	define CS_PLATFORM_XBOX_360
 #	define CS_STATIC_LIBRARIES

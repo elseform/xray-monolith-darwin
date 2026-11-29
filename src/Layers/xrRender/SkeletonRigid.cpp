@@ -3,6 +3,7 @@
 #pragma hdrstop
 
 #include 	"SkeletonCustom.h"
+#include <atomic>
 
 #include "../../xrCore/profiler.h"
 
@@ -26,7 +27,9 @@ void CKinematics::CalculateBones(BOOL bForceExact)
 	// early out.
 	// check if the info is still relevant
 	// skip all the computations - assume nothing changes in a small period of time :)
-	if (RDEVICE.dwTimeGlobal == UCalc_Time) return; // early out for "fast" update
+	static_assert(std::atomic_ref<u32>::required_alignment <= alignof(u32));
+	std::atomic_ref<u32> ref_ucalc_time(UCalc_Time);
+	if (RDEVICE.dwTimeGlobal == ref_ucalc_time.load(std::memory_order_relaxed)) return; // early out for "fast" update
 
 	// demonized: reduce calculate bones updates when the object is far away and not in frustum
 	// Available only if can get parent xform
@@ -76,14 +79,14 @@ void CKinematics::CalculateBones(BOOL bForceExact)
 
 	xrCriticalSectionGuard g(UCalc_Mutex);
 	OnCalculateBones();
-	if (!bForceExact && (RDEVICE.dwTimeGlobal < (UCalc_Time + UCalc_Interval * update_rate_k))) return; // early out for "slow" update
+	if (!bForceExact && (RDEVICE.dwTimeGlobal < (ref_ucalc_time.load(std::memory_order_relaxed) + UCalc_Interval * update_rate_k))) return; // early out for "slow" update
 	if (Update_Visibility) Visibility_Update();
 
 	_DBG_SINGLE_USE_MARKER;
 	// here we have either:
 	//	1:	timeout elapsed
 	//	2:	exact computation required
-	UCalc_Time = RDEVICE.dwTimeGlobal;
+	ref_ucalc_time.store(RDEVICE.dwTimeGlobal, std::memory_order_release);
 
 	// exact computation
 	// Calculate bones
@@ -169,7 +172,7 @@ void CKinematics::CLBone(const CBoneData* bd, CBoneInstance& bi, const Fmatrix* 
 	if (!bi.callback_overwrite())
 		BuildBoneMatrix(bd, bi, parent, channel_mask);
 
-	if (bi.callback())
+	if (bi.callback()) [[unlikely]]
 		bi.callback()(&bi);
 
 	bi.mRenderTransform.mul_43(bi.mTransform, bd->m2b_transform);

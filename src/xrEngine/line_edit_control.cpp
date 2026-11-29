@@ -6,6 +6,9 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#endif
 #include "line_edit_control.h"
 
 #include "../xrCore/os_clipboard.h"
@@ -199,6 +202,11 @@ namespace text_editor
 			assign_callback(DIK_A, ks_Ctrl, Callback(this, &line_edit_control::select_all_buf));
 			assign_callback(DIK_C, ks_Ctrl, Callback(this, &line_edit_control::copy_to_clipboard));
 			assign_callback(DIK_INSERT, ks_Ctrl, Callback(this, &line_edit_control::copy_to_clipboard));
+#if defined(__APPLE__)
+			// macOS Command arrives as left Alt; give it the Ctrl text shortcuts.
+			assign_callback(DIK_A, ks_LAlt, Callback(this, &line_edit_control::select_all_buf));
+			assign_callback(DIK_C, ks_LAlt, Callback(this, &line_edit_control::copy_to_clipboard));
+#endif
 
 			assign_callback(DIK_HOME, ks_free, Callback(this, &line_edit_control::move_pos_home));
 			assign_callback(DIK_END, ks_free, Callback(this, &line_edit_control::move_pos_end));
@@ -230,6 +238,14 @@ namespace text_editor
 			assign_callback(DIK_X, ks_Ctrl, Callback(this, &line_edit_control::cut_to_clipboard));
 
 			assign_callback(DIK_INSERT, ks_Ctrl, Callback(this, &line_edit_control::copy_to_clipboard));
+#if defined(__APPLE__)
+			// macOS Command arrives as left Alt; give it the Ctrl text shortcuts.
+			assign_callback(DIK_A, ks_LAlt, Callback(this, &line_edit_control::select_all_buf));
+			assign_callback(DIK_Z, ks_LAlt, Callback(this, &line_edit_control::undo_buf));
+			assign_callback(DIK_C, ks_LAlt, Callback(this, &line_edit_control::copy_to_clipboard));
+			assign_callback(DIK_V, ks_LAlt, Callback(this, &line_edit_control::paste_from_clipboard));
+			assign_callback(DIK_X, ks_LAlt, Callback(this, &line_edit_control::cut_to_clipboard));
+#endif
 			assign_callback(DIK_INSERT, ks_Shift, Callback(this, &line_edit_control::paste_from_clipboard));
 			assign_callback(DIK_DELETE, ks_Shift, Callback(this, &line_edit_control::cut_to_clipboard));
 

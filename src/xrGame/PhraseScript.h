@@ -22,6 +22,7 @@ typedef TiXmlNode XML_NODE;
 class CDialogScriptHelper
 {
 public:
+	virtual ~CDialogScriptHelper() = default;
 
 	void Load(CUIXml* ui_xml, XML_NODE* phrase_node);
 

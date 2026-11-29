@@ -253,9 +253,15 @@ public:
 	IC void occq_end(u32& ID) { HWOCC.occq_end(ID); }
 	IC R_occlusion::occq_result occq_get(u32& ID) { return HWOCC.occq_get(ID); }
 
+#ifdef __APPLE__
+    void temporal_apply_object(IRenderable* object);
+#endif
 	ICF void apply_object(IRenderable* O)
 	{
 		RCache.bus_object.apply(O);
+#ifdef __APPLE__
+        temporal_apply_object(O);
+#endif
 		if (0 == O) return;
 		if (0 == O->renderable_ROS()) return;
 		CROS_impl& LT = *((CROS_impl*)O->renderable_ROS());

@@ -15,7 +15,11 @@
 #include "script_storage.h"
 #include <unordered_map>
 #include <set>
+#ifdef __APPLE__
+#include <cstdlib>
+#endif
 #include <luabind/class_info.hpp>
+#include <luabind/detail/fault_guard.hpp>
 
 #ifdef USE_DEBUGGER
 #	ifndef USE_LUA_STUDIO
@@ -325,6 +329,11 @@ void CScriptEngine::setup_callbacks()
 #if !XRAY_EXCEPTIONS
 		::luabind::set_error_callback(CScriptEngine::lua_error);
         ::luabind::set_error_callback_not_crash(CScriptEngine::lua_error_not_crash);
+#if defined(__APPLE__)
+        // Darwin: crashes in Lua-bound C++ calls reach lua_error_not_crash, as the
+        // catch (...) in luabind's dispatcher does on Windows.
+        ::luabind::set_fault_guard([] { return lua_busy_hands_debug != 0; });
+#endif
 #endif
 
 		::luabind::set_pcall_callback(CScriptEngine::lua_pcall_failed);
@@ -441,6 +450,27 @@ void CScriptEngine::init()
 
 #ifdef XRGAME_EXPORTS
 	load_common_scripts();
+	// F2 is used before any level starts, so axr_main's game-start scan is too late.
+	if (Core.ParamsData.test(ECoreParams::devtools))
+		process_file("devtools_access");
+#ifdef __APPLE__
+    // One-shot launcher request: mirror the main menu's F2 test-map setup before
+    // ALife initializes. Keep developer access separate from global debug mode.
+    if (const char* request = std::getenv("DARWIN_START_TEST_MAP"); request && !std::strcmp(request, "1"))
+    {
+        unsetenv("DARWIN_START_TEST_MAP");
+        if (Core.ParamsData.test(ECoreParams::devtools) && luaL_dostring(lua(),
+            "axr_main.config:w_value('character_creation','new_game_test',true);"
+            "axr_main.config:w_value('character_creation','new_game_difficulty',1);"
+            "axr_main.config:w_value('character_creation','new_game_economy',1);"
+            "axr_main.config:w_value('character_creation','new_game_faction','stalker');"
+            "axr_main.config:w_value('character_creation','new_game_loadout','device_pda_1')"))
+        {
+            Msg("! Test map setup failed: %s", lua_tostring(lua(), -1));
+            lua_pop(lua(), 1);
+        }
+    }
+#endif
 #endif
 	m_stack_level = lua_gettop(lua());
 	

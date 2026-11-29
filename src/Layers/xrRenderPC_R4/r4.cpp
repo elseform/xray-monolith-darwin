@@ -19,6 +19,10 @@
 #include "../../xrCore/ShaderSourceCRC.h"
 
 #include "D3DX10Core.h"
+#ifdef __APPLE__
+#include "darwin/msc_shader.h"
+#include "xr_shader_source.h"
+#endif
 
 CRender RImplementation;
 
@@ -126,8 +130,33 @@ static class cl_pos_decompress_params : public R_constant_setup
 		float VertTan = -1.0f * tanf(deg2rad(Device.fFOV / 2.0f));
 		float HorzTan = - VertTan / Device.fASPECT;
 
-		RCache.set_c(C, HorzTan, VertTan, (2.0f * HorzTan) / (float)Device.dwWidth,
-		             (2.0f * VertTan) / (float)Device.dwHeight);
+#ifdef __APPLE__
+		const bool output_domain = RImplementation.Target && RImplementation.Target->temporal.outputPost && !RImplementation.Target->temporal.sceneScreenRes;
+		u32 w = output_domain ? Device.dwWidth : (RImplementation.Target ? RImplementation.Target->get_scene_width() : Device.dwWidth);
+		u32 h = output_domain ? Device.dwHeight : (RImplementation.Target ? RImplementation.Target->get_scene_height() : Device.dwHeight);
+#else
+		u32 w = RImplementation.Target ? RImplementation.Target->get_scene_width() : Device.dwWidth;
+		u32 h = RImplementation.Target ? RImplementation.Target->get_scene_height() : Device.dwHeight;
+#endif
+
+		float p_z = (2.0f * HorzTan) / (float)w;
+		float p_w = (2.0f * VertTan) / (float)h;
+		float p_x = HorzTan;
+		float p_y = VertTan;
+
+#ifdef __APPLE__
+		// Compensate only when this frame's projection was jittered: SVP frames
+		// return before temporal_apply_jitter() resets the stale jitter values.
+		// Output-domain passes (P5-P11) read unjittered output positions.
+		if (RImplementation.Target && RImplementation.Target->temporal.jitterFrame == Device.dwFrame &&
+			!RImplementation.Target->temporal.outputPost)
+		{
+			p_x += RImplementation.Target->temporal.jitterX * p_z;
+			p_y += RImplementation.Target->temporal.jitterY * p_w;
+		}
+#endif
+
+		RCache.set_c(C, p_x, p_y, p_z, p_w);
 	}
 } binder_pos_decompress_params;
 
@@ -135,8 +164,17 @@ static class cl_pos_decompress_params2 : public R_constant_setup
 {
 	virtual void setup(R_constant* C)
 	{
-		RCache.set_c(C, (float)Device.dwWidth, (float)Device.dwHeight, 1.0f / (float)Device.dwWidth,
-		             1.0f / (float)Device.dwHeight);
+#ifdef __APPLE__
+		const bool output_domain = RImplementation.Target && RImplementation.Target->temporal.outputPost && !RImplementation.Target->temporal.sceneScreenRes;
+		u32 w = output_domain ? Device.dwWidth : (RImplementation.Target ? RImplementation.Target->get_scene_width() : Device.dwWidth);
+		u32 h = output_domain ? Device.dwHeight : (RImplementation.Target ? RImplementation.Target->get_scene_height() : Device.dwHeight);
+#else
+		u32 w = RImplementation.Target ? RImplementation.Target->get_scene_width() : Device.dwWidth;
+		u32 h = RImplementation.Target ? RImplementation.Target->get_scene_height() : Device.dwHeight;
+#endif
+
+		RCache.set_c(C, (float)w, (float)h, 1.0f / (float)w,
+		             1.0f / (float)h);
 	}
 } binder_pos_decompress_params2;
 
@@ -471,6 +509,12 @@ void CRender::create()
 				o.dx10_minmax_sm_screenarea_threshold = 1280 * 1024;
 			}
 		}
+
+		//	Apple GPUs: volumetric sun shaders (e.g. Atmospherics) read
+		//	s_smap_minmax unconditionally, so build it whenever shafts render.
+		//	Keep xr_shader_defines.cpp minmax_sm_enabled() in sync.
+		if (HW.Caps.id_vendor == 0x106B)
+			o.dx10_minmax_sm = MMSM_AUTO;
 	}
 
 	// Check if SSS shaders exist
@@ -541,7 +585,7 @@ void CRender::create()
 	GMBase.initialize();
 	FluidManager.Initialize(70, 70, 70);
 	//	FluidManager.Initialize( 100, 100, 100 );
-	FluidManager.SetScreenSize(Device.dwWidth, Device.dwHeight);
+	FluidManager.SetScreenSize(Target->get_scene_width(), Target->get_scene_height());
 
 	Device.ModelDefferClear = xr_make_delegate(Models, &CModelPool::DeleteQueuedDeffer);
 }
@@ -558,7 +602,7 @@ void CRender::destroy()
 	gpu_timeline::destroy();
 	PSLibrary.OnDestroy();
 	Device.seqFrame.Remove(this);
-	Device.ModelDefferClear = nullptr;
+	Device.ModelDefferClear = xr_delegate<void()>();
 }
 
 void CRender::reset_begin()
@@ -591,7 +635,7 @@ void CRender::reset_end()
 	}
 	//-AVO
 
-	FluidManager.SetScreenSize(Device.dwWidth, Device.dwHeight);
+	FluidManager.SetScreenSize(Target->get_scene_width(), Target->get_scene_height());
 
 	// Set this flag true to skip the first render frame,
 	// that some data is not ready in the first frame (for example device camera position)
@@ -1013,11 +1057,7 @@ static HRESULT create_shader(
 	if (pTarget[0] == 'p')
 	{
 		SPS* sps_result = (SPS*)result;
-#ifdef USE_DX11
 		_result = HW.pDevice->CreatePixelShader(buffer, buffer_size, 0, &sps_result->ps);
-#else // #ifdef USE_DX11
-		_result			= HW.pDevice->CreatePixelShader(buffer, buffer_size, &sps_result->ps);
-#endif // #ifdef USE_DX11
 		if (!SUCCEEDED(_result))
 		{
 			Log("! PS: ", file_name);
@@ -1027,11 +1067,7 @@ static HRESULT create_shader(
 
 		ID3DShaderReflection* pReflection = 0;
 
-#ifdef USE_DX11
         _result = D3DReflect(buffer, buffer_size, IID_PPV_ARGS(&pReflection));
-#else
-		_result			= D3D10ReflectShader( buffer, buffer_size, &pReflection);
-#endif
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob
@@ -1051,11 +1087,7 @@ static HRESULT create_shader(
 	else if (pTarget[0] == 'v')
 	{
 		SVS* svs_result = (SVS*)result;
-#ifdef USE_DX11
 		_result = HW.pDevice->CreateVertexShader(buffer, buffer_size, 0, &svs_result->vs);
-#else // #ifdef USE_DX11
-		_result			= HW.pDevice->CreateVertexShader(buffer, buffer_size, &svs_result->vs);
-#endif // #ifdef USE_DX11
 
 		if (!SUCCEEDED(_result))
 		{
@@ -1065,11 +1097,7 @@ static HRESULT create_shader(
 		}
 
 		ID3DShaderReflection* pReflection = 0;
-#ifdef USE_DX11
         _result = D3DReflect(buffer, buffer_size, IID_PPV_ARGS(&pReflection));
-#else
-		_result			= D3D10ReflectShader( buffer, buffer_size, &pReflection);
-#endif
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob
@@ -1101,11 +1129,7 @@ static HRESULT create_shader(
 	else if (pTarget[0] == 'g')
 	{
 		SGS* sgs_result = (SGS*)result;
-#ifdef USE_DX11
 		_result = HW.pDevice->CreateGeometryShader(buffer, buffer_size, 0, &sgs_result->gs);
-#else // #ifdef USE_DX11
-		_result			= HW.pDevice->CreateGeometryShader(buffer, buffer_size, &sgs_result->gs);
-#endif // #ifdef USE_DX11
 		if (!SUCCEEDED(_result))
 		{
 			Log("! GS: ", file_name);
@@ -1115,11 +1139,7 @@ static HRESULT create_shader(
 
 		ID3DShaderReflection* pReflection = 0;
 
-#ifdef USE_DX11
         _result = D3DReflect(buffer, buffer_size, IID_PPV_ARGS(&pReflection));
-#else
-		_result			= D3D10ReflectShader( buffer, buffer_size, &pReflection);
-#endif
 
 		//	Parse constant, texture, sampler binding
 		//	Store input signature blob
@@ -1245,6 +1265,23 @@ public:
 static inline bool match_shader_id(LPCSTR const debug_shader_id, LPCSTR const full_shader_id,
                                    FS_FileSet const& file_set, string_path& result);
 
+#ifdef __APPLE__
+static bool read_msc_include(const char* name, std::vector<char>& output)
+{
+	includer includes;
+	const void* bytes = nullptr;
+	UINT size = 0;
+	if (FAILED(includes.Open(D3D10_INCLUDE_LOCAL, name, nullptr, &bytes, &size)))
+		return false;
+	const auto close = [&](const void* data) { includes.Close(data); };
+	std::unique_ptr<const void, decltype(close)> release(bytes, close);
+	const char* data = static_cast<const char*>(bytes);
+	output.assign(data, data + size);
+	return true;
+}
+
+#endif
+
 HRESULT CRender::shader_compile(
 	LPCSTR name,
 	DWORD const* pSrcData,
@@ -1254,6 +1291,15 @@ HRESULT CRender::shader_compile(
 	DWORD Flags,
 	void*& result)
 {
+#ifdef __APPLE__
+	const auto prepared_source = xr_prepare_shader_source(name, pTarget[0] == 'p',
+		{reinterpret_cast<const char*>(pSrcData), SrcDataLen});
+	if (prepared_source)
+	{
+		pSrcData = reinterpret_cast<const DWORD*>(prepared_source->data());
+		SrcDataLen = static_cast<UINT>(prepared_source->size());
+	}
+#endif
 	D3D_SHADER_MACRO defines [128];
 	int def_it = 0;
 	char c_smapsize [32];
@@ -1931,6 +1977,10 @@ HRESULT CRender::shader_compile(
 	xr_strcat(sh_name, c_shader_bus);
 	len += xr_strlen(c_shader_bus);
 
+#ifdef __APPLE__
+	// Keep vendor-specific DXBC separate in both runtime and offline caches.
+	sh_name[len++] = HW.Caps.id_vendor == 0x1002 ? '1' : HW.Caps.id_vendor == 0x10de ? '2' : '0';
+#endif
 	sh_name[len] = 0;
 
 	// finish
@@ -1994,11 +2044,19 @@ HRESULT CRender::shader_compile(
 
 	string_path temp_file_name, file_name;
 	bool const useGeneratedShaderCache =
+#ifdef __APPLE__
+		// Bundled shader objects bypass the source CRC. Rebuild a repaired SSS23 shader.
+		(prepared_source && 0 == xr_strcmp(name, "ssfx_ao")) ||
+#endif
 		psDeviceFlags2.test(rsPrecompiledShaders) || !match_shader_id(name, sh_name, m_file_set, temp_file_name);
 	if (useGeneratedShaderCache)
 	{
 		string_path file;
-		xr_strcpy(file, "shaders_cache\\r4\\");
+		#ifdef __APPLE__
+        xr_strcpy(file, "shaders_cache\\darwin\\r4\\");
+#else
+        xr_strcpy(file, "shaders_cache\\r4\\");
+#endif
 		xr_strcat(file, name);
 		xr_strcat(file, ".");
 		xr_strcat(file, extension);
@@ -2016,6 +2074,38 @@ HRESULT CRender::shader_compile(
 	if (useGeneratedShaderCache)
 		source_crc = getShaderSourceCrc32(pSrcData, SrcDataLen, ::Render->getShaderPath());
 
+#ifdef __APPLE__
+	auto prepare_msc = [&](const void* dxbc, UINT size) {
+		const char stage = pTarget[0];
+		// Every vertex and pixel shader gets an MSC library. A draw uses it
+		// when d_msc is on and the bound targets fit the extension.
+		if (stage != 'v' && stage != 'p')
+			return;
+		const bool vertex = stage == 'v';
+		std::vector<xr_msc_shader::Macro> macros;
+		for (const auto* define = defines; define->Name; ++define)
+			macros.push_back({define->Name, define->Definition});
+		string_path cache;
+		FS.update_path(cache, "$app_data_root$", "shaders_cache\\darwin\\r4\\.native-metal");
+		std::string error;
+		auto msc = xr_msc_shader::prepare(name, vertex, pFunctionName,
+			{reinterpret_cast<const char*>(pSrcData), SrcDataLen}, macros, read_msc_include,
+			xr_native_path(cache).c_str(), {static_cast<const uint8_t*>(dxbc), size}, error);
+		if (msc)
+			msc->name = name;
+		if (msc && msc->built)
+			Msg("~ [msc] %s: not prepared at startup, compiled now", name);
+		if (msc && !msc->warning.empty())
+			Msg("~ [msc] %s: %s", name, msc->warning.c_str());
+		if (!msc)
+			Msg("! [msc] %s: %s, using DXMT", name, error.c_str());
+		if (vertex)
+			static_cast<SVS*>(result)->msc_shader = std::move(msc);
+		else
+			static_cast<SPS*>(result)->msc_shader = std::move(msc);
+	};
+#endif
+
 	if (FS.exist(file_name))
 	{
 		IReader* file = FS.r_open(file_name);
@@ -2032,6 +2122,14 @@ HRESULT CRender::shader_compile(
 					if (real_crc == crc)
 					{
 						_result = create_shader(pTarget, (DWORD*)file->pointer(), file->elapsed(), file_name, result, o.disasm);
+#ifdef __APPLE__
+						if (SUCCEEDED(_result))
+						{
+							prepare_msc(file->pointer(), file->elapsed());
+							if (pTarget[0] == 'v' || pTarget[0] == 'p')
+								xr_draw_dump::NoteShader(result, file->pointer(), file->elapsed(), file_name, defines);
+						}
+#endif
 					}
 				}
 				else
@@ -2050,6 +2148,14 @@ HRESULT CRender::shader_compile(
 			if (real_crc == crc)
 			{
 				_result = create_shader(pTarget, (DWORD*)file->pointer(), file->elapsed(), file_name, result, o.disasm);
+#ifdef __APPLE__
+				if (SUCCEEDED(_result))
+				{
+					prepare_msc(file->pointer(), file->elapsed());
+					if (pTarget[0] == 'v' || pTarget[0] == 'p')
+						xr_draw_dump::NoteShader(result, file->pointer(), file->elapsed(), file_name, defines);
+				}
+#endif
 			}
 		}
 		file->close();
@@ -2064,7 +2170,11 @@ HRESULT CRender::shader_compile(
 			D3DCompile(
 				pSrcData,
 				SrcDataLen,
-				"", //NULL, //LPCSTR pFileName,	//	NVPerfHUD bug workaround.
+#ifdef __APPLE__
+                name, // Identify native compiler progress and diagnostics.
+#else
+                "", // NVPerfHUD bug workaround.
+#endif
 				defines, &Includer, pFunctionName,
 				pTarget,
 				Flags, 0,
@@ -2087,6 +2197,15 @@ HRESULT CRender::shader_compile(
 
 			_result = create_shader(pTarget, (DWORD*)pShaderBuf->GetBufferPointer(), (u32)pShaderBuf->GetBufferSize(),
 			                        file_name, result, o.disasm);
+#ifdef __APPLE__
+			if (SUCCEEDED(_result))
+			{
+				prepare_msc(pShaderBuf->GetBufferPointer(), static_cast<UINT>(pShaderBuf->GetBufferSize()));
+				if (pTarget[0] == 'v' || pTarget[0] == 'p')
+					xr_draw_dump::NoteShader(result, pShaderBuf->GetBufferPointer(), (u32)pShaderBuf->GetBufferSize(),
+						file_name, defines);
+			}
+#endif
 		}
 		else
 		{

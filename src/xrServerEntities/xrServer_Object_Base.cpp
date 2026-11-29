@@ -25,6 +25,9 @@
 #ifndef XRSE_FACTORY_EXPORTS
 #	include "xrEProps.h"
 
+// The Darwin game never calls PHelper. Level Editor links this archive and
+// needs xrEProps' definition; this stub would win the link and inline as UB.
+#	ifndef __APPLE__
 IPropHelper& PHelper()
 {
 	NODEFAULT;
@@ -32,6 +35,7 @@ IPropHelper& PHelper()
 		return(*(IPropHelper*)0);
 #	endif
 }
+#	endif
 
 #	ifdef XRGAME_EXPORTS
 #		include "ai_space.h"

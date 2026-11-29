@@ -5,7 +5,7 @@
 #ifndef _EDITOR
 #define DEV dxRenderDeviceRender::Instance().Resources
 #else
-	#define DEV EDevice.Resources
+	#define DEV EDevice->Resources
 #endif
 
 #ifndef _EDITOR

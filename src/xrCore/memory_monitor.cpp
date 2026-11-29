@@ -43,7 +43,7 @@ STATIC inline FILE* file()
     static char buffer[buffer_size];
     if (!m_file)
     {
-        m_file = fopen(file_name(), "wb");
+        m_file = fopen(xr_native_path(file_name()), "wb");
         VERIFY(m_file);
         setvbuf(m_file, buffer, _IOFBF, buffer_size);
     }

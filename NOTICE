@@ -1,0 +1,107 @@
+X-Ray Monolith Darwin — component notices
+========================================
+
+The engine's own redistribution terms are reproduced in xray.txt in the
+license directory identified below.
+Third-party components retain their own licenses; the engine's non-commercial
+restriction does not replace those licenses.
+
+In a packaged app, this file and the license texts are under
+Contents/Resources/licenses/. In the source tree, the same texts are under
+src/xrEngine/darwin/bundle/licenses/.
+
+Shipped libraries and helper
+---------------------------
+DXMT, including d3d11, dxgi, d3d10core, nvapi64 and winemetal:
+  Copyright (c) 2023-2026 Feifan He for CodeWeavers.
+  LGPL-2.1-or-later: dxmt.txt, lgpl-2.1.txt.
+  DXVK-derived utilities: dxvk.txt (zlib/libpng license).
+  Microsoft DXBC parser: dxbcparser.txt (MIT).
+  NVIDIA interface headers: nvapi-headers.txt (MIT).
+  Wine-derived DirectX header notices: wine-directx-headers.txt (LGPL).
+  tl::generator public-domain dedication: tl-generator.txt.
+LLVM in winemetal: llvm.txt (Apache 2.0 with LLVM exceptions, including
+  retained legacy and third-party notices from LLVM 15.0.7).
+LZO: the macOS build compiles the engine's rt_lzo sources into the
+  executable. Copyright (C) 1996-2005 Markus Franz Xaver Johannes Oberhumer.
+  GPL version 2: lzo.txt. The app does not ship liblzo2.
+OpenAL Soft 1.25.2: openal.txt, openal-lgpl-2.0.txt (LGPL-2.0-or-later).
+  Included PFFFT, fmt and Microsoft GSL notices: openal-pffft.txt,
+  openal-fmt.txt, openal-gsl.txt; additional source notice: openal-bsd.txt.
+oneTBB 2023.2.0: tbb-notice.txt, tbb-apache-2.0.txt (Apache 2.0).
+Ogg 1.3.6, Vorbis 1.3.7, Theora 1.2.0: ogg.txt, vorbis.txt, theora.txt
+  (BSD-style licenses); Theora patent statement: theora-patents.txt.
+7-Zip 26.06 helper: 7zip.txt, 7zip-lgpl.txt. The retained 7-Zip notice
+  includes the BSD notices and unRAR restriction as well as LGPL terms.
+  A distribution zip written beside a packaged app also contains
+  openal-soft-1.25.2.tar.bz2 (SHA256 1dbaac44e7579d5bc8847ca8db4b2e8b9fd3961041f35ee20def4958301e1089)
+  and 7z2606-src.tar.xz (SHA256 a4e374c8f864f51df48c2cfd0e1413ec3b2ea030deae852d6a655402ebb61ac4),
+  the sources the macOS build already compiles.
+DirectX Shader Compiler (DXC) 1.9.2609, libdxcompiler.dylib built for macOS
+  from Microsoft's release source: dxc.txt (LLVM Release License, NCSA),
+  dxc-third-party.txt. DirectX-Headers used to build the engine: directx-headers.txt (MIT).
+Metal Shader Converter 4.0 beta 3, libmetalirconverter.dylib, provided by
+  Apple Inc.: metal-shaderconverter.txt (Apple license; for use on
+  Apple-branded products only), metal-shaderconverter-acknowledgements.txt.
+
+Engine source components
+------------------------
+vkd3d shader compiler: vkd3d.txt, vkd3d-authors.txt, lgpl-2.1.txt
+  (LGPL-2.1-or-later).
+LuaJIT and its included Lua/dlmalloc notices: luajit.txt (MIT/public domain).
+luabind: luabind.txt (MIT).
+ODE: ode.txt (source offers LGPL-2.1-or-later or a separate BSD-style license;
+  the vendored tree lacks the referenced BSD license file).
+Dear ImGui: imgui.txt (MIT); its stb components: stb-rectpack.txt,
+  stb-truetype.txt, stb-textedit.txt (full dual-license notices retained).
+giflib and OpenBSD reallocarray: giflib.txt (MIT).
+LuaFileSystem: luafilesystem.txt (MIT).
+LuaSocket: luasocket.txt (MIT). The vendored headers also retain
+  Copyright (C) 1999-2013 Diego Nehab and Copyright (C) 2004-2013 Diego Nehab.
+lmarshal: lmarshal.txt (MIT; build input, emitted code not confirmed).
+LuaPanda: luapanda.txt (BSD-3-Clause, with its upstream dependency notices).
+TinyXML: tinyxml.txt (zlib-style).
+PPMd: ppmd.txt (Dmitry Shkarin's public-domain statement).
+magic_enum, robin_hood, Fast Dynamic Cast: magic-enum.txt, robin-hood.txt,
+  fast-dynamic-cast.txt (MIT).
+bcdec (BC7 decode) and bc7enc (BC7 encode) for generated cube mips:
+  bcdec.txt, bc7enc.txt (MIT or public domain/Unlicense).
+iX-Ray editor and compiler suite (AnomalyEditors.app): ixray.txt (non-commercial
+  permission notice).
+ImGuizmo (AnomalyEditors.app): imguizmo.txt (MIT).
+libsquish (AnomalyEditors.app texture compression): squish.txt (MIT).
+NVIDIA MeshMender / NvTriStrip: nvmeshmender.txt (NVIDIA permissive notice).
+Tom Forsyth VIPM / ArbitraryList (AnomalyEditors.app): tom-forsyth-vipm.txt.
+
+Legacy OpenSSL acknowledgments
+------------------------------
+This product includes software developed by the OpenSSL Project for use in
+  the OpenSSL Toolkit (http://www.openssl.org/)
+This product includes cryptographic software written by Eric Young
+  (eay@cryptsoft.com).
+This product includes software written by Tim Hudson (tjh@cryptsoft.com).
+The applicable legacy OpenSSL/SSLeay notices, conditions and disclaimers are
+reproduced in openssl-legacy.txt. These are not the modern OpenSSL Apache terms.
+
+Apple-provided system dependencies
+---------------------------------
+The app links macOS frameworks and system libraries, including libarchive,
+zlib, SQLite, libc++ and libSystem. These are resolved from macOS, not copied
+into the app. libarchive.txt preserves the notice for the vendored API headers;
+it does not identify the complete source of Apple's system library.
+
+Scope and unresolved rights
+---------------------------
+These notices identify components and preserve available license texts. The
+in-tree LZO sources are the LZO implementation linked into the macOS executable.
+The OpenAL and 7-Zip tarballs named above accompany a distribution zip. DXMT,
+vkd3d and the LLVM linked inside DXMT remain separate: this file is not a
+source offer for them, and it makes no correspondence or fulfillment promise.
+The engine's non-commercial condition still applies to the engine sources and
+binary alongside the GPL terms of the compiled LZO sources.
+
+The project's dependency inventory records evidence limits and unresolved
+attribution for OPCODE, FastDelegate, LZHUF, sm_boost, WildMagic / Magic Software,
+DXMT adt.hpp and generated DirectX headers. Copyright notices without a recovered
+grant are not treated as permission. Dependency inclusion and versions must be
+checked against the particular artifact being distributed.

@@ -321,6 +321,16 @@ void CActorCondition::UpdateCondition()
 	AffectDamage_InjuriousMaterialAndMonstersInfluence();
 }
 
+void CActorCondition::ClearAllBoosters()
+{
+	for (const auto& booster : m_booster_influences)
+		DisableBoostParameters(booster.second);
+	m_booster_influences.clear();
+
+	if (m_object == Level().CurrentViewEntity())
+		CurrentGameUI()->UIMainIngameWnd->UpdateBoosterIndicators(m_booster_influences);
+}
+
 void CActorCondition::UpdateBoosters()
 {
 	for (u8 i = 0; i < eBoostMaxCount; i++)

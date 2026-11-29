@@ -34,36 +34,46 @@ void R_constant_table::fatal(LPCSTR S, LPCSTR name)
 void R_constant_table::_copy(const R_constant_table& Other)
 {
 	table = Other.table;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	m_CBTable = Other.m_CBTable;
 #endif
 }
 
 
-// predicates
-IC bool p_sort_constants(const ref_constant& C1, const ref_constant& C2) noexcept
-{
-	return C1->name < C2->name;
-}
-
 R_constant* R_constant_table::get(LPCSTR S)
 {
-    // demonized: make shared_str and use override, str most likely already exists, faster
-    shared_str s(S);
-    return get(s);
+	PROF_EVENT("R_constant_table::get LPCSTR");
+	if (!S || !S[0]) return nullptr;
+	return get(std::string_view(S));
 }
 
-R_constant* R_constant_table::get(shared_str& S)
+R_constant* R_constant_table::get(const shared_str& S)
 {
 	// demonized: use lower_bound for shared_str search, sorted by pointer
-    static auto sortFunc = [](const ref_constant& C, const shared_str& S) noexcept { return C->name < S; };
+    static auto sortFunc = [](const ref_constant& C, const shared_str& S) noexcept {
+        return std::less<const void*>()(C->name._get(), S._get());
+    };
+    // parse() and merge() keep the table sorted by name pointer; parse-time
+    // lookups on the unsorted table go through get(LPCSTR) instead.
+    VERIFY(std::is_sorted(table.begin(), table.end(), p_sort_constants));
     auto it = std::lower_bound(table.begin(), table.end(), S, sortFunc);
     if (it != table.end() && (*it)->name.equal(S))
         return &**it;
 	return nullptr;
 }
 
-#if !defined(USE_DX10) && !defined(USE_DX11)
+R_constant* R_constant_table::get(std::string_view S)
+{
+	PROF_EVENT("R_constant_table::get string_view");
+	for (const auto& C : table)
+	{
+		if (std::string_view(C->name.c_str(), C->name.size()) == S)
+			return &*C;
+	}
+	return nullptr;
+}
+
+#if !defined(USE_DX11)
 BOOL R_constant_table::parse(void* _desc, u32 destination)
 {
 	D3DXSHADER_CONSTANTTABLE* desc = (D3DXSHADER_CONSTANTTABLE*)_desc;
@@ -206,7 +216,7 @@ BOOL R_constant_table::parse(void* _desc, u32 destination)
 	std::sort(table.begin(), table.end(), p_sort_constants);
 	return TRUE;
 }
-#endif	//	USE_DX10
+#endif
 
 #include <iterator>
 /// !!!!!!!!FIX THIS FOR DX11!!!!!!!!!
@@ -220,7 +230,7 @@ void R_constant_table::merge(R_constant_table* T)
 	for (u32 it = 0; it < T->table.size(); it++)
 	{
 		ref_constant src = T->table[it];
-		ref_constant C = get(*src->name);
+		ref_constant C = get(src->name);
 		if (!C)
 		{
 			C = xr_new<R_constant>(); //.g_constant_allocator.create();
@@ -229,7 +239,7 @@ void R_constant_table::merge(R_constant_table* T)
 			C->type = src->type;
 			C->ps = src->ps;
 			C->vs = src->vs;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 			C->gs = src->gs;
 #	ifdef USE_DX11
 			C->hs = src->hs;
@@ -269,12 +279,12 @@ void R_constant_table::merge(R_constant_table* T)
 		std::sort(table.begin(), table.end(), p_sort_constants);
 	}
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	//	TODO:	DX10:	Implement merge with validity check
 	m_CBTable.reserve(m_CBTable.size() + T->m_CBTable.size());
 	for (u32 i = 0; i < T->m_CBTable.size(); ++i)
 		m_CBTable.push_back(T->m_CBTable[i]);
-#endif	//	USE_DX10
+#endif
 }
 
 void R_constant_table::clear()
@@ -283,7 +293,7 @@ void R_constant_table::clear()
 	for (u32 it = 0; it < table.size(); it++)
 		table[it] = 0; //.g_constant_allocator.destroy(table[it]);
 	table.clear();
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	m_CBTable.clear();
 #endif	//	
 }

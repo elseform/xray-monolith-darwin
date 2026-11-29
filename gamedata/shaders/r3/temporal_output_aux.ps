@@ -1,0 +1,28 @@
+Texture2D<float> s_depth;
+Texture2D<float4> s_motion;
+Texture2D<float4> s_prepared;
+uniform float4 temporal_jitter;
+
+#include "temporal_aux_common.h"
+
+struct temporal_output_aux_out
+{
+	float depth : SV_Target0;
+	float2 motion : SV_Target1;
+	float2 flags : SV_Target2;
+};
+
+// Second half of P5, sharing temporal_hud_aux.ps's footprint and class rule (the
+// backend binds at most four targets per draw): the nearest same-class sample
+// supplies depth, canonical prepared motion and HUD/exclusion flags together.
+// Motion is a UV displacement and is not rescaled for the output extent.
+temporal_output_aux_out main(float4 hpos : SV_Position, float2 uv : TEXCOORD0)
+{
+	int2 selected = temporal_select_nearest_same_class(s_depth, s_motion, uv, temporal_jitter.xy);
+	temporal_output_aux_out result;
+	result.depth = s_depth.Load(int3(selected, 0));
+	result.motion = s_prepared.Load(int3(selected, 0)).xy;
+	float4 stored = s_motion.Load(int3(selected, 0));
+	result.flags = float2(stored.z > 0.5 ? 1.0 : 0.0, stored.w > 0.5 ? 1.0 : 0.0);
+	return result;
+}

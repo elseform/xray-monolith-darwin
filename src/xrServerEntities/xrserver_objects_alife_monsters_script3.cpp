@@ -9,6 +9,9 @@
 #include "pch_script.h"
 #include "xrServer_Objects_ALife_Monsters.h"
 #include "xrServer_script_macroses.h"
+#ifdef __APPLE__
+#include "script_snapshot_iterator.h"
+#endif
 
 using namespace luabind;
 
@@ -100,7 +103,11 @@ void CSE_ALifeOnlineOfflineGroup::script_register(lua_State* L)
 		.def("register_member", &CSE_ALifeOnlineOfflineGroup::register_member)
 		.def("unregister_member", &CSE_ALifeOnlineOfflineGroup::unregister_member)
 		.def("commander_id", &CSE_ALifeOnlineOfflineGroup::commander_id)
+#ifdef __APPLE__
+		.def("squad_members", &CSE_ALifeOnlineOfflineGroup::squad_members, return_snapshot_iterator)
+#else
 		.def("squad_members", &CSE_ALifeOnlineOfflineGroup::squad_members, return_stl_iterator)
+#endif
 		.def("npc_count", &CSE_ALifeOnlineOfflineGroup::npc_count)
 		.def("add_location_type", &CSE_ALifeOnlineOfflineGroup::add_location_type)
 		.def("clear_location_types", &CSE_ALifeOnlineOfflineGroup::clear_location_types)

@@ -164,9 +164,11 @@ void CTextureDescrMngr::LoadLTX(LPCSTR initial, map_TD& s_texture_details)
 void CTextureDescrMngr::Load()
 {
 	LoadLTX("$game_textures$", m_texture_details);
-	LoadLTX("$level$", m_texture_details);
 	LoadTHM("$game_textures$", m_texture_details, m_detail_scalers);
+#ifndef _EDITOR
+	LoadLTX("$level$", m_texture_details);
 	LoadTHM("$level$", m_texture_details, m_detail_scalers);
+#endif
 }
 
 void CTextureDescrMngr::UnLoad()

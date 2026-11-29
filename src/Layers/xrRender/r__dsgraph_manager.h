@@ -1,6 +1,7 @@
 #if !defined(_DSGMANAGE_H_)
 #define _DSGMANAGE_H_
 #pragma once
+#include <functional>
 #include "r__dsgraph_types.h"
 #include "r__sector.h"
 #include "../../xrCore/FixedMap.h"
@@ -103,6 +104,10 @@ public:
 	void r_dsgraph_render_graph_sorted(R_dsgraph::mapDSGraphItems<T, Reverse>& graph, bool _clear = true);
 	void r_dsgraph_capture_hud();
 	void r_dsgraph_render_hud();
+#if defined(__APPLE__) && RENDER == R_R4
+	void r_dsgraph_render_temporal_hud(const std::function<void(bool)>& before_scope = {},
+        const std::function<void(ShaderElement*)>& bind_shader = {});
+#endif
 	void r_dsgraph_render_hud_ui();
 	void r_dsgraph_render_lods(bool _setup_zb, bool _clear);
 	void r_dsgraph_render_sorted(bool render_hud = true);

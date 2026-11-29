@@ -262,8 +262,15 @@ void CActor::HitSector(CObject* who, CObject* weapon)
 	Level().MapManager().AddMapLocation(ENEMY_HIT_SPOT, who->ID());
 }
 
+#ifdef __APPLE__
+void luaprofile_note_actor_combat(); // native port: combat context of Lua profile frames
+#endif
+
 void CActor::on_weapon_shot_start(CWeapon* weapon)
 {
+#ifdef __APPLE__
+	luaprofile_note_actor_combat();
+#endif
 	//CWeaponMagazined* pWM = smart_cast<CWeaponMagazined*> (weapon);
 	CameraRecoil const& camera_recoil = (IsZoomAimingMode()) ? weapon->zoom_cam_recoil : weapon->cam_recoil;
 

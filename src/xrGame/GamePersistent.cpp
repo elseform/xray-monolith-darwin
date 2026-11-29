@@ -543,14 +543,14 @@ void CGamePersistent::update_logo_intro()
 {
 	if (m_intro && (false == m_intro->IsActive()))
 	{
-		m_intro_event = 0;
+		m_intro_event.clear();
 		xr_delete(m_intro);
 		Msg("intro_delete ::update_logo_intro");
 		Console->Execute("main_menu on");
 	}
 	else if (!m_intro)
 	{
-		m_intro_event = 0;
+		m_intro_event.clear();
 	}
 }
 
@@ -559,6 +559,10 @@ namespace crash_saving {
     extern void _save_impl();
 }
 
+#ifdef __APPLE__
+ENGINE_API bool darwin_benchmark_requested(); // DARWIN_BENCHMARK set (native port, device.cpp)
+#endif
+
 void CGamePersistent::game_loaded()
 {
 	if (Device.dwPrecacheFrame <= 2)
@@ -566,6 +570,9 @@ void CGamePersistent::game_loaded()
 		if (g_pGameLevel &&
 			g_pGameLevel->bReady &&
 			(allow_intro() && psDeviceFlags2.test(rsKeypress)) &&
+#ifdef __APPLE__
+			!darwin_benchmark_requested() && // native port: an unattended run skips "press any key"
+#endif
 			load_screen_renderer.b_need_user_input &&
 			m_game_params.m_e_game_type == eGameIDSingle)
 		{
@@ -614,7 +621,7 @@ void CGamePersistent::game_loaded()
             }
 		}
 
-		m_intro_event = 0;
+		m_intro_event.clear();
 	}
 }
 
@@ -640,7 +647,7 @@ void CGamePersistent::start_game_intro()
 {
 	if (!allow_intro())
 	{
-		m_intro_event = 0;
+		m_intro_event.clear();
 		return;
 	}
 
@@ -663,11 +670,11 @@ void CGamePersistent::update_game_intro()
 	{
 		xr_delete(m_intro);
 		Msg("intro_delete ::update_game_intro");
-		m_intro_event = 0;
+		m_intro_event.clear();
 	}
 	else if (!m_intro)
 	{
-		m_intro_event = 0;
+		m_intro_event.clear();
 	}
 }
 

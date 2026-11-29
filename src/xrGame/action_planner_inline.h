@@ -67,7 +67,7 @@ TEMPLATE_SPECIALIZATION
 void CPlanner::update()
 {
 	m_solving = true;
-	solve();
+	this->solve();
 	m_solving = false;
 
 #ifdef LOG_ACTION
@@ -95,7 +95,7 @@ void CPlanner::update()
 		show_target_world_state		();
 	}
 #else
-	if (bDbgAct && m_failed && current_action().m_action_name)
+	if (bDbgAct && this->m_failed && current_action().m_action_name)
 		Msg("!ERROR: there is no action sequence, which can transfer current world state to the target one. action[%s]",
 		    current_action().m_action_name);
 #endif
@@ -147,7 +147,7 @@ IC void CPlanner::finalize()
 TEMPLATE_SPECIALIZATION
 IC typename CPlanner::COperator&CPlanner::action(const _action_id_type& action_id)
 {
-	return (*get_operator(action_id));
+	return (*this->get_operator(action_id));
 }
 
 TEMPLATE_SPECIALIZATION
@@ -383,15 +383,15 @@ TEMPLATE_SPECIALIZATION
 IC void CPlanner::save(NET_Packet& packet)
 {
 	{
-		EVALUATORS::iterator I = m_evaluators.begin();
-		EVALUATORS::iterator E = m_evaluators.end();
+		typename EVALUATORS::iterator I = this->m_evaluators.begin();
+		typename EVALUATORS::iterator E = this->m_evaluators.end();
 		for (; I != E; ++I)
 			(*I).second->save(packet);
 	}
 
 	{
-		OPERATOR_VECTOR::iterator I = m_operators.begin();
-		OPERATOR_VECTOR::iterator E = m_operators.end();
+		typename OPERATOR_VECTOR::iterator I = this->m_operators.begin();
+		typename OPERATOR_VECTOR::iterator E = this->m_operators.end();
 		for (; I != E; ++I)
 			(*I).m_operator->save(packet);
 	}
@@ -413,15 +413,15 @@ TEMPLATE_SPECIALIZATION
 IC void CPlanner::load(IReader& packet)
 {
 	{
-		EVALUATORS::iterator I = m_evaluators.begin();
-		EVALUATORS::iterator E = m_evaluators.end();
+		typename EVALUATORS::iterator I = this->m_evaluators.begin();
+		typename EVALUATORS::iterator E = this->m_evaluators.end();
 		for (; I != E; ++I)
 			(*I).second->load(packet);
 	}
 
 	{
-		OPERATOR_VECTOR::iterator I = m_operators.begin();
-		OPERATOR_VECTOR::iterator E = m_operators.end();
+		typename OPERATOR_VECTOR::iterator I = this->m_operators.begin();
+		typename OPERATOR_VECTOR::iterator E = this->m_operators.end();
 		for (; I != E; ++I)
 			(*I).m_operator->load(packet);
 	}

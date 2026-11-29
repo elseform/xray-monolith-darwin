@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../../xrEngine/scene_screen_res.h"
 #include "../xrRender/resourcemanager.h"
 #include "blender_light_occq.h"
 #include "blender_light_mask.h"
@@ -28,6 +29,11 @@
 // HDR10
 #include "blender_hdr10_bloom.h"
 #include "blender_hdr10_lens_flare.h"
+#ifdef __APPLE__
+#include "darwin/blender_temporal.h"
+#include "../xrRenderDX10/dx10DebugName.h"
+#include "../../xrEngine/darwin/xr_frame_generation.h"
+#endif
 
 #include "../xrRender/dxRenderDeviceRender.h"
 #include "../xrRender/xrRender_console.h"
@@ -168,15 +174,19 @@ void CRenderTarget::u_setrt(const ref_rt& _1, const ref_rt& _2, ID3DDepthStencil
 void CRenderTarget::u_setrt(u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2, ID3DRenderTargetView* _3,
                             ID3DDepthStencilView* zb)
 {
-	//VERIFY									(_1);
+	u_setrt(W, H, _1, _2, _3, nullptr, zb);
+}
+
+void CRenderTarget::u_setrt(u32 W, u32 H, ID3DRenderTargetView* _1, ID3DRenderTargetView* _2, ID3DRenderTargetView* _3,
+                            ID3DRenderTargetView* _4, ID3DDepthStencilView* zb)
+{
 	dwWidth = W;
 	dwHeight = H;
-	//VERIFY									(_1);
 	RCache.set_RT(_1, 0);
 	RCache.set_RT(_2, 1);
 	RCache.set_RT(_3, 2);
+	RCache.set_RT(_4, 3);
 	RCache.set_ZB(zb);
-	//	RImplementation.rmNormal				();
 }
 
 void CRenderTarget::u_stencil_optimize(eStencilOptimizeMode eSOM)
@@ -185,8 +195,8 @@ void CRenderTarget::u_stencil_optimize(eStencilOptimizeMode eSOM)
 	VERIFY(RImplementation.o.nvstencil);
 	//RCache.set_ColorWriteEnable	(FALSE);
 	u32 Offset;
-	float _w = float(Device.dwWidth);
-	float _h = float(Device.dwHeight);
+	float _w = float(dwSceneWidth);
+	float _h = float(dwSceneHeight);
 	u32 C = color_rgba(255, 255, 255, 255);
 	float eps = 0;
 	float _dw = 0.5f;
@@ -252,8 +262,8 @@ void CRenderTarget::u_compute_texgen_jitter(Fmatrix& m_Texgen_J)
 	m_Texgen_J.mul(m_TexelAdjust, RCache.xforms.m_wvp);
 
 	// rescale - tile it
-	float scale_X = float(Device.dwWidth) / float(TEX_jitter);
-	float scale_Y = float(Device.dwHeight) / float(TEX_jitter);
+	float scale_X = float(dwSceneWidth) / float(TEX_jitter);
+	float scale_Y = float(dwSceneHeight) / float(TEX_jitter);
 	//float	offset			= (.5f / float(TEX_jitter));
 	m_TexelAdjust.scale(scale_X, scale_Y, 1.f);
 	//m_TexelAdjust.translate_over(offset,	offset,	0	);
@@ -426,6 +436,21 @@ CRenderTarget::CRenderTarget()
 	b_hdr10_lens_flare_fgen 	  = xr_new<CBlender_hdr10_lens_flare_fgen>();
 	b_hdr10_lens_flare_blur       = xr_new<CBlender_hdr10_lens_flare_blur>();
 	b_hdr10_lens_flare_upsample   = xr_new<CBlender_hdr10_lens_flare_upsample>();
+#ifdef __APPLE__
+	b_temporal_motion = xr_new<CBlender_temporal_motion>();
+	b_temporal_hud = xr_new<CBlender_temporal_hud>();
+	b_temporal_output_aux = xr_new<CBlender_temporal_output_aux>();
+	b_temporal_distort = xr_new<CBlender_temporal_distort>();
+	b_temporal_sharpen = xr_new<CBlender_temporal_sharpen>();
+	b_temporal_reactive = xr_new<CBlender_temporal_reactive>();
+	b_temporal_fog_holdout = xr_new<CBlender_temporal_fog_holdout>();
+	b_temporal_world_composite = xr_new<CBlender_temporal_world_composite>();
+	b_temporal_world_motion = xr_new<CBlender_temporal_world_motion>();
+	b_temporal_distort_composite = xr_new<CBlender_temporal_distort_composite>();
+	b_temporal_scope_blur = xr_new<CBlender_temporal_scope_blur>();
+	b_temporal_late_mask = xr_new<CBlender_temporal_late_mask>();
+	b_temporal_p11_exclude = xr_new<CBlender_temporal_p11_exclude>();
+#endif
 
 	// Screen Space Shaders Stuff
 	b_ssfx_fog_scattering = xr_new<CBlender_ssfx_fog_scattering>();
@@ -486,12 +511,31 @@ CRenderTarget::CRenderTarget()
 	}
 	//	NORMAL
 	{
-		u32 w = Device.dwWidth, h = Device.dwHeight;
+#ifdef __APPLE__
+		temporal_choose_scene_size();
+#else
+		dwSceneWidth = Device.dwWidth;
+		dwSceneHeight = Device.dwHeight;
+#endif
+		u32 w = dwSceneWidth, h = dwSceneHeight;
 		rt_Position.create(r2_RT_P, w, h, D3DFMT_A16B16G16R16F, SampleCount);
 
 		if (RImplementation.o.dx10_msaa)
 		{
 			rt_MSAADepth.create(r2_RT_MSAAdepth, w, h, D3DFMT_D24S8, SampleCount);
+		}
+#ifdef __APPLE__
+        // A sampleable main depth supplies prepared inputs in both upscale modes.
+        else
+#else
+        else if (dwSceneWidth != Device.dwWidth || dwSceneHeight != Device.dwHeight)
+#endif
+		{
+#ifdef __APPLE__
+            temporal.sceneDepth.create(r2_RT_scenedepth, w, h, D3DFMT_D24S8, 1);
+#else
+            rt_SceneDepth.create(r2_RT_scenedepth, w, h, D3DFMT_D24S8, 1);
+#endif
 		}
 
 		rt_tempzb.create("$user$temp_zb", w, h, D3DFMT_D24S8); // Redotix99: for 3D Shader Based Scopes
@@ -538,6 +582,21 @@ CRenderTarget::CRenderTarget()
 			rt_Generic.create(r2_RT_generic, w, h, D3DFMT_A8R8G8B8, 1);
 		}
 
+#ifdef __APPLE__
+		temporal_create_targets();
+#endif
+
+#ifdef __APPLE__
+		// The menu shares the output-sized post effects targets. It also needs
+		// them when Fixed mode renders the scene at a reduced resolution.
+		if (temporal.submit || w != Device.dwWidth || h != Device.dwHeight)
+		{
+			const u32 output_w = Device.dwWidth, output_h = Device.dwHeight;
+			temporal.sceneOutput.create("$user$temporal_generic0", output_w, output_h, rt_Generic_0->fmt, 1, temporal.submit);
+			temporal.distort.create(r2_RT_temporal_distort, output_w, output_h, rt_Generic_1->fmt, 1);
+		}
+#endif
+
 		rt_fakescope.create(r2_RT_scopert, w, h, D3DFMT_A8R8G8B8, 1); //crookr fakescope
 
 		//--DSR-- HeatVision_start
@@ -550,14 +609,21 @@ CRenderTarget::CRenderTarget()
 			rt_Generic_temp.create("$user$generic_temp", w, h, D3DFMT_A8R8G8B8, RImplementation.o.dx10_msaa ? SampleCount : 1);
 		}
 
+#ifdef __APPLE__
+		const u32 post_w = temporal.submit ? Device.dwWidth : w;
+		const u32 post_h = temporal.submit ? Device.dwHeight : h;
+#else
+		const u32 post_w = w;
+		const u32 post_h = h;
+#endif
 		rt_dof.create(r2_RT_dof, w, h, RImplementation.o.dx11_hdr10 ? D3DFMT_A16B16G16R16F : D3DFMT_A8R8G8B8);
 
 		if (RImplementation.o.dx11_hdr10) {
-			rt_secondVP.create(r2_RT_secondVP, w, h, D3DFMT_A2R10G10B10, 1); //--#SM+#-- +SecondVP+ // NOTE: this is a hack to use DXGI R10G10B10A2_UNORM
-			rt_ui_pda.create(r2_RT_ui, w, h, D3DFMT_A2R10G10B10); // NOTE: this is a hack to use DXGI R10G10B10A2_UNORM
+			rt_secondVP.create(r2_RT_secondVP, Device.dwWidth, Device.dwHeight, D3DFMT_A2R10G10B10, 1); //--#SM+#-- +SecondVP+ // NOTE: this is a hack to use DXGI R10G10B10A2_UNORM
+			rt_ui_pda.create(r2_RT_ui, Device.dwWidth, Device.dwHeight, D3DFMT_A2R10G10B10); // NOTE: this is a hack to use DXGI R10G10B10A2_UNORM
 		} else {
-			rt_secondVP.create(r2_RT_secondVP, w, h, D3DFMT_A8R8G8B8, 1); //--#SM+#-- +SecondVP+
-			rt_ui_pda.create(r2_RT_ui, w, h, D3DFMT_A8R8G8B8);
+			rt_secondVP.create(r2_RT_secondVP, Device.dwWidth, Device.dwHeight, D3DFMT_A8R8G8B8, 1); //--#SM+#-- +SecondVP+
+			rt_ui_pda.create(r2_RT_ui, Device.dwWidth, Device.dwHeight, D3DFMT_A8R8G8B8);
 		}
 
 		if (ps_r4_atlas)
@@ -576,8 +642,15 @@ CRenderTarget::CRenderTarget()
 
 		// TODO: R11G11B10F? needs another horrible hack + cast + update to converter function
 		if (RImplementation.o.dx11_hdr10) {
-			rt_HDR10_HalfRes[0].create(r4_RT_HDR10_halfres0, w/2,  h/2,  D3DFMT_A16B16G16R16F);
-			rt_HDR10_HalfRes[1].create(r4_RT_HDR10_halfres1, w/2,  h/2,  D3DFMT_A16B16G16R16F);
+#ifdef __APPLE__
+			const u32 hdr_w = temporal.submit ? Device.dwWidth : w;
+			const u32 hdr_h = temporal.submit ? Device.dwHeight : h;
+#else
+			const u32 hdr_w = w;
+			const u32 hdr_h = h;
+#endif
+			rt_HDR10_HalfRes[0].create(r4_RT_HDR10_halfres0, hdr_w/2,  hdr_h/2,  D3DFMT_A16B16G16R16F);
+			rt_HDR10_HalfRes[1].create(r4_RT_HDR10_halfres1, hdr_w/2,  hdr_h/2,  D3DFMT_A16B16G16R16F);
 		}
 		// PDA, probably not ideal though
 // RT - KD
@@ -594,7 +667,7 @@ CRenderTarget::CRenderTarget()
 		rt_blur_h_8.create(r2_RT_blur_h_8, u32(w/8), u32(h/8), D3DFMT_A8R8G8B8);
 		rt_blur_8.create(r2_RT_blur_8, u32(w/8), u32(h/8), D3DFMT_A8R8G8B8);
 
-		rt_pp_bloom.create(r2_RT_pp_bloom, w, h, D3DFMT_A8R8G8B8);
+		rt_pp_bloom.create(r2_RT_pp_bloom, post_w, post_h, D3DFMT_A8R8G8B8);
 
 		// Screen Space Shaders Stuff
 		rt_ssfx_taa.create(r2_RT_ssfx_taa, w, h, D3DFMT_A16B16G16R16F, SampleCount); // Temp RT
@@ -616,6 +689,19 @@ CRenderTarget::CRenderTarget()
 		rt_ssfx_water.create(r2_RT_ssfx_water, w, h, D3DFMT_A8R8G8B8); // Water Acc
 		rt_ssfx_ao.create(r2_RT_ssfx_ao, w, h, D3DFMT_A8R8G8B8); // AO Acc
 		rt_ssfx_il.create(r2_RT_ssfx_il, w, h, D3DFMT_A8R8G8B8); // IL Acc
+#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+		rt_ssfx_ao_hist.create("$user$ssfx_ao_hist", w, h, D3DFMT_A8R8G8B8);
+		rt_ssfx_il_hist.create("$user$ssfx_il_hist", w, h, D3DFMT_A8R8G8B8);
+		ssfx_ao_parity = false;
+		ssfx_il_parity = false;
+		if (HW.pContext)
+		{
+			constexpr float kZeroColor[4] = {0.f, 0.f, 0.f, 0.f};
+			for (ref_rt* rt : {&rt_ssfx_ao, &rt_ssfx_ao_hist, &rt_ssfx_il, &rt_ssfx_il_hist})
+				if (*rt && (*rt)->pRT)
+					HW.pContext->ClearRenderTargetView((*rt)->pRT, kZeroColor);
+		}
+#endif
 
 		if (RImplementation.o.ssfx_sss)
 		{
@@ -674,6 +760,24 @@ CRenderTarget::CRenderTarget()
 	s_hdr10_lens_flare_fgen.create(b_hdr10_lens_flare_fgen, "hdr10_lens_flare_fgen");
 	s_hdr10_lens_flare_blur.create(b_hdr10_lens_flare_blur, "hdr10_lens_flare_blur");
 	s_hdr10_lens_flare_upsample.create(b_hdr10_lens_flare_upsample, "hdr10_lens_flare_upsample");
+#ifdef __APPLE__
+	if (!RImplementation.o.dx10_msaa)
+	{
+		s_temporal_motion.create(b_temporal_motion, "temporal_motion");
+		s_temporal_hud.create(b_temporal_hud, "temporal_hud_aux");
+		s_temporal_output_aux.create(b_temporal_output_aux, "temporal_output_aux");
+		s_temporal_distort.create(b_temporal_distort, "temporal_distort");
+		s_temporal_sharpen.create(b_temporal_sharpen, "temporal_sharpen");
+		s_temporal_reactive.create(b_temporal_reactive, "temporal_reactive");
+		s_temporal_fog_holdout.create(b_temporal_fog_holdout, "temporal_fog_holdout");
+		s_temporal_world_composite.create(b_temporal_world_composite, "temporal_world_composite");
+		s_temporal_world_motion.create(b_temporal_world_motion, "temporal_world_motion");
+		s_temporal_distort_composite.create(b_temporal_distort_composite, "temporal_distort_composite");
+		s_temporal_scope_blur.create(b_temporal_scope_blur, "temporal_scope_blur");
+		s_temporal_late_mask.create(b_temporal_late_mask, "temporal_late_mask");
+		s_temporal_p11_exclude.create(b_temporal_p11_exclude, "temporal_p11_exclude");
+	}
+#endif
 
 	s_sunshafts.create(b_sunshafts, "r2\\sunshafts");
 	s_blur.create(b_blur, "r2\\blur");
@@ -951,13 +1055,13 @@ CRenderTarget::CRenderTarget()
 		u32 h = 0;
 		if (RImplementation.o.ssao_half_data)
 		{
-			w = Device.dwWidth / 2;
-			h = Device.dwHeight / 2;
+			w = dwSceneWidth / 2;
+			h = dwSceneHeight / 2;
 		}
 		else
 		{
-			w = Device.dwWidth;
-			h = Device.dwHeight;
+			w = dwSceneWidth;
+			h = dwSceneHeight;
 		}
 
 		D3DFORMAT fmt = HW.Caps.id_vendor == 0x10DE ? D3DFMT_R32F : D3DFMT_R16F;
@@ -986,7 +1090,7 @@ CRenderTarget::CRenderTarget()
 	// HDAO
 	if (RImplementation.o.ssao_hdao && RImplementation.o.ssao_ultra)
 	{
-		u32 w = Device.dwWidth, h = Device.dwHeight;
+		u32 w = dwSceneWidth, h = dwSceneHeight;
 		rt_ssao_temp.create(r2_RT_ssao_temp, w, h, D3DFMT_R16F, 1, true);
 		s_hdao_cs.create(b_hdao_cs, "r2\\ssao");
 		if (RImplementation.o.dx10_msaa)
@@ -1302,9 +1406,17 @@ CRenderTarget::CRenderTarget()
 
 				//	Update texture. Generate mips.
 
+				#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+				xr_draw_dump::CopySubresourceRegion(t_noise_surf_mipped, 0, 0, 0, 0, t_noise_surf[0], 0, 0);
+				#else
 				HW.pContext->CopySubresourceRegion(t_noise_surf_mipped, 0, 0, 0, 0, t_noise_surf[0], 0, 0);
+				#endif
 
+				#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+				xr_draw_dump::FilterTexture(HW.pContext, t_noise_surf_mipped);
+				#else
 				D3DX11FilterTexture(HW.pContext, t_noise_surf_mipped, 0, D3DX10_FILTER_POINT);
+				#endif
 			}
 		}
 	}
@@ -1350,6 +1462,23 @@ void CRenderTarget::phase_ui_3d_icons_postprocess()
 
 CRenderTarget::~CRenderTarget()
 {
+#ifdef __APPLE__
+	temporal_timing_shutdown();
+	temporal_present_end(false);
+	RCache.ResetMSC();
+	xr_frame_generation_reset("render targets destroyed");
+	RImplementation.GMBase.RGraph.temporalHUD.clear();
+	if (t_sorted_hud_scene)
+	{
+		RCache.invalidate_texture_bindings(t_sorted_hud_scene._get());
+		t_sorted_hud_scene->surface_set(nullptr);
+	}
+	if (temporal.reactiveSnapshotTexture)
+	{
+		RCache.invalidate_texture_bindings(temporal.reactiveSnapshotTexture._get());
+		temporal.reactiveSnapshotTexture->surface_set(nullptr);
+	}
+#endif
 	_RELEASE(t_ss_async);
 
 	// Textures
@@ -1453,6 +1582,21 @@ CRenderTarget::~CRenderTarget()
 	xr_delete(b_hdr10_lens_flare_fgen);
 	xr_delete(b_hdr10_lens_flare_blur);
 	xr_delete(b_hdr10_lens_flare_upsample);
+#ifdef __APPLE__
+	xr_delete(b_temporal_motion);
+	xr_delete(b_temporal_hud);
+	xr_delete(b_temporal_output_aux);
+	xr_delete(b_temporal_distort);
+	xr_delete(b_temporal_sharpen);
+	xr_delete(b_temporal_reactive);
+	xr_delete(b_temporal_fog_holdout);
+	xr_delete(b_temporal_world_composite);
+	xr_delete(b_temporal_world_motion);
+	xr_delete(b_temporal_distort_composite);
+	xr_delete(b_temporal_scope_blur);
+	xr_delete(b_temporal_late_mask);
+	xr_delete(b_temporal_p11_exclude);
+#endif
 
 	if (RImplementation.o.dx10_msaa)
 	{
@@ -1494,8 +1638,8 @@ void CRenderTarget::reset_light_marker(bool bResetStencil)
 	if (bResetStencil)
 	{
 		u32 Offset;
-		float _w = float(Device.dwWidth);
-		float _h = float(Device.dwHeight);
+		float _w = float(dwSceneWidth);
+		float _h = float(dwSceneHeight);
 		u32 C = color_rgba(255, 255, 255, 255);
 		float eps = 0;
 		float _dw = 0.5f;
@@ -1566,3 +1710,57 @@ bool CRenderTarget::use_minmax_sm_this_frame()
 		return false;
 	}
 }
+
+bool CRenderTarget::use_scene_screen_res()
+{
+#ifdef __APPLE__
+	if (temporal.sceneScreenRes) return true;
+	if (temporal.outputPost || temporal.lateOutput) return false;
+#endif
+	return scene_screen_res_applies(get_scene_width(), get_scene_height(), Device.dwWidth, Device.dwHeight,
+	                                dwWidth, dwHeight, m_ui_output_space);
+}
+
+ID3DDepthStencilView* CRenderTarget::get_scene_zb()
+{
+#ifdef __APPLE__
+	// Post effects after MetalFX draw at output size; the scene depth does not fit.
+	if (temporal.outputPost)
+		return nullptr;
+#endif
+	if (RImplementation.o.dx10_msaa)
+		return rt_MSAADepth ? rt_MSAADepth->pZRT : HW.pBaseZB;
+#ifdef __APPLE__
+    if (temporal.sceneDepth) return temporal.sceneDepth->pZRT;
+#else
+	if (rt_SceneDepth) return rt_SceneDepth->pZRT;
+#endif
+	return HW.pBaseZB;
+}
+
+#ifdef __APPLE__
+CTexture* CRenderTarget::sorted_hud_scene_texture()
+{
+	if (!rt_Generic_0 || !rt_Generic_0->pSurface)
+		return nullptr;
+
+	if (t_sorted_hud_scene)
+		RCache.invalidate_texture_bindings(t_sorted_hud_scene._get());
+	ID3D11Texture2D* previous = sorted_hud_scene.texture();
+	const HRESULT captured = sorted_hud_scene.capture(HW.pDevice, HW.pContext, rt_Generic_0->pSurface);
+	CHK_DX(captured);
+	if (FAILED(captured))
+		return nullptr;
+
+	ID3D11Texture2D* snapshot = sorted_hud_scene.texture();
+	if (!t_sorted_hud_scene)
+		t_sorted_hud_scene.create(r2_RT_sorted_hud_scene);
+	if (snapshot != previous || !t_sorted_hud_scene->get_SRView())
+	{
+		dx10_set_debug_name(snapshot, r2_RT_sorted_hud_scene);
+		RCache.invalidate_texture_bindings(t_sorted_hud_scene._get());
+		t_sorted_hud_scene->surface_set(snapshot);
+	}
+	return t_sorted_hud_scene->get_SRView() ? t_sorted_hud_scene._get() : nullptr;
+}
+#endif

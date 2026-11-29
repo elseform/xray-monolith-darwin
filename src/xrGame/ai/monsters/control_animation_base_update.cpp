@@ -140,7 +140,16 @@ void CControlAnimationBase::clear_override_animation()
 void CControlAnimationBase::set_override_animation(EMotionAnim anim, u32 index)
 {
 	if (m_override_animation == anim) return;
-	if (!m_anim_storage[anim]) return;
+
+	if (anim == eAnimUndefined)
+	{
+		m_override_animation = eAnimUndefined;
+		m_override_animation_index = (u32)-1;
+		return;
+	}
+
+	SAnimItem* item = get_anim_storage(anim);
+	if (!item) return;
 
 	m_override_animation = anim;
 	m_override_animation_index = index;
@@ -150,13 +159,21 @@ void CControlAnimationBase::set_override_animation_script(EMotionAnim anim, u32 
 {
 	if (m_override_animation == anim) return;
 
-	if (!m_anim_storage[anim])
+	if (anim == eAnimUndefined)
+	{
+		m_override_animation = eAnimUndefined;
+		m_override_animation_index = (u32)-1;
+		return;
+	}
+
+	SAnimItem* item = get_anim_storage(anim);
+	if (!item)
 	{
 		Msg("![CControlAnimationBase] wrong animation id.");
 		return;
 	}
 
-	if (m_anim_storage[anim]->count < index)
+	if (item->count < index)
 	{
 		Msg("![CControlAnimationBase] wrong animation index.");
 		return;
@@ -293,8 +310,9 @@ void CControlAnimationBase::SelectVelocities()
 		path_vel.set(_abs(current_velocity.linear_velocity), current_velocity.real_angular_velocity);
 	}
 
-	SAnimItem* item_it = m_anim_storage[cur_anim_info().get_motion()];
+	SAnimItem* item_it = get_anim_storage(cur_anim_info().get_motion());
 	VERIFY(item_it);
+	if (!item_it) return;
 
 	// получить скорости движения по анимации
 	anim_vel.set(item_it->velocity.velocity.linear, item_it->velocity.velocity.angular_real);
@@ -357,8 +375,9 @@ void CControlAnimationBase::SelectVelocities()
 		m_object->dir().set_heading_speed(path_vel.angular);
 	else
 	{
-		item_it = m_anim_storage[cur_anim_info().get_motion()];
+		item_it = get_anim_storage(cur_anim_info().get_motion());
 		VERIFY(item_it);
+		if (!item_it) return;
 
 		// Melee?
 		if (m_tAction == ACT_ATTACK)

@@ -19,6 +19,9 @@
 // CControllerCoverEvaluator
 class CCoverEvaluator : public CCoverEvaluatorBase
 {
+public:
+	virtual ~CCoverEvaluator() = default;
+private:
 	typedef CCoverEvaluatorBase inherited;
 
 	Fvector m_dest_position;

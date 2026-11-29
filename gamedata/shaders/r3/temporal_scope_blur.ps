@@ -1,0 +1,18 @@
+Texture2D s_image;
+SamplerState smp_rtlinear;
+uniform float4 temporal_scope_blur_params; // xy = step in UV per tap
+
+// P9 LateOptics: dedicated scope-blur pyramid independent of P10 PostPyramids.
+float4 main(float4 hpos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
+{
+	float2 step_uv = temporal_scope_blur_params.xy;
+	float3 sum = 0.0f;
+	sum += s_image.SampleLevel(smp_rtlinear, uv - 3.0f * step_uv, 0).rgb * 0.06f;
+	sum += s_image.SampleLevel(smp_rtlinear, uv - 2.0f * step_uv, 0).rgb * 0.12f;
+	sum += s_image.SampleLevel(smp_rtlinear, uv - 1.0f * step_uv, 0).rgb * 0.19f;
+	sum += s_image.SampleLevel(smp_rtlinear, uv,                  0).rgb * 0.26f;
+	sum += s_image.SampleLevel(smp_rtlinear, uv + 1.0f * step_uv, 0).rgb * 0.19f;
+	sum += s_image.SampleLevel(smp_rtlinear, uv + 2.0f * step_uv, 0).rgb * 0.12f;
+	sum += s_image.SampleLevel(smp_rtlinear, uv + 3.0f * step_uv, 0).rgb * 0.06f;
+	return float4(sum, 1.0f);
+}

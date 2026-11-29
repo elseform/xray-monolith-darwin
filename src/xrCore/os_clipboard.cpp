@@ -9,8 +9,25 @@
 #pragma hdrstop
 #include "os_clipboard.h"
 
+#if defined(__APPLE__)
+// The Darwin platform layer installs the AppKit pasteboard here at startup; the
+// Win32 clipboard calls below are no-op shims on macOS. Text is CP1251. Read
+// returns the full text length and copies at most size - 1 bytes plus NUL.
+extern "C" {
+__attribute__((visibility("default"))) void (*xr_darwin_clipboard_write)(const char* text) = nullptr;
+__attribute__((visibility("default"))) size_t (*xr_darwin_clipboard_read)(char* buffer, size_t size) = nullptr;
+}
+#endif
+
 void os_clipboard::copy_to_clipboard(LPCSTR buf)
 {
+#if defined(__APPLE__)
+	if (xr_darwin_clipboard_write)
+	{
+		xr_darwin_clipboard_write(buf);
+		return;
+	}
+#endif
 	if (!OpenClipboard(0))
 		return;
 	u32 handle_size = (xr_strlen(buf) + 1) * sizeof(char);
@@ -34,16 +51,27 @@ void os_clipboard::paste_from_clipboard(LPSTR buffer, u32 const& buffer_size)
 	VERIFY(buffer);
 	VERIFY(buffer_size > 0);
 
+	HGLOBAL hmem = nullptr;
+#if defined(__APPLE__)
+	if (xr_darwin_clipboard_read)
+	{
+		if (!xr_darwin_clipboard_read(buffer, buffer_size))
+			return;
+	}
+	else
+#endif
+	{
 	if (!OpenClipboard(0))
 		return;
 
-	HGLOBAL hmem = GetClipboardData(CF_TEXT);
+	hmem = GetClipboardData(CF_TEXT);
 	if (!hmem)
 		return;
 
 	LPCSTR clipdata = (LPCSTR)GlobalLock(hmem);
 	strncpy_s(buffer, buffer_size, clipdata, buffer_size - 1);
 	buffer[buffer_size - 1] = 0;
+	}
 	for (u32 i = 0; i < strlen(buffer); ++i)
 	{
 		char c = buffer[i];
@@ -59,6 +87,17 @@ void os_clipboard::paste_from_clipboard(LPSTR buffer, u32 const& buffer_size)
 
 void os_clipboard::update_clipboard(LPCSTR string)
 {
+#if defined(__APPLE__)
+	if (xr_darwin_clipboard_read && xr_darwin_clipboard_write)
+	{
+		const size_t existing = xr_darwin_clipboard_read(nullptr, 0);
+		xr_vector<char> text(existing + xr_strlen(string) + 1, 0);
+		xr_darwin_clipboard_read(text.data(), existing + 1);
+		memcpy(text.data() + existing, string, xr_strlen(string));
+		xr_darwin_clipboard_write(text.data());
+		return;
+	}
+#endif
 	if (!OpenClipboard(0))
 		return;
 

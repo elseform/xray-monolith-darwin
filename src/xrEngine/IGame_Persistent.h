@@ -3,11 +3,9 @@
 #pragma once
 
 #include "..\xrServerEntities\gametype_chooser.h"
-#ifndef _EDITOR
 #include "Environment.h"
+#include "EngineAPI.h"
 #include "IGame_ObjectPool.h"
-#endif
-
 #include "ShadersExternalData.h" //--#SM+#--
 
 class IRenderVisual;
@@ -20,9 +18,7 @@ class ScriptGlow;
 
 //-----------------------------------------------------------------------------------------------------------
 class ENGINE_API IGame_Persistent :
-#ifndef _EDITOR
 	public DLL_Pure,
-#endif
 	public pureAppStart,
 	public pureAppEnd,
 	public pureAppActivate,
@@ -115,12 +111,10 @@ public:
 	virtual void PreStart(LPCSTR op);
 	virtual void Start(LPCSTR op);
 	virtual void Disconnect();
-#ifndef _EDITOR
 	IGame_ObjectPool ObjectPool;
+	void Prefetch();
 	CEnvironment* pEnvironment;
 	CEnvironment& Environment() { return *pEnvironment; };
-	void Prefetch();
-#endif
 	IMainMenu* m_pMainMenu;
 	ScriptWallmarksManager* m_pWallmarksManager;
 	IC ScriptWallmarksManager& GetWallmarksManager() const { return *m_pWallmarksManager; }

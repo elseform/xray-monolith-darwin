@@ -2,26 +2,57 @@
 #pragma hdrstop
 
 #include "cpuid.h"
+#ifdef _WIN32
 #include <intrin.h>
+#endif
 
 #include <array>
 #include <bitset>
 #include <memory>
 
-/***
-*
-* int _cpuid (_p_info *pinfo)
-* 
-* Entry:
-*
-*   pinfo: pointer to _p_info, NULL is not allowed!
-*
-* Exit:
-*
-*   Returns int with capablity bit set.
-*
-****************************************************/
-#ifdef _EDITOR
+#if defined(__APPLE__) && defined(__arm64__)
+#include <sys/sysctl.h>
+
+int _cpuid(_processor_info* pinfo)
+{
+	ZeroMemory(pinfo, sizeof(_processor_info));
+
+	strcpy(pinfo->v_name, "Apple");
+
+	char brand[64] = "Apple Silicon";
+	size_t size = sizeof(brand);
+	if (sysctlbyname("machdep.cpu.brand_string", brand, &size, NULL, 0) == 0) {
+		strncpy(pinfo->model_name, brand, sizeof(pinfo->model_name) - 1);
+	} else {
+		strcpy(pinfo->model_name, "Apple Silicon");
+	}
+
+	pinfo->family = 0;
+	pinfo->model = 0;
+	pinfo->stepping = 0;
+
+	// NEON provides equivalent/superior vector capabilities to SSE/SSE2/SSE3/SSE4
+	pinfo->feature = _CPU_FEATURE_MMX | _CPU_FEATURE_SSE | _CPU_FEATURE_SSE2 | _CPU_FEATURE_SSE3 | _CPU_FEATURE_SSSE3 | _CPU_FEATURE_SSE4_1 | _CPU_FEATURE_SSE4_2;
+
+	int n_cores = 8;
+	size = sizeof(n_cores);
+	if (sysctlbyname("hw.physicalcpu", &n_cores, &size, NULL, 0) != 0) {
+		n_cores = 8;
+	}
+
+	int n_threads = n_cores;
+	size = sizeof(n_threads);
+	if (sysctlbyname("hw.logicalcpu", &n_threads, &size, NULL, 0) != 0) {
+		n_threads = n_cores;
+	}
+
+	pinfo->n_cores = n_cores;
+	pinfo->n_threads = n_threads;
+	pinfo->affinity_mask = (1ULL << n_threads) - 1;
+
+	return pinfo->feature;
+}
+#elif defined(_EDITOR)
 int _cpuid ( _processor_info *pinfo )
 {
     ZeroMemory(pinfo, sizeof(_processor_info));

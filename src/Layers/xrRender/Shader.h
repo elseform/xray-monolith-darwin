@@ -29,7 +29,7 @@ struct ECORE_API STextureList :
 	public xr_vector<std::pair<u32,ref_texture> >	
 {
 	typedef xr_vector<std::pair<u32, ref_texture>> inherited_vec;
-	~STextureList();
+	virtual ~STextureList();
 
 	IC BOOL equal(const STextureList& base) const
 	{
@@ -107,14 +107,14 @@ struct ECORE_API SPass : public xr_resource_flagged
 	ref_ps ps; // may be NULL = FFP, in that case "state" must contain TSS setup
 	ref_vs vs;
 	// may be NULL = FFP, in that case "state" must contain RS setup, *and* FVF-compatible declaration must be used
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ref_gs gs; // may be NULL = don't use geometry shader at all
 #	ifdef USE_DX11
 	ref_hs hs; // may be NULL = don't use hull shader at all
 	ref_ds ds; // may be NULL = don't use domain shader at all
 	ref_cs cs; // may be NULL = don't use compute shader at all
 #	endif
-#endif	//	USE_DX10
+#endif
 	ref_ctable constants; // may be NULL
 
 	ref_texture_list T;
@@ -138,6 +138,10 @@ public:
 	{
 		u32 iPriority : 2;
 		u32 bStrictB2F : 1;
+		u32 bAfterUpscaling : 1;
+		u32 bAfterUpscalingRequested : 1;
+		u32 bScopeStencilWriter : 1;
+		u32 bPdaOverlay : 1;
 		u32 bEmissive : 1;
 		u32 bDistort : 1;
 		u32 bWmark : 1;

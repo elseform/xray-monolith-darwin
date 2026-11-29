@@ -96,6 +96,7 @@ static int base_open(lua_State *L) {
 /*-------------------------------------------------------------------------*\
 * Initializes all library modules.
 \*-------------------------------------------------------------------------*/
+#ifndef __APPLE__ /* LuaJIT 2.1 provides luaL_pushmodule */
 void luaL_pushmodule(lua_State* L, const char* modname, int sizehint)
 {
     luaL_findtable(L, LUA_REGISTRYINDEX, "_LOADED", 16);
@@ -109,6 +110,7 @@ void luaL_pushmodule(lua_State* L, const char* modname, int sizehint)
     }
     lua_remove(L, -2);
 }
+#endif
 
 LUASOCKET_API int luaopen_socket_core(lua_State* L)
 {

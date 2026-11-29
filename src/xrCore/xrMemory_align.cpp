@@ -2,7 +2,13 @@
 #pragma hdrstop
 
 #include <errno.h>
+#ifndef __APPLE__
 #include <malloc.h>
+#else
+#include <malloc/malloc.h>
+#define _msize malloc_size
+inline void* _expand(void*, size_t) { return nullptr; }
+#endif
 
 #include "xrMemory_align.h"
 

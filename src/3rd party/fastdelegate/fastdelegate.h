@@ -1,4 +1,4 @@
-﻿//                      FastDelegate.hpp
+//                      FastDelegate.hpp
 //  Efficient delegates in C++ that generate only two lines of asm code!
 //  Documentation is found at http://www.codeproject.com/cpp/FastDelegate.asp
 //
@@ -931,6 +931,8 @@ public:
     : BaseType(function_to_bind)  { }
   void operator = (const BaseType &x)  {
         *static_cast<BaseType*>(this) = x; }
+  void operator = (RetType (*function_to_bind)( Args... args )) {
+        this->bind(function_to_bind); }
 };
 
 #endif //FASTDELEGATE_ALLOW_FUNCTION_TYPE_SYNTAX

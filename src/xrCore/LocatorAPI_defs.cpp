@@ -2,12 +2,18 @@
 #pragma hdrstop
 
 #include "LocatorAPI_defs.h"
+#ifdef _WIN32
 #pragma warning(disable:4995)
 #include <io.h>
 #include <direct.h>
 #include <fcntl.h>
 #include <sys\stat.h>
 #pragma warning(default:4995)
+#else
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#endif
 
 //////////////////////////////////////////////////////////////////////
 // FS_File
@@ -42,8 +48,12 @@ LPSTR xr_strdup_lwr(LPCSTR value)
 
 void append_path_separator(LPSTR path, size_t path_size)
 {
-	if (path[0] && path[xr_strlen(path) - 1] != '\\')
-		xr_strcat(path, path_size, "\\");
+	if (path[0])
+	{
+		size_t len = xr_strlen(path);
+		if (path[len - 1] != '\\' && path[len - 1] != '/')
+			xr_strcat(path, path_size, "\\");
+	}
 }
 }
 
@@ -130,6 +140,12 @@ LPCSTR FS_Path::_update(string_path& dest, LPCSTR src) const
 	R_ASSERT(src);
 	string_path temp;
 	xr_strcpy(temp, sizeof(temp), src);
+#if defined(__APPLE__)
+	for (char* p = temp; *p; ++p)
+	{
+		if (*p == '/') *p = '\\';
+	}
+#endif
 	strconcat(sizeof(dest), dest, m_Path, temp);
 	return xr_strlwr(dest);
 }

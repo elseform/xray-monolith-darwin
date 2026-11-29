@@ -1,6 +1,11 @@
 #ifndef __M__
 #define __M__
 
+#include <type_traits>
+#if defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
+
 /*
 * DirectX-compliant, ie row-column order, ie m[Row][Col].
 * Same as:
@@ -170,6 +175,45 @@ public:
 	ICF SelfRef mul(const Self& A, const Self& B)
 	{
 		VERIFY((this != &A) && (this != &B));
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			const float32x4_t a0 = vld1q_f32(&A.m[0][0]);
+			const float32x4_t a1 = vld1q_f32(&A.m[1][0]);
+			const float32x4_t a2 = vld1q_f32(&A.m[2][0]);
+			const float32x4_t a3 = vld1q_f32(&A.m[3][0]);
+
+			const float32x4_t b0 = vld1q_f32(&B.m[0][0]);
+			float32x4_t r0 = vmulq_laneq_f32(a0, b0, 0);
+			r0 = vfmaq_laneq_f32(r0, a1, b0, 1);
+			r0 = vfmaq_laneq_f32(r0, a2, b0, 2);
+			r0 = vfmaq_laneq_f32(r0, a3, b0, 3);
+			vst1q_f32(&m[0][0], r0);
+
+			const float32x4_t b1 = vld1q_f32(&B.m[1][0]);
+			float32x4_t r1 = vmulq_laneq_f32(a0, b1, 0);
+			r1 = vfmaq_laneq_f32(r1, a1, b1, 1);
+			r1 = vfmaq_laneq_f32(r1, a2, b1, 2);
+			r1 = vfmaq_laneq_f32(r1, a3, b1, 3);
+			vst1q_f32(&m[1][0], r1);
+
+			const float32x4_t b2 = vld1q_f32(&B.m[2][0]);
+			float32x4_t r2 = vmulq_laneq_f32(a0, b2, 0);
+			r2 = vfmaq_laneq_f32(r2, a1, b2, 1);
+			r2 = vfmaq_laneq_f32(r2, a2, b2, 2);
+			r2 = vfmaq_laneq_f32(r2, a3, b2, 3);
+			vst1q_f32(&m[2][0], r2);
+
+			const float32x4_t b3 = vld1q_f32(&B.m[3][0]);
+			float32x4_t r3 = vmulq_laneq_f32(a0, b3, 0);
+			r3 = vfmaq_laneq_f32(r3, a1, b3, 1);
+			r3 = vfmaq_laneq_f32(r3, a2, b3, 2);
+			r3 = vfmaq_laneq_f32(r3, a3, b3, 3);
+			vst1q_f32(&m[3][0], r3);
+
+			return *this;
+		}
+#endif
 		m[0][0] = A.m[0][0] * B.m[0][0] + A.m[1][0] * B.m[0][1] + A.m[2][0] * B.m[0][2] + A.m[3][0] * B.m[0][3];
 		m[0][1] = A.m[0][1] * B.m[0][0] + A.m[1][1] * B.m[0][1] + A.m[2][1] * B.m[0][2] + A.m[3][1] * B.m[0][3];
 		m[0][2] = A.m[0][2] * B.m[0][0] + A.m[1][2] * B.m[0][1] + A.m[2][2] * B.m[0][2] + A.m[3][2] * B.m[0][3];
@@ -196,6 +240,46 @@ public:
 	ICF SelfRef mul_43(const Self& A, const Self& B)
 	{
 		VERIFY((this != &A) && (this != &B));
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			const float32x4_t a0 = vld1q_f32(&A.m[0][0]);
+			const float32x4_t a1 = vld1q_f32(&A.m[1][0]);
+			const float32x4_t a2 = vld1q_f32(&A.m[2][0]);
+			const float32x4_t a3 = vld1q_f32(&A.m[3][0]);
+
+			const float32x4_t b0 = vld1q_f32(&B.m[0][0]);
+			float32x4_t r0 = vmulq_laneq_f32(a0, b0, 0);
+			r0 = vfmaq_laneq_f32(r0, a1, b0, 1);
+			r0 = vfmaq_laneq_f32(r0, a2, b0, 2);
+			r0 = vsetq_lane_f32(0.0f, r0, 3);
+			vst1q_f32(&m[0][0], r0);
+
+			const float32x4_t b1 = vld1q_f32(&B.m[1][0]);
+			float32x4_t r1 = vmulq_laneq_f32(a0, b1, 0);
+			r1 = vfmaq_laneq_f32(r1, a1, b1, 1);
+			r1 = vfmaq_laneq_f32(r1, a2, b1, 2);
+			r1 = vsetq_lane_f32(0.0f, r1, 3);
+			vst1q_f32(&m[1][0], r1);
+
+			const float32x4_t b2 = vld1q_f32(&B.m[2][0]);
+			float32x4_t r2 = vmulq_laneq_f32(a0, b2, 0);
+			r2 = vfmaq_laneq_f32(r2, a1, b2, 1);
+			r2 = vfmaq_laneq_f32(r2, a2, b2, 2);
+			r2 = vsetq_lane_f32(0.0f, r2, 3);
+			vst1q_f32(&m[2][0], r2);
+
+			const float32x4_t b3 = vld1q_f32(&B.m[3][0]);
+			float32x4_t r3 = vmulq_laneq_f32(a0, b3, 0);
+			r3 = vfmaq_laneq_f32(r3, a1, b3, 1);
+			r3 = vfmaq_laneq_f32(r3, a2, b3, 2);
+			r3 = vaddq_f32(r3, a3);
+			r3 = vsetq_lane_f32(1.0f, r3, 3);
+			vst1q_f32(&m[3][0], r3);
+
+			return *this;
+		}
+#endif
 		m[0][0] = A.m[0][0] * B.m[0][0] + A.m[1][0] * B.m[0][1] + A.m[2][0] * B.m[0][2];
 		m[0][1] = A.m[0][1] * B.m[0][0] + A.m[1][1] * B.m[0][1] + A.m[2][1] * B.m[0][2];
 		m[0][2] = A.m[0][2] * B.m[0][0] + A.m[1][2] * B.m[0][1] + A.m[2][2] * B.m[0][2];
@@ -320,6 +404,27 @@ public:
 
 	IC SelfRef transpose(const Self& matSource) // faster version of transpose
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			const float32x4_t r0 = vld1q_f32(&matSource.m[0][0]);
+			const float32x4_t r1 = vld1q_f32(&matSource.m[1][0]);
+			const float32x4_t r2 = vld1q_f32(&matSource.m[2][0]);
+			const float32x4_t r3 = vld1q_f32(&matSource.m[3][0]);
+
+			const float32x4x2_t z0 = vzipq_f32(r0, r2);
+			const float32x4x2_t z1 = vzipq_f32(r1, r3);
+
+			const float32x4x2_t o0 = vzipq_f32(z0.val[0], z1.val[0]);
+			const float32x4x2_t o1 = vzipq_f32(z0.val[1], z1.val[1]);
+
+			vst1q_f32(&m[0][0], o0.val[0]);
+			vst1q_f32(&m[1][0], o0.val[1]);
+			vst1q_f32(&m[2][0], o1.val[0]);
+			vst1q_f32(&m[3][0], o1.val[1]);
+			return *this;
+		}
+#endif
 		_11 = matSource._11;
 		_12 = matSource._21;
 		_13 = matSource._31;
@@ -341,6 +446,12 @@ public:
 
 	IC SelfRef transpose() // self transpose - slower
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			return transpose(*this);
+		}
+#endif
 		Self a;
 		a.set(*this);
 		transpose(a);
@@ -833,6 +944,25 @@ public:
 
 	ICF void transform_tiny(Tvector& dest, const Tvector& v) const // preferred to use
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			const float32x4_t m0 = vld1q_f32(&m[0][0]);
+			const float32x4_t m1 = vld1q_f32(&m[1][0]);
+			const float32x4_t m2 = vld1q_f32(&m[2][0]);
+			const float32x4_t m3 = vld1q_f32(&m[3][0]);
+
+			float32x4_t res = vmulq_n_f32(m0, v.x);
+			res = vfmaq_n_f32(res, m1, v.y);
+			res = vfmaq_n_f32(res, m2, v.z);
+			res = vaddq_f32(res, m3);
+
+			dest.x = vgetq_lane_f32(res, 0);
+			dest.y = vgetq_lane_f32(res, 1);
+			dest.z = vgetq_lane_f32(res, 2);
+			return;
+		}
+#endif
 		dest.x = v.x * _11 + v.y * _21 + v.z * _31 + _41;
 		dest.y = v.x * _12 + v.y * _22 + v.z * _32 + _42;
 		dest.z = v.x * _13 + v.y * _23 + v.z * _33 + _43;
@@ -853,6 +983,23 @@ public:
 
 	ICF void transform_dir(Tvector& dest, const Tvector& v) const // preferred to use
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			const float32x4_t m0 = vld1q_f32(&m[0][0]);
+			const float32x4_t m1 = vld1q_f32(&m[1][0]);
+			const float32x4_t m2 = vld1q_f32(&m[2][0]);
+
+			float32x4_t res = vmulq_n_f32(m0, v.x);
+			res = vfmaq_n_f32(res, m1, v.y);
+			res = vfmaq_n_f32(res, m2, v.z);
+
+			dest.x = vgetq_lane_f32(res, 0);
+			dest.y = vgetq_lane_f32(res, 1);
+			dest.z = vgetq_lane_f32(res, 2);
+			return;
+		}
+#endif
 		dest.x = v.x * _11 + v.y * _21 + v.z * _31;
 		dest.y = v.x * _12 + v.y * _22 + v.z * _32;
 		dest.z = v.x * _13 + v.y * _23 + v.z * _33;
@@ -860,6 +1007,30 @@ public:
 
 	IC void transform(Fvector4& dest, const Tvector& v) const // preferred to use
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			const float32x4_t m0 = vld1q_f32(&m[0][0]);
+			const float32x4_t m1 = vld1q_f32(&m[1][0]);
+			const float32x4_t m2 = vld1q_f32(&m[2][0]);
+			const float32x4_t m3 = vld1q_f32(&m[3][0]);
+
+			float32x4_t res = vmulq_n_f32(m0, v.x);
+			res = vfmaq_n_f32(res, m1, v.y);
+			res = vfmaq_n_f32(res, m2, v.z);
+			res = vaddq_f32(res, m3);
+
+			float w = vgetq_lane_f32(res, 3);
+			float iw = 1.0f / w;
+			float32x4_t scaled = vmulq_n_f32(res, iw);
+
+			dest.x = vgetq_lane_f32(scaled, 0);
+			dest.y = vgetq_lane_f32(scaled, 1);
+			dest.z = vgetq_lane_f32(scaled, 2);
+			dest.w = w;
+			return;
+		}
+#endif
 		dest.w = v.x * _14 + v.y * _24 + v.z * _34 + _44;
 		dest.x = (v.x * _11 + v.y * _21 + v.z * _31 + _41) / dest.w;
 		dest.y = (v.x * _12 + v.y * _22 + v.z * _32 + _42) / dest.w;
@@ -868,6 +1039,28 @@ public:
 
 	IC void transform(Tvector& dest, const Tvector& v) const // preferred to use
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			const float32x4_t m0 = vld1q_f32(&m[0][0]);
+			const float32x4_t m1 = vld1q_f32(&m[1][0]);
+			const float32x4_t m2 = vld1q_f32(&m[2][0]);
+			const float32x4_t m3 = vld1q_f32(&m[3][0]);
+
+			float32x4_t res = vmulq_n_f32(m0, v.x);
+			res = vfmaq_n_f32(res, m1, v.y);
+			res = vfmaq_n_f32(res, m2, v.z);
+			res = vaddq_f32(res, m3);
+
+			float iw = 1.0f / vgetq_lane_f32(res, 3);
+			res = vmulq_n_f32(res, iw);
+
+			dest.x = vgetq_lane_f32(res, 0);
+			dest.y = vgetq_lane_f32(res, 1);
+			dest.z = vgetq_lane_f32(res, 2);
+			return;
+		}
+#endif
 		T iw = 1.f / (v.x * _14 + v.y * _24 + v.z * _34 + _44);
 		dest.x = (v.x * _11 + v.y * _21 + v.z * _31 + _41) * iw;
 		dest.y = (v.x * _12 + v.y * _22 + v.z * _32 + _42) * iw;
@@ -876,6 +1069,23 @@ public:
 
 	IC void transform(Fvector4& dest, const Fvector4& v) const // preferred to use
 	{
+#if defined(__ARM_NEON)
+		if constexpr (std::is_same_v<T, float>)
+		{
+			const float32x4_t m0 = vld1q_f32(&m[0][0]);
+			const float32x4_t m1 = vld1q_f32(&m[1][0]);
+			const float32x4_t m2 = vld1q_f32(&m[2][0]);
+			const float32x4_t m3 = vld1q_f32(&m[3][0]);
+
+			float32x4_t res = vmulq_n_f32(m0, v.x);
+			res = vfmaq_n_f32(res, m1, v.y);
+			res = vfmaq_n_f32(res, m2, v.z);
+			res = vfmaq_n_f32(res, m3, v.w);
+
+			vst1q_f32(&dest.x, res);
+			return;
+		}
+#endif
 		dest.w = v.x * _14 + v.y * _24 + v.z * _34 + v.w * _44;
 		dest.x = v.x * _11 + v.y * _21 + v.z * _31 + v.w * _41;
 		dest.y = v.x * _12 + v.y * _22 + v.z * _32 + v.w * _42;
@@ -970,6 +1180,7 @@ public:
 		xyz.mul(-1.f);
 	}
 
+#if !defined(XRCORE_EXPORTS) && !defined(XRAY_NO_DEVICE_MATH)
 	IC SelfRef hud_to_world()
 	{
 		Device.hud_to_world(*this);
@@ -992,6 +1203,7 @@ public:
 		Device.hud_to_world(*this, proj);
 		return *this;
 	}
+#endif
 };
 
 typedef _matrix<float> Fmatrix;

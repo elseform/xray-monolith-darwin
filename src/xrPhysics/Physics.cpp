@@ -23,6 +23,9 @@ extern CPHWorld* ph_world;
 ///////////////////////////////////////////////////////////////////
 
 #include "ExtendedGeom.h"
+#ifdef __APPLE__
+#include "PHAiCollisionStats.h"
+#endif
 //union dInfBytes dInfinityValue = {{0,0,0x80,0x7f}};
 //PhysicsStepTimeCallback		*physics_step_time_callback				= 0;
 
@@ -287,14 +290,49 @@ void NearCallback(CPHObject* obj1, CPHObject* obj2, dGeomID o1, dGeomID o2)
 	PROF_EVENT("CollideDynamic", PROF_CAT(Physics));
 	CPHIsland* island1 = obj1->DActiveIsland();
 	CPHIsland* island2 = obj2->DActiveIsland();
+#ifdef __APPLE__
+	using namespace ph_ai_collision_stats;
+	const PairKind kind = enabled() ? pair_kind(obj1, obj2) : pair_other;
+	const auto count = [kind](Counter all, Counter character, Counter ai) {
+		add(all);
+		if (kind != pair_other && character != counter_count) add(character);
+		if (kind == pair_ai && ai != counter_count) add(ai);
+	};
+	count(near_total, char_near, ai_near);
+	if (!island1 || !island2)
+	{
+		count(near_skip_no_island, char_skip_no_island, counter_count);
+		return;
+	}
+#endif
 	obj2->near_callback(obj1);
+#ifdef __APPLE__
+	if (!island1->IsActive() || !island2->IsActive())
+	{
+		count(near_skip_inactive_island, char_skip_inactive_island, ai_skip_inactive_island);
+		return;
+	}
+#endif
 	int MAX_CONTACTS = -1;
-	if (!island1->CanMerge(island2, MAX_CONTACTS)) return;
+	if (!island1->CanMerge(island2, MAX_CONTACTS))
+	{
+#ifdef __APPLE__
+		count(near_skip_cannot_merge, char_skip_cannot_merge, ai_skip_cannot_merge);
+#endif
+		return;
+	}
 	if (CollideIntoGroup(o1, o2, ContactGroup, island1, MAX_CONTACTS) != 0)
 	{
+#ifdef __APPLE__
+		count(near_contacts, char_contacts, ai_contacts);
+#endif
 		obj1->MergeIsland(obj2);
 		if (!obj2->is_active())obj2->EnableObject(obj1);
 	}
+#ifdef __APPLE__
+	else
+		count(near_no_contacts, char_no_contacts, ai_no_contacts);
+#endif
 }
 
 void CollideStatic(dGeomID o2, CPHObject* obj2)

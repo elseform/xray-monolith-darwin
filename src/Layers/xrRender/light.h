@@ -78,6 +78,21 @@ public:
 
 	float virtual_size;
 
+#ifdef _EDITOR
+	u32 m_xform_frame;
+	Fmatrix m_xform;
+	struct
+	{
+		struct
+		{
+			Fmatrix view;
+			Fmatrix project;
+			Fmatrix combine;
+		} S;
+	} X;
+	void xform_calc();
+#endif
+
 #if (RENDER==R_R2) || (RENDER==R_R3) || (RENDER==R_R4)
 	float			falloff;			// precalc to make light equal to zero at light range
 	float	        attenuation0;		// Constant attenuation		

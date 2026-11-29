@@ -1,0 +1,38 @@
+Texture2D<float> s_depth;
+Texture2D<float4> s_motion;
+Texture2D<float4> s_position;
+Texture2D<float4> s_heat;
+uniform float4 temporal_jitter;
+
+#include "temporal_aux_common.h"
+
+struct temporal_hud_aux_out
+{
+	float4 position : SV_Target0;
+	float4 heat : SV_Target1;
+	float4 post_position : SV_Target2;
+	float depth : SV_Depth;
+};
+
+// Fresh current-frame auxiliaries. Position, heat and depth keep one foreground
+// sample for late HUD tests. Post effects read post_position: the same-class
+// sample closest to the output pixel centre, so foreground does not grow onto
+// sky. Never blend foreground position with background heat/depth, and never
+// retain a second history across a cut, resize, skipped frame, or scope switch.
+temporal_hud_aux_out main(float4 hpos : SV_Position, float2 uv : TEXCOORD0)
+{
+	TemporalAuxFootprint fp = temporal_sample_aux_footprint(s_depth, s_motion, uv, temporal_jitter.xy);
+	temporal_hud_aux_out result;
+	result.position = s_position.Load(int3(fp.selected, 0));
+	result.heat = s_heat.Load(int3(fp.selected, 0));
+	// Sample post_position at the unjittered output pixel's G-buffer texel so
+	// world depth never dilates inward onto HUD bevels (which would skip
+	// close weapon DOF and leave a sharp unblurred rim during ADS).
+	result.post_position = s_position.Load(int3(fp.post_center, 0));
+	// The depth only tests late HUD draws. The footprint brackets the output pixel
+	// center, so its farthest same-class depth is not in front of a surface plane
+	// there: coplanar no-zwrite screens (detector LCDs) pass LessEqual, where the
+	// nearest depth cut them along the slope. Occluders may lose one render pixel.
+	result.depth = fp.farthest;
+	return result;
+}

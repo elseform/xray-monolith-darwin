@@ -4,11 +4,19 @@
 #include "noise.h"
 
 #ifndef _EDITOR
+#ifndef __APPLE__
 #include <xmmintrin.h>
+#else
+#include <arm_neon.h>
+#endif
 
 __forceinline int iFloor_SSE(float const x)
 {
+#ifdef __APPLE__
+	return static_cast<int>(x);
+#else
 	return _mm_cvtt_ss2si(_mm_set_ss(x));
+#endif
 }
 #endif
 
@@ -51,6 +59,8 @@ void noise3Init()
 	int rnd;
 
 	srand(1);
+	// MSVC's rand() LCG seeded with 1, so the gradient table matches Windows on every libc
+	CRandom rng(1);
 
 	for (i = 0; i < B; i++)
 	{
@@ -58,7 +68,7 @@ void noise3Init()
 		{
 			for (j = 0; j < 3; j++)
 			{
-				rnd = rand();
+				rnd = rng.randI();
 				v[j] = float((rnd % (B + B)) - B) / B;
 			}
 			s = DOT(v, v);
@@ -74,7 +84,7 @@ void noise3Init()
 
 	for (i = B; i > 0; i -= 2)
 	{
-		rnd = rand();
+		rnd = rng.randI();
 		k = p[i];
 		p[i] = p[(j = rnd % B)];
 		p[j] = k;

@@ -3,11 +3,20 @@
 #include "resource.h"
 #include "log.h"
 #include "TimeUtils.h"
+#include <cerrno>
+#include <cstdio>
+#ifdef __APPLE__
+#include "darwin/mod_runtime.h"
+#endif
 
 #include "profiler.h"
 #include "string_concatenations.h"
 
 static xrLogger* theLogger = nullptr;
+#ifdef __APPLE__
+static HANDLE logWorker = nullptr;
+static std::atomic_bool logStopping{false};
+#endif
 XRCORE_API xr_queue <xrLogger::LogRecord>* xrLogger::logData;
 
 xr_string FormatString(LPCSTR fmt, ...)
@@ -24,8 +33,52 @@ xr_string FormatString(LPCSTR fmt, ...)
 
 // Timestamp flag and helpers
 BOOL logTimestamps = FALSE;
-enum Console_mark;
+enum Console_mark : char
+{
+	no_mark = ' ',
+	mark0 = '~',
+	mark1 = '!',
+	mark2 = '@',
+	mark3 = '#',
+	mark4 = '$',
+	mark5 = '%',
+	mark6 = '^',
+	mark7 = '&',
+	mark8 = '*',
+	mark9 = '-',
+	mark10 = '+',
+	mark11 = '=',
+	mark12 = '/'
+};
+#if defined(__APPLE__) && defined(XRAY_NO_DEVICE_MATH)
+// Weak: the standalone Core build needs this copy, the engine (XR_IOConsole.cpp) supplies the real one.
+__attribute__((weak)) bool is_console_mark(Console_mark type)
+{
+	switch (type)
+	{
+	case no_mark:
+		return false;
+	case mark0:
+	case mark1:
+	case mark2:
+	case mark3:
+	case mark4:
+	case mark5:
+	case mark6:
+	case mark7:
+	case mark8:
+	case mark9:
+	case mark10:
+	case mark11:
+	case mark12:
+		return true;
+	}
+	return false;
+}
+
+#else
 extern bool is_console_mark(Console_mark type);
+#endif
 
 void Log(const char* s)
 {
@@ -147,6 +200,12 @@ void xrLogger::Msg(LPCSTR Msg, va_list argList)
 	if (MsgSize < 0)
 		return;
 
+	// MSVC's _vsnprintf returns -1 when the output is truncated, while the
+	// Darwin C99-compatible implementation returns the length that would have
+	// been written.  Clamp the reported length before terminating the fixed
+	// stack buffer; otherwise a long diagnostic writes past formattedMessage
+	// and trips the stack canary in the caller.
+	MsgSize = std::min(MsgSize, int(sizeof(formattedMessage) - 1));
 	formattedMessage[MsgSize] = 0;
 
 	{
@@ -196,12 +255,19 @@ void xrLogger::SimpleMessage(LPCSTR Message, u32 MessageSize /*= 0*/)
 		msgToLog = c + "[" + timeInHMSMMM() + "] " + t;
 	}
 
-	xrCriticalSectionGuard guard(&logDataGuard);
-	if (bIsAlive)
 	{
+		xrCriticalSectionGuard guard(&logDataGuard);
+		if (!bIsAlive)
+			return;
 		logData->emplace(LogRecord(msgToLog.c_str(), (u32)msgToLog.size()));
+#ifndef __APPLE__
 		UnpauseLogging();
+#endif
 	}
+#ifdef __APPLE__
+	// Immediate logging takes logFlushGuard before logDataGuard; do not invert it.
+	UnpauseLogging();
+#endif
 	
 }
 
@@ -237,7 +303,12 @@ void xrLogger::InitLog()
 	{
 		theLogger = new xrLogger;
 		xrLogger::logData = new xr_queue <xrLogger::LogRecord>;
+#ifdef __APPLE__
+		logStopping = false;
+		logWorker = thread_spawn_ex(LogThreadEntryStartup, "X-Ray Log Thread", 0, nullptr);
+#else
 		thread_spawn(LogThreadEntryStartup, "X-Ray Log Thread", 0, nullptr);
+#endif
 	}	
 }
 
@@ -257,6 +328,19 @@ void xrLogger::FlushLog()
 	theLogger->bFlushRequested = true;
 	theLogger->UnpauseLogging();
 }
+
+#ifdef __APPLE__
+void xrLogger::FlushLogForExit()
+{
+	if (theLogger == nullptr)
+		return;
+	// Serialize with the worker, including records it has popped but not written.
+	// The critical section is recursive, so a fatal log callback can flush too.
+	xrCriticalSectionGuard guard(&theLogger->logFlushGuard);
+	theLogger->InternalPrintAllRecords();
+	theLogger->InternalFlushLog();
+}
+#endif
 
 void xrLogger::SetImmediateMode(bool enable)
 {
@@ -288,8 +372,22 @@ void xrLogger::RemoveLogCallback(LogCallback logCb)
 
 void xrLogger::InternalCloseLog()
 {
+#ifdef __APPLE__
+	if (logStopping.exchange(true))
+		return;
+	// Keep the event and writer alive until the worker has finished using them.
+	{
+		xrCriticalSectionGuard guard(&logDataGuard);
+		bIsAlive = false;
+	}
+	SetEvent(hLogThread);
+	WaitForSingleObject(logWorker, INFINITE);
+	CloseHandle(logWorker);
+	logWorker = nullptr;
+#else
 	SimpleMessage("[xrLogger] InternalCloseLog called, terminating thread");
 	bIsAlive = false;
+#endif
 
 	InternalPrintAllRecords();
 	InternalFlushLog();
@@ -300,7 +398,12 @@ void xrLogger::InternalCloseLog()
 	if (tempCopy != nullptr)
 		FS.w_close(tempCopy);
 
+#ifdef __APPLE__
+	CloseHandle(hLogThread);
+	hLogThread = nullptr;
+#else
 	UnpauseLogging();
+#endif
 }
 
 xrLogger::xrLogger()
@@ -319,26 +422,38 @@ xrLogger::~xrLogger()
 
 void xrLogger::InternalOpenLogFile()
 {
-	// IXRay format
-	/*string256 CurrentDate;
-	string256 CurrentTime;
-	Time time;
-	xr_strconcat(CurrentDate, time.GetYearString().c_str(), ".", time.GetMonthString().c_str(), ".", time.GetDayString().c_str());
-	xr_strconcat(CurrentTime, time.GetHoursString().c_str(), ".", time.GetMinutesString().c_str(), ".", time.GetSecondsString().c_str());
-	xr_strconcat(logFileName, Core.ApplicationName, "-", CurrentDate, "-", CurrentTime, "-", Core.UserName, ".log");*/
-
-	// Vanilla
-	xr_strconcat(logFileName, Core.ApplicationName, "_", Core.UserName, ".log");
-
-	//Alun: Backup existing log
-	xr_string backup_logFName = EFS.ChangeFileExt(logFileName, ".bkp");
-	FS.file_rename(logFileName, backup_logFName.c_str(), true);
-	//-Alun
-
-	if (FS.path_exist("$logs$"))
+#ifdef __APPLE__
+	const char* platform = "darwin";
+#else
+	const char* platform = "wine";
+#endif
+	const xr_string timestamp = getCurrentTimeStamp("%Y-%m-%d_%H-%M-%S");
+	for (unsigned int collision = 0; ; ++collision)
 	{
-		FS.update_path(logFileName, "$logs$", logFileName);
+		const xr_string suffix = collision ? FormatString("-%u", collision) : xr_string();
+		xr_sprintf(logFileName, "%s-%s%s-%s_%s.log", platform, timestamp.c_str(),
+			suffix.c_str(), Core.ApplicationName, Core.UserName);
+		if (FS.path_exist("$logs$"))
+			FS.update_path(logFileName, "$logs$", logFileName);
+		// Match w_open's spelling before reserving the path, even on case-sensitive volumes.
+		xr_strlwr(logFileName);
+#ifdef __APPLE__
+		const std::string output = xr_mod_write_path(logFileName);
+		const char* outputName = output.c_str();
+#else
+		const char* outputName = logFileName;
+#endif
+		VerifyPath(outputName);
+		// Exclusive creation also protects simultaneous launches sharing the logs directory.
+		FILE* reservation = fopen(xr_native_path(outputName), "wbx");
+		if (reservation)
+		{
+			CHECK_OR_EXIT(fclose(reservation) == 0, "Can't close reserved log file");
+			break;
+		}
+		CHECK_OR_EXIT(errno == EEXIST, "Can't create log file");
 	}
+
 	logFile = FS.w_open(logFileName);
 	CHECK_OR_EXIT(logFile, "Can't create log file");
 }
@@ -408,6 +523,9 @@ void xrLogger::InternalPrintRecord()
 
 void xrLogger::InternalPrintAllRecords()
 {
+#ifdef __APPLE__
+	xrCriticalSectionGuard writerGuard(&logFlushGuard);
+#endif
 	while (true)
 	{
 		{
@@ -432,11 +550,16 @@ void xrLogger::LogThreadEntry()
 
 	while (true)
 	{
+#ifdef __APPLE__
+		if (logStopping)
+			return;
+#else
 		if (!bIsAlive)
 		{
 			CloseHandle(hLogThread);
 			return;
 		}
+#endif
 		
 		WaitForSingleObject(hLogThread, INFINITE);
 		{

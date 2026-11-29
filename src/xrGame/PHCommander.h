@@ -58,6 +58,7 @@ class CPHCall
 {
 	CPHAction* m_action;
 	CPHCondition* m_condition;
+	bool b_removed;
 public:
 	CPHCall(CPHCondition* condition, CPHAction* action);
 	~CPHCall();
@@ -65,6 +66,8 @@ public:
 	bool obsolete();
 	bool equal(CPHReqComparerV* cmp_condition, CPHReqComparerV* cmp_action);
 	bool is_any(CPHReqComparerV* v);
+	bool is_removed() const { return b_removed; }
+	void mark_removed() { b_removed = true; }
 #ifdef DEBUG
 const CPHAction		*action							()const{	return m_action;	}
 const CPHCondition	*condition						()const{	return m_condition;	}
@@ -80,6 +83,7 @@ class CPHCommander :
 	PHCALL_STORAGE m_calls;
 	PHCALL_STORAGE m_calls_as_add_buffer;
 	PHCALL_STORAGE m_calls_as_remove_buffer;
+	u32 m_update_depth = 0;
 public:
 	~CPHCommander();
 

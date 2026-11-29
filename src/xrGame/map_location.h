@@ -116,7 +116,7 @@ public:
 	const Fvector2& GetPosition() { return m_cached.m_Position; }
 
 	u16 ObjectID() { return m_objectID; }
-	virtual LPCSTR CurrentSpotType() { return spot_type; }
+	virtual LPCSTR CurrentSpotType() { return spot_type.c_str(); }
 	virtual bool Update();
 	Fvector GetLastPosition() { return m_position_global; };
 	bool Serializable() const { return !!m_flags.test(eSerailizable); }
@@ -128,7 +128,7 @@ public:
 	shared_str m_owner_task_id;
 
 	void LoadSpot(LPCSTR type, bool bReload);
-	LPCSTR spot_type;
+	shared_str spot_type; // owned: the constructor argument can be a temporary or a script string
 
 #ifdef DEBUG
 	virtual void			Dump							(){};

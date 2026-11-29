@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#endif
 
 #include "imgui_base.h"
 #include "imgui_helper.h"
@@ -232,9 +235,14 @@ namespace xr_imgui
         ImGuiIO& io = ImGui::GetIO();
         if (!io.WantTextInput) return;
 
+#ifdef __APPLE__
+        // The window layer already delivers UTF-16 code units, not code-page bytes.
+        io.AddInputCharacter((unsigned int)param);
+#else
         wchar_t wch = 0;
         ::MultiByteToWideChar(keyboard_code_page, MB_PRECOMPOSED, (char*)&param, 1, &wch, 1);
         io.AddInputCharacter(wch);
+#endif
     }
 
     void ide::EnableInput(bool bInput)

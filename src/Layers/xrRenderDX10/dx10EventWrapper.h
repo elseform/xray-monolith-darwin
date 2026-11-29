@@ -13,8 +13,10 @@ enum dx10_marker_color : u32
 };
 
 // Each scope is also a profiler zone of the same name
-#define PIX_EVENT(Name) PROF_EVENT(#Name, PROF_CAT(Rendering)); dxPixEventWrapper pixEvent##Name(L#Name)
-#define PIX_EVENT_C(Name, Color) PROF_EVENT(#Name, PROF_CAT(Rendering)); dxPixEventWrapper pixEvent##Name(L#Name, Color)
+#define XR_PIX_WIDEN2(s) L##s
+#define XR_PIX_WIDEN(x) XR_PIX_WIDEN2(#x)
+#define PIX_EVENT(Name) PROF_EVENT(#Name, PROF_CAT(Rendering)); dxPixEventWrapper pixEvent##Name(XR_PIX_WIDEN(Name))
+#define PIX_EVENT_C(Name, Color) PROF_EVENT(#Name, PROF_CAT(Rendering)); dxPixEventWrapper pixEvent##Name(XR_PIX_WIDEN(Name), Color)
 
 void dx10_annotate_frame();
 

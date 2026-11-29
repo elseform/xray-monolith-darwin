@@ -160,18 +160,26 @@ void CRenderTarget::accum_spot(light* L)
 		// Constants
 		float att_R = L->range * .95f;
 		float att_factor = 1.f / (att_R * att_R);
-		RCache.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, att_factor);
-		RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
-		RCache.set_c("m_texgen", m_Texgen);
-		RCache.set_c("m_texgen_J", m_Texgen_J);
-		RCache.set_c("m_shadow", m_Shadow);
-		RCache.set_ca("m_lmap", 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
-		RCache.set_ca("m_lmap", 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
+		static const shared_str str_Ldynamic_pos("Ldynamic_pos");
+		static const shared_str str_Ldynamic_color("Ldynamic_color");
+		static const shared_str str_m_texgen("m_texgen");
+		static const shared_str str_m_texgen_J("m_texgen_J");
+		static const shared_str str_m_shadow("m_shadow");
+		static const shared_str str_m_lmap("m_lmap");
+		static const shared_str str_sss_id("sss_id");
+
+		RCache.set_c(str_Ldynamic_pos, L_pos.x, L_pos.y, L_pos.z, att_factor);
+		RCache.set_c(str_Ldynamic_color, L_clr.x, L_clr.y, L_clr.z, L_spec);
+		RCache.set_c(str_m_texgen, m_Texgen);
+		RCache.set_c(str_m_texgen_J, m_Texgen_J);
+		RCache.set_c(str_m_shadow, m_Shadow);
+		RCache.set_ca(str_m_lmap, 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
+		RCache.set_ca(str_m_lmap, 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
 
 		if (!Device.m_SecondViewport.IsSVPFrame())
-			RCache.set_c("sss_id", L->sss_id);
+			RCache.set_c(str_sss_id, L->sss_id);
 		else
-			RCache.set_c("sss_id", -1);
+			RCache.set_c(str_sss_id, -1);
 
 		// Fetch4 : enable
 		//		if (RImplementation.o.HW_smap_FETCH4)	{
@@ -227,12 +235,14 @@ void CRenderTarget::accum_spot(light* L)
 	if (!RImplementation.o.fp16_blend)
 	{
 		if (!RImplementation.o.dx10_msaa)
-			u_setrt(rt_Accumulator,NULL,NULL, HW.pBaseZB);
+			u_setrt(rt_Accumulator,NULL,NULL, get_scene_zb());
 		else
 			u_setrt(rt_Accumulator,NULL,NULL, rt_MSAADepth->pZRT);
 		RCache.set_Element(s_accum_mask->E[SE_MASK_ACCUM_VOL]);
-		RCache.set_c("m_texgen", m_Texgen);
-		RCache.set_c("m_texgen_J", m_Texgen_J);
+		static const shared_str str_m_texgen("m_texgen");
+		static const shared_str str_m_texgen_J("m_texgen_J");
+		RCache.set_c(str_m_texgen, m_Texgen);
+		RCache.set_c(str_m_texgen_J, m_Texgen_J);
 		if (!RImplementation.o.dx10_msaa)
 		{
 			RCache.set_Stencil(TRUE, D3DCMP_EQUAL, dwLightMarkerID, 0xff, 0x00);
@@ -372,11 +382,16 @@ void CRenderTarget::accum_volumetric_lv(light* L)
 
 	RCache.set_ColorWriteEnable();
 	//Set constants
-	RCache.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, att_factor);
-	RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, -cos(L->cone * 0.5));
-	RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L->get_LOD());
+	static const shared_str str_Ldynamic_pos("Ldynamic_pos");
+	static const shared_str str_Ldynamic_dir("Ldynamic_dir");
+	static const shared_str str_Ldynamic_color("Ldynamic_color");
+	static const shared_str str_m_shadow("m_shadow");
 
-	RCache.set_c("m_shadow", m_Shadow);
+	RCache.set_c(str_Ldynamic_pos, L_pos.x, L_pos.y, L_pos.z, att_factor);
+	RCache.set_c(str_Ldynamic_dir, L_dir.x, L_dir.y, L_dir.z, -cos(L->cone * 0.5));
+	RCache.set_c(str_Ldynamic_color, L_clr.x, L_clr.y, L_clr.z, L->get_LOD());
+
+	RCache.set_c(str_m_shadow, m_Shadow);
 
 	//Render, no IB/VB - geometry in VS
 	draw_volume(L);
@@ -651,16 +666,23 @@ void CRenderTarget::accum_volumetric(light* L)
 		// Constants
 		float att_R = L->m_volumetric_distance * L->range * .95f;
 		float att_factor = 1.f / (att_R * att_R);
-		RCache.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, att_factor);
-		RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
+		static const shared_str str_Ldynamic_pos("Ldynamic_pos");
+		static const shared_str str_Ldynamic_color("Ldynamic_color");
+		static const shared_str str_m_shadow("m_shadow");
+		static const shared_str str_m_lmap("m_lmap");
+		static const shared_str str_vMinBounds("vMinBounds");
+		static const shared_str str_vMaxBounds("vMaxBounds");
+
+		RCache.set_c(str_Ldynamic_pos, L_pos.x, L_pos.y, L_pos.z, att_factor);
+		RCache.set_c(str_Ldynamic_color, L_clr.x, L_clr.y, L_clr.z, L_spec);
 		//RCache.set_c("m_texgen", m_Texgen);
 		//RCache.set_c("m_texgen_J", m_Texgen_J);
-		RCache.set_c("m_shadow", m_Shadow);
-		RCache.set_ca("m_lmap", 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
-		RCache.set_ca("m_lmap", 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
-		RCache.set_c("vMinBounds", aabb.x1, aabb.y1, aabb.z1, 0);
+		RCache.set_c(str_m_shadow, m_Shadow);
+		RCache.set_ca(str_m_lmap, 0, m_Lmap._11, m_Lmap._21, m_Lmap._31, m_Lmap._41);
+		RCache.set_ca(str_m_lmap, 1, m_Lmap._12, m_Lmap._22, m_Lmap._32, m_Lmap._42);
+		RCache.set_c(str_vMinBounds, aabb.x1, aabb.y1, aabb.z1, 0);
 		//	Increase camera-space aabb z size to compensate decrease of slices number
-		RCache.set_c("vMaxBounds", aabb.x2, aabb.y2, aabb.z1 + (aabb.z2 - aabb.z1) / fQuality, 0);
+		RCache.set_c(str_vMaxBounds, aabb.x2, aabb.y2, aabb.z1 + (aabb.z2 - aabb.z1) / fQuality, 0);
 
 		//	Set up user clip planes
 		{

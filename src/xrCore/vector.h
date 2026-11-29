@@ -16,34 +16,35 @@
 #endif
 
 // Select platform
-#ifdef _MSC_VER
+#ifndef __BORLANDC__
 #define M_VISUAL
-#endif
-#ifdef __BORLANDC__
+#else
 #define M_BORLAND
 #endif
 
+#include <numbers>
+
 // Constants
 #ifdef M_VISUAL
-const float EPS_S = 0.0000001f;
-const float EPS = 0.0000100f;
-const float EPS_L = 0.0010000f;
+constexpr float EPS_S = 0.0000001f;
+constexpr float EPS = 0.0000100f;
+constexpr float EPS_L = 0.0010000f;
 
 #undef M_SQRT1_2
-const float M_SQRT1_2 = 0.7071067811865475244008443621048f; //490;
+constexpr float M_SQRT1_2 = 1.0f / std::numbers::sqrt2_v<float>;
 
-const float M_PI = 3.1415926535897932384626433832795f;
-const float PI = 3.1415926535897932384626433832795f;
-const float PI_MUL_2 = 6.2831853071795864769252867665590f;
-const float PI_MUL_3 = 9.4247779607693797153879301498385f;
-const float PI_MUL_4 = 12.566370614359172953850573533118f;
-const float PI_MUL_6 = 18.849555921538759430775860299677f;
-const float PI_MUL_8 = 25.132741228718345907701147066236f;
-const float PI_DIV_2 = 1.5707963267948966192313216916398f;
-const float PI_DIV_3 = 1.0471975511965977461542144610932f;
-const float PI_DIV_4 = 0.7853981633974483096156608458199f;
-const float PI_DIV_6 = 0.5235987755982988730771072305466f;
-const float PI_DIV_8 = 0.3926990816987241548078304229099f;
+constexpr float M_PI = std::numbers::pi_v<float>;
+constexpr float PI = std::numbers::pi_v<float>;
+constexpr float PI_MUL_2 = std::numbers::pi_v<float> * 2.0f;
+constexpr float PI_MUL_3 = std::numbers::pi_v<float> * 3.0f;
+constexpr float PI_MUL_4 = std::numbers::pi_v<float> * 4.0f;
+constexpr float PI_MUL_6 = std::numbers::pi_v<float> * 6.0f;
+constexpr float PI_MUL_8 = std::numbers::pi_v<float> * 8.0f;
+constexpr float PI_DIV_2 = std::numbers::pi_v<float> / 2.0f;
+constexpr float PI_DIV_3 = std::numbers::pi_v<float> / 3.0f;
+constexpr float PI_DIV_4 = std::numbers::pi_v<float> / 4.0f;
+constexpr float PI_DIV_6 = std::numbers::pi_v<float> / 6.0f;
+constexpr float PI_DIV_8 = std::numbers::pi_v<float> / 8.0f;
 
 
 #endif
@@ -69,7 +70,7 @@ const float PI_DIV_8 = 0.3926990816987241548078304229099f;
 
 
 // Define types and namespaces (CPU & FPU)
-#include "_types.h"
+#include "xr_types.h"
 #include "_math.h"
 #include "_bitwise.h"
 #include "_std_extensions.h"
@@ -85,16 +86,16 @@ IC BOOL dis_zero(double val, double cmp = EPS_S) { return _abs(val) < cmp; }
 namespace implement
 {
 	template <class T>
-	ICF T deg2rad(T val) { return (val * T(M_PI) / T(180)); };
+	ICF constexpr T deg2rad(T val) { return (val * T(M_PI) / T(180)); };
 
 	template <class T>
-	ICF T rad2deg(T val) { return (val * T(180) / T(M_PI)); };
+	ICF constexpr T rad2deg(T val) { return (val * T(180) / T(M_PI)); };
 };
 
-ICF float deg2rad(float val) { return implement::deg2rad(val); }
-ICF double deg2rad(double val) { return implement::deg2rad(val); }
-ICF float rad2deg(float val) { return implement::rad2deg(val); }
-ICF double rad2deg(double val) { return implement::rad2deg(val); }
+ICF constexpr float deg2rad(float val) { return implement::deg2rad(val); }
+ICF constexpr double deg2rad(double val) { return implement::deg2rad(val); }
+ICF constexpr float rad2deg(float val) { return implement::rad2deg(val); }
+ICF constexpr double rad2deg(double val) { return implement::rad2deg(val); }
 
 // clamping/snapping
 template <class T>

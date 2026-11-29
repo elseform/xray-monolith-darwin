@@ -998,7 +998,7 @@ void CKinematicsAnimated::LL_BoneMatrixBuild(u16 bone_id, CBoneInstance& bi, con
 	Fmatrix RES;
 	RES.mk_xform(Result.Q, Result.T);
 	
-	if (LL_GetBoneVisible(bone_id))
+	if (LL_GetBoneVisible(bone_id)) [[likely]]
 	{
 		bi.mTransform.mul_43(*parent, RES);
 		bi.mTransformHidden.set(bi.mTransform);

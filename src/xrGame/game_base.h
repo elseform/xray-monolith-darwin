@@ -103,7 +103,7 @@ struct game_PlayerState
 	//if account_info == NULL then constructor call load_account method.
 	//so it MUST be use ONLY for local_player !
 	explicit game_PlayerState(NET_Packet* account_info);
-	~game_PlayerState();
+	virtual ~game_PlayerState();
 
 	virtual void clear();
 	bool testFlag(u16 f) const;

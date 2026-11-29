@@ -827,6 +827,8 @@ BOOL CAI_Stalker::net_Spawn(CSE_Abstract* DC)
 
 void CAI_Stalker::net_Destroy()
 {
+	// Inherited teardown deletes the ragdoll shell and its borrowed weapon shapes.
+	m_pPhysics_support->on_shell_destroy();
 #ifdef HOLDERCUSTOM_NEW
 	detach_Holder();
 #endif
@@ -1356,6 +1358,8 @@ void CAI_Stalker::net_Relcase(CObject* O)
 
     if (m_best_item_to_kill && m_best_item_to_kill->object_id() == O->ID())
         m_best_item_to_kill = nullptr;
+
+	m_pPhysics_support->on_child_detached(O);
 
 	if (!g_Alive())
 		return;    

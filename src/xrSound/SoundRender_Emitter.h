@@ -128,6 +128,6 @@ public:
 	virtual u32 play_time();
 
 	CSoundRender_Emitter();
-	~CSoundRender_Emitter();
+	virtual ~CSoundRender_Emitter();
 };
 #endif

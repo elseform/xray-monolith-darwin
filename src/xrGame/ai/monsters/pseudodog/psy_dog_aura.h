@@ -24,6 +24,9 @@ class CActor;
 
 class CPsyDogAura : public CPPEffectorCustomController<CPPEffectorPsyDogAura>
 {
+public:
+	virtual ~CPsyDogAura() = default;
+private:
 	CPsyDog* m_object;
 	CActor* m_actor;
 

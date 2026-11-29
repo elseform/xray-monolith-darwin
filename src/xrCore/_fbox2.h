@@ -1,6 +1,8 @@
 #ifndef __FBOX2
 #define __FBOX2
 
+#include <bit>
+
 template <class T>
 class _box2
 {
@@ -253,6 +255,7 @@ public:
 	};
 
 	IC u32& IR(T& x) { return (u32&)x; }
+	IC static u32 as_u32(T x) { return std::bit_cast<u32>(static_cast<float>(x)); }
 	IC BOOL Pick2(const Tvector& origin, const Tvector& dir, Tvector& coord)
 	{
 		BOOL Inside = TRUE;
@@ -265,13 +268,13 @@ public:
 			{
 				coord[0] = min[0];
 				Inside = FALSE;
-				if (IR(dir[0])) MaxT[0] = (min[0] - origin[0]) / dir[0]; // Calculate T distances to candidate planes
+				if (as_u32(dir[0])) MaxT[0] = (min[0] - origin[0]) / dir[0]; // Calculate T distances to candidate planes
 			}
 			else if (origin[0] > max[0])
 			{
 				coord[0] = max[0];
 				Inside = FALSE;
-				if (IR(dir[0])) MaxT[0] = (max[0] - origin[0]) / dir[0]; // Calculate T distances to candidate planes
+				if (as_u32(dir[0])) MaxT[0] = (max[0] - origin[0]) / dir[0]; // Calculate T distances to candidate planes
 			}
 		}
 		{
@@ -279,13 +282,13 @@ public:
 			{
 				coord[1] = min[1];
 				Inside = FALSE;
-				if (IR(dir[1])) MaxT[1] = (min[1] - origin[1]) / dir[1]; // Calculate T distances to candidate planes
+				if (as_u32(dir[1])) MaxT[1] = (min[1] - origin[1]) / dir[1]; // Calculate T distances to candidate planes
 			}
 			else if (origin[1] > max[1])
 			{
 				coord[1] = max[1];
 				Inside = FALSE;
-				if (IR(dir[1])) MaxT[1] = (max[1] - origin[1]) / dir[1]; // Calculate T distances to candidate planes
+				if (as_u32(dir[1])) MaxT[1] = (max[1] - origin[1]) / dir[1]; // Calculate T distances to candidate planes
 			}
 		}
 
@@ -301,7 +304,7 @@ public:
 		if (MaxT[1] > MaxT[0]) WhichPlane = 1;
 
 		// Check final candidate actually inside box
-		if (IR(MaxT[WhichPlane]) & 0x80000000) return false;
+		if (as_u32(MaxT[WhichPlane]) & 0x80000000) return false;
 
 		if (0 == WhichPlane)
 		{

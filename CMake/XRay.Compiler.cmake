@@ -1,0 +1,66 @@
+include_guard()
+
+# Setup and enforce language standards
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+set(CMAKE_C_STANDARD 17)
+set(CMAKE_C_STANDARD_REQUIRED True)
+
+message(STATUS "        C++${CMAKE_CXX_STANDARD}: ${CMAKE_CXX_COMPILER_ID}")
+message(STATUS "          C${CMAKE_C_STANDARD}: ${CMAKE_C_COMPILER_ID}")
+
+# Setup global compiler definitions
+include(XRay.Compiler.Definitions)
+
+# Configure toolchain-specific settings (the CMake build is Apple Clang only)
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES Clang)
+  message(FATAL_ERROR "The CMake build requires Clang; Windows builds use src/engine-vs2022.sln")
+endif()
+include(XRay.Compiler.Clang)
+
+# Append X-Ray compiler flags
+string(JOIN " " CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS} ${XRAY_COMPILER_FLAGS})
+string(JOIN " " CMAKE_CXX_FLAGS_DEBUG ${CMAKE_CXX_FLAGS_DEBUG} ${XRAY_COMPILER_FLAGS_DEBUG})
+string(JOIN " " CMAKE_CXX_FLAGS_RELEASE ${CMAKE_CXX_FLAGS_RELEASE} ${XRAY_COMPILER_FLAGS_RELEASE})
+string(JOIN " " CMAKE_CXX_FLAGS_RELWITHDEBINFO ${CMAKE_CXX_FLAGS_RELWITHDEBINFO} ${XRAY_COMPILER_FLAGS_RELEASE})
+
+string(JOIN " " CMAKE_C_FLAGS ${CMAKE_C_FLAGS} ${XRAY_COMPILER_FLAGS})
+string(JOIN " " CMAKE_C_FLAGS_DEBUG ${CMAKE_C_FLAGS_DEBUG} ${XRAY_COMPILER_FLAGS_DEBUG})
+string(JOIN " " CMAKE_C_FLAGS_RELEASE ${CMAKE_C_FLAGS_RELEASE} ${XRAY_COMPILER_FLAGS_RELEASE})
+string(JOIN " " CMAKE_C_FLAGS_RELWITHDEBINFO ${CMAKE_C_FLAGS_RELWITHDEBINFO} ${XRAY_COMPILER_FLAGS_RELEASE})
+
+# Setup Verified configuration
+set(CMAKE_CXX_FLAGS_VERIFIED ${CMAKE_CXX_FLAGS_DEBUG})
+set(CMAKE_C_FLAGS_VERIFIED ${CMAKE_C_FLAGS_DEBUG})
+
+string(REPLACE "-fexceptions" "-fno-exceptions" CMAKE_CXX_FLAGS_VERIFIED "${CMAKE_CXX_FLAGS_VERIFIED}")
+string(REPLACE "-fexceptions" "-fno-exceptions" CMAKE_C_FLAGS_VERIFIED "${CMAKE_C_FLAGS_VERIFIED}")
+set(CMAKE_CXX_FLAGS_VERIFIED "${CMAKE_CXX_FLAGS_VERIFIED} -DNDEBUG -DUSE_VERIFY_IN_RELEASE")
+set(CMAKE_C_FLAGS_VERIFIED "${CMAKE_C_FLAGS_VERIFIED} -DNDEBUG -DUSE_VERIFY_IN_RELEASE")
+
+# Setup Profiled configuration
+set(CMAKE_CXX_FLAGS_PROFILED ${CMAKE_CXX_FLAGS_RELEASE})
+set(CMAKE_C_FLAGS_PROFILED ${CMAKE_C_FLAGS_RELEASE})
+
+set(CMAKE_CXX_FLAGS_PROFILED "${CMAKE_CXX_FLAGS_PROFILED} -DXRCORE_PROFILER=1")
+set(CMAKE_C_FLAGS_PROFILED "${CMAKE_C_FLAGS_PROFILED} -DXRCORE_PROFILER=1")
+
+# Print compile flags
+message(DEBUG)
+message(DEBUG "C++ Flags:")
+message(DEBUG "        Global: ${CMAKE_CXX_FLAGS}")
+message(DEBUG "         Debug: ${CMAKE_CXX_FLAGS_DEBUG}")
+message(DEBUG "      Verified: ${CMAKE_CXX_FLAGS_VERIFIED}")
+message(DEBUG "      Profiled: ${CMAKE_CXX_FLAGS_PROFILED}")
+message(DEBUG "       Release: ${CMAKE_CXX_FLAGS_RELEASE}")
+message(DEBUG "RelWithDebInfo: ${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
+
+message(DEBUG)
+message(DEBUG "C Flags:")
+message(DEBUG "        Global: ${CMAKE_CXX_FLAGS}")
+message(DEBUG "         Debug: ${CMAKE_CXX_FLAGS_DEBUG}")
+message(DEBUG "      Verified: ${CMAKE_CXX_FLAGS_VERIFIED}")
+message(DEBUG "      Profiled: ${CMAKE_CXX_FLAGS_PROFILED}")
+message(DEBUG "       Release: ${CMAKE_CXX_FLAGS_RELEASE}")
+message(DEBUG "RelWithDebInfo: ${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")

@@ -128,12 +128,12 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("team", &CScriptGameObject::Team)
 		.def("squad", &CScriptGameObject::Squad)
 		.def("group", &CScriptGameObject::Group)
-		.def("change_team", SAFE_WRAP((void (CScriptGameObject::*)(u8, u8, u8))(&CScriptGameObject::ChangeTeam)))
+		.def("change_team", SAFE_WRAP(static_cast<void (CScriptGameObject::*)(u8, u8, u8)>(&CScriptGameObject::ChangeTeam)))
 		.def("set_visual_memory_enabled", SAFE_WRAP(&CScriptGameObject::SetVisualMemoryEnabled))
 		.def("kill", SAFE_WRAP(&CScriptGameObject::Kill))
 		.def("hit", SAFE_WRAP(&CScriptGameObject::Hit))
-		.def("play_cycle", SAFE_WRAP((void (CScriptGameObject::*)(LPCSTR))(&CScriptGameObject::play_cycle)))
-		.def("play_cycle", SAFE_WRAP((void (CScriptGameObject::*)(LPCSTR, bool))(&CScriptGameObject::play_cycle)))
+		.def("play_cycle", SAFE_WRAP(static_cast<void (CScriptGameObject::*)(LPCSTR)>(&CScriptGameObject::play_cycle)))
+		.def("play_cycle", SAFE_WRAP(static_cast<void (CScriptGameObject::*)(LPCSTR, bool)>(&CScriptGameObject::play_cycle)))
 		.def("fov", &CScriptGameObject::GetFOV)
 		.def("range", &CScriptGameObject::GetRange)
 		.def("relation", SAFE_WRAP(&CScriptGameObject::GetRelationType))
@@ -156,8 +156,8 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("command", SAFE_WRAP(&CScriptGameObject::AddAction))
 		.def("action", SAFE_WRAP(&CScriptGameObject::GetCurrentAction), adopt<result>())
 		.def("object_count", SAFE_WRAP(&CScriptGameObject::GetInventoryObjectCount))
-		.def("object", SAFE_WRAP((CScriptGameObject *(CScriptGameObject::*)(LPCSTR))(&CScriptGameObject::GetObjectByName)))
-		.def("object", SAFE_WRAP((CScriptGameObject *(CScriptGameObject::*)(int))(&CScriptGameObject::GetObjectByIndex)))
+		.def("object", SAFE_WRAP(static_cast<CScriptGameObject *(CScriptGameObject::*)(LPCSTR) const>(&CScriptGameObject::GetObjectByName)))
+		.def("object", SAFE_WRAP(static_cast<CScriptGameObject *(CScriptGameObject::*)(int) const>(&CScriptGameObject::GetObjectByIndex)))
 		.def("object_id", SAFE_WRAP(&CScriptGameObject::GetObjectById))
 		.def("active_item", SAFE_WRAP(&CScriptGameObject::GetActiveItem))
 
@@ -165,12 +165,12 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		     SAFE_WRAP((void (CScriptGameObject::*)(GameObject::ECallbackType, const ::luabind::functor<void>&))(&CScriptGameObject
 		     ::SetCallback)))
 		.def("set_callback",
-		     SAFE_WRAP((void (CScriptGameObject::*)(GameObject::ECallbackType, const ::luabind::functor<void>&,
-		                                  const ::luabind::object&))(&CScriptGameObject::SetCallback)))
-		.def("set_callback", SAFE_WRAP((void (CScriptGameObject::*)(GameObject::ECallbackType))(&CScriptGameObject::SetCallback)))
+		     SAFE_WRAP(static_cast<void (CScriptGameObject::*)(GameObject::ECallbackType, const ::luabind::functor<void>&,
+		                                  const ::luabind::object&)>(&CScriptGameObject::SetCallback)))
+		.def("set_callback", SAFE_WRAP(static_cast<void (CScriptGameObject::*)(GameObject::ECallbackType)>(&CScriptGameObject::SetCallback)))
 
 		.def("set_patrol_extrapolate_callback",
-		     SAFE_WRAP((void (CScriptGameObject::*)())(&CScriptGameObject::set_patrol_extrapolate_callback)))
+		     SAFE_WRAP(static_cast<void (CScriptGameObject::*)()>(&CScriptGameObject::set_patrol_extrapolate_callback)))
 		.def("set_patrol_extrapolate_callback",
 		     SAFE_WRAP((void (CScriptGameObject::*)(const ::luabind::functor<bool>&))(&CScriptGameObject::
 		     set_patrol_extrapolate_callback)))
@@ -178,9 +178,9 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		     SAFE_WRAP((void (CScriptGameObject::*)(const ::luabind::functor<bool>&, const ::luabind::object&))(&CScriptGameObject::
 		     set_patrol_extrapolate_callback)))
 
-		.def("set_enemy_callback", SAFE_WRAP((void (CScriptGameObject::*)())(&CScriptGameObject::set_enemy_callback)))
+		.def("set_enemy_callback", SAFE_WRAP(static_cast<void (CScriptGameObject::*)()>(&CScriptGameObject::set_enemy_callback)))
 		.def("set_enemy_callback",
-		     SAFE_WRAP((void (CScriptGameObject::*)(const ::luabind::functor<bool>&))(&CScriptGameObject::set_enemy_callback)))
+		     SAFE_WRAP(static_cast<void (CScriptGameObject::*)(const ::luabind::functor<bool>&)>(&CScriptGameObject::set_enemy_callback)))
 		.def("set_enemy_callback",
 		     SAFE_WRAP((void (CScriptGameObject::*)(const ::luabind::functor<bool>&, const ::luabind::object&))(&CScriptGameObject::
 		     set_enemy_callback)))
@@ -309,12 +309,12 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("detail_path_type", SAFE_WRAP(&CScriptGameObject::detail_path_type))
 
 		//
-		.def("set_desired_position", SAFE_WRAP((void (CScriptGameObject::*)())(&CScriptGameObject::set_desired_position)))
+		.def("set_desired_position", SAFE_WRAP(static_cast<void (CScriptGameObject::*)()>(&CScriptGameObject::set_desired_position)))
 		.def("set_desired_position",
-		     SAFE_WRAP((void (CScriptGameObject::*)(const Fvector*))(&CScriptGameObject::set_desired_position)))
-		.def("set_desired_direction", SAFE_WRAP((void (CScriptGameObject::*)())(&CScriptGameObject::set_desired_direction)))
+		     SAFE_WRAP(static_cast<void (CScriptGameObject::*)(const Fvector*)>(&CScriptGameObject::set_desired_position)))
+		.def("set_desired_direction", SAFE_WRAP(static_cast<void (CScriptGameObject::*)()>(&CScriptGameObject::set_desired_direction)))
 		.def("set_desired_direction",
-		     SAFE_WRAP((void (CScriptGameObject::*)(const Fvector*))(&CScriptGameObject::set_desired_direction)))
+		     SAFE_WRAP(static_cast<void (CScriptGameObject::*)(const Fvector*)>(&CScriptGameObject::set_desired_direction)))
 		.def("set_patrol_path", SAFE_WRAP(&CScriptGameObject::set_patrol_path))
 		.def("inactualize_patrol_path", SAFE_WRAP(&CScriptGameObject::inactualize_patrol_path))
 		.def("set_dest_level_vertex_id", SAFE_WRAP(&CScriptGameObject::set_dest_level_vertex_id))
@@ -322,9 +322,9 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("set_movement_selection_type", SAFE_WRAP(&CScriptGameObject::set_movement_selection_type))
 		.def("level_vertex_id", SAFE_WRAP(&CScriptGameObject::level_vertex_id))
 		.def("game_vertex_id", SAFE_WRAP(&CScriptGameObject::game_vertex_id))
-		.def("add_animation", SAFE_WRAP((void (CScriptGameObject::*)(LPCSTR, bool, bool))(&CScriptGameObject::add_animation)))
+		.def("add_animation", SAFE_WRAP(static_cast<void (CScriptGameObject::*)(LPCSTR, bool, bool)>(&CScriptGameObject::add_animation)))
 		.def("add_animation",
-		     SAFE_WRAP((void (CScriptGameObject::*)(LPCSTR, bool, Fvector, Fvector, bool))(&CScriptGameObject::add_animation)))
+		     SAFE_WRAP(static_cast<void (CScriptGameObject::*)(LPCSTR, bool, Fvector, Fvector, bool)>(&CScriptGameObject::add_animation)))
 		.def("clear_animations", SAFE_WRAP(&CScriptGameObject::clear_animations))
 		.def("animation_count", SAFE_WRAP(&CScriptGameObject::animation_count))
 		.def("animation_slot", SAFE_WRAP(&CScriptGameObject::animation_slot))
@@ -338,8 +338,8 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 
 		.def("eat", SAFE_WRAP(&CScriptGameObject::eat))
 
-		.def("extrapolate_length", SAFE_WRAP((float (CScriptGameObject::*)() const)(&CScriptGameObject::extrapolate_length)))
-		.def("extrapolate_length", SAFE_WRAP((void (CScriptGameObject::*)(float))(&CScriptGameObject::extrapolate_length)))
+		.def("extrapolate_length", SAFE_WRAP(static_cast<float (CScriptGameObject::*)() const>(&CScriptGameObject::extrapolate_length)))
+		.def("extrapolate_length", SAFE_WRAP(static_cast<void (CScriptGameObject::*)(float)>(&CScriptGameObject::extrapolate_length)))
 
 		.def("set_fov", SAFE_WRAP(&CScriptGameObject::set_fov))
 		.def("set_range", SAFE_WRAP(&CScriptGameObject::set_range))
@@ -429,17 +429,17 @@ class_<CScriptGameObject> script_register_game_object1(class_<CScriptGameObject>
 		.def("set_smart_cover_target_idle", SAFE_WRAP(&CScriptGameObject::set_smart_cover_target_idle))
 		.def("set_smart_cover_target_default", SAFE_WRAP(&CScriptGameObject::set_smart_cover_target_default))
 
-		.def("idle_min_time", SAFE_WRAP((void (CScriptGameObject::*)(float))(&CScriptGameObject::idle_min_time)))
-		.def("idle_min_time", SAFE_WRAP((float (CScriptGameObject::*)() const)(&CScriptGameObject::idle_min_time)))
+		.def("idle_min_time", SAFE_WRAP(static_cast<void (CScriptGameObject::*)(float)>(&CScriptGameObject::idle_min_time)))
+		.def("idle_min_time", SAFE_WRAP(static_cast<float const (CScriptGameObject::*)() const>(&CScriptGameObject::idle_min_time)))
 
-		.def("idle_max_time", SAFE_WRAP((void (CScriptGameObject::*)(float))(&CScriptGameObject::idle_max_time)))
-		.def("idle_max_time", SAFE_WRAP((float (CScriptGameObject::*)() const)(&CScriptGameObject::idle_max_time)))
+		.def("idle_max_time", SAFE_WRAP(static_cast<void (CScriptGameObject::*)(float)>(&CScriptGameObject::idle_max_time)))
+		.def("idle_max_time", SAFE_WRAP(static_cast<float const (CScriptGameObject::*)() const>(&CScriptGameObject::idle_max_time)))
 
-		.def("lookout_min_time", SAFE_WRAP((void (CScriptGameObject::*)(float))(&CScriptGameObject::lookout_min_time)))
-		.def("lookout_min_time", SAFE_WRAP((float (CScriptGameObject::*)() const)(&CScriptGameObject::lookout_min_time)))
+		.def("lookout_min_time", SAFE_WRAP(static_cast<void (CScriptGameObject::*)(float)>(&CScriptGameObject::lookout_min_time)))
+		.def("lookout_min_time", SAFE_WRAP(static_cast<float const (CScriptGameObject::*)() const>(&CScriptGameObject::lookout_min_time)))
 
-		.def("lookout_max_time", SAFE_WRAP((void (CScriptGameObject::*)(float))(&CScriptGameObject::lookout_max_time)))
-		.def("lookout_max_time", SAFE_WRAP((float (CScriptGameObject::*)() const)(&CScriptGameObject::lookout_max_time)))
+		.def("lookout_max_time", SAFE_WRAP(static_cast<void (CScriptGameObject::*)(float)>(&CScriptGameObject::lookout_max_time)))
+		.def("lookout_max_time", SAFE_WRAP(static_cast<float const (CScriptGameObject::*)() const>(&CScriptGameObject::lookout_max_time)))
 
 		.def("in_loophole_fov", SAFE_WRAP(&CScriptGameObject::in_loophole_fov))
 		.def("in_current_loophole_fov", SAFE_WRAP(&CScriptGameObject::in_current_loophole_fov))

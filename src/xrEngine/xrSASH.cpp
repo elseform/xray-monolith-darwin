@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "shared_user_config.h"
 #include "xrSASH.h"
 
 #include "xr_ioconsole.h"
@@ -453,7 +454,7 @@ void xrSASH::TryInitEngine(bool bNoRun)
 		Console->Initialize();
 	}
 
-	xr_strcpy(Console->ConfigFile, "user.ltx");
+	xr_strcpy(Console->ConfigFile, xr_config::default_filename);
 	if (Core.ParamsData.test(ECoreParams::ltx))
 	{
 		string64 c_name;

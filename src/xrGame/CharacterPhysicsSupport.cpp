@@ -345,6 +345,8 @@ void CCharacterPhysicsSupport::destroy_imotion()
 
 void CCharacterPhysicsSupport::in_NetDestroy()
 {
+	on_shell_destroy();
+
 	destroy(m_interactive_motion);
 	m_PhysicMovementControl->DestroyCharacter();
 
@@ -930,61 +932,69 @@ void CCharacterPhysicsSupport::on_child_shell_activate(CPhysicsShellHolder* obj)
 	//DBG_OpenCashedDraw();
 	//obj->PPhysicsShell()->dbg_draw_geometry( 0.2f, D3DCOLOR_XRGB( 255, 100, 0 ) );
 
-	RemoveActiveWeaponCollision();
+	RemoveActiveWeaponCollision(obj->PPhysicsShell());
 
 
 	//DBG_ClosedCashedDraw( 50000 );
 }
 
-void CCharacterPhysicsSupport::RemoveActiveWeaponCollision()
+void CCharacterPhysicsSupport::on_child_detached(CObject* obj)
+{
+	if (m_active_item_obj && obj == m_active_item_obj)
+		RemoveActiveWeaponCollision(nullptr);
+}
+
+void CCharacterPhysicsSupport::on_shell_destroy()
+{
+	if (m_active_item_obj)
+		RemoveActiveWeaponCollision(nullptr);
+}
+
+void CCharacterPhysicsSupport::RemoveActiveWeaponCollision(CPhysicsShell* weapon_shell)
 {
 	VERIFY(m_pPhysicsShell);
 	VERIFY(m_weapon_attach_bone);
 	VERIFY(!m_weapon_geoms.empty());
-	xr_vector<CODEGeom*>::iterator ii = m_weapon_geoms.begin(), ee = m_weapon_geoms.end();
-	Fmatrix m0;
-	(*ii)->get_xform(m0);
-	CPhysicsElement* root = m_active_item_obj->PPhysicsShell()->get_ElementByStoreOrder(0);
-	CODEGeom* rg = root->geometry(0);
-	VERIFY(rg);
-	Fmatrix m1;
-	rg->get_xform(m1);
-
-	Fmatrix me;
-	root->GetGlobalTransformDynamic(&me);
-
-	Fmatrix m1_to_e = Fmatrix().mul_43(Fmatrix().invert(m1), me);
-
-	Fmatrix m0e = Fmatrix().mul_43(m0, m1_to_e);
-	root->SetTransform(m0e, mh_unspecified);
-
-	for (; ii != ee; ++ii)
+	CPhysicsElement* root = nullptr;
+	// Only a physical drop needs a transform/velocity handoff. Destruction and
+	// inventory transfers must also remove the ragdoll-owned collision shapes.
+	if (weapon_shell)
 	{
-		CODEGeom* g = (*ii);
+		root = weapon_shell->get_ElementByStoreOrder(0);
+		Fmatrix m0;
+		m_weapon_geoms.front()->get_xform(m0);
+		CODEGeom* rg = root->geometry(0);
+		VERIFY(rg);
+		Fmatrix m1;
+		rg->get_xform(m1);
 
-		//g->dbg_draw( 0.01f, D3DCOLOR_XRGB( 0, 0, 255 ), Flags32() );
+		Fmatrix me;
+		root->GetGlobalTransformDynamic(&me);
+		Fmatrix m1_to_e = Fmatrix().mul_43(Fmatrix().invert(m1), me);
+		Fmatrix m0e = Fmatrix().mul_43(m0, m1_to_e);
+		root->SetTransform(m0e, mh_unspecified);
+	}
 
+	for (auto* g : m_weapon_geoms)
+	{
 		m_weapon_attach_bone->remove_geom(g);
 		g->destroy();
 		xr_delete(g);
 	}
 
-
-	//m_active_item_obj->PPhysicsShell()->dbg_draw_geometry( 0.2f, D3DCOLOR_XRGB( 255, 0, 100 ) );
-
-	Fvector a_vel, l_vel;
-	const Fvector& mc = root->mass_Center();
-	//dBodyGetPointVel( m_weapon_attach_bone->get_body(),mc.x, mc.y, mc.z, cast_fp(l_vel) );
-	m_weapon_attach_bone->GetPointVel(l_vel, mc);
-	m_weapon_attach_bone->get_AngularVel(a_vel);
-
-	root->set_AngularVel(a_vel);
-	root->set_LinearVel(l_vel);
+	if (root)
+	{
+		Fvector a_vel, l_vel;
+		const Fvector& mc = root->mass_Center();
+		m_weapon_attach_bone->GetPointVel(l_vel, mc);
+		m_weapon_attach_bone->get_AngularVel(a_vel);
+		root->set_AngularVel(a_vel);
+		root->set_LinearVel(l_vel);
+	}
 
 	m_weapon_geoms.clear();
-	m_weapon_attach_bone = 0;
-	m_active_item_obj = 0;
-
+	m_weapon_attach_bone = nullptr;
+	m_active_item_obj = nullptr;
 	bone_fix_clear();
 }
 

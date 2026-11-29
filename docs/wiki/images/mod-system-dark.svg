@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 526" width="760" height="526" role="img" aria-label="Mod system: at launch the importer reads the MO2 or native mod library and builds a prewarmed index; Engine VFS (CLocatorAPI) and Lua io/LuaFileSystem resolve loose files through Overwrite, enabled mods by priority and the base game, while .db and .xdb archives are discovered and opened via the overlay with members read by CLocatorAPI; writes target the winning loose file, put new content in Overwrite, and send saves, logs and settings to appdata"><defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#8c9ae6"/></marker></defs>
+<rect x="8" y="16" width="744" height="96" rx="10" fill="#222b33"/>
+<text x="50" y="64.0" transform="rotate(-90 50 64.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">LAUNCH</text>
+<rect x="96" y="36" width="190" height="56" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="191.0" y="60.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Mod library / MO2</text>
+<text x="191.0" y="77.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Profile · optional ModOrganizer.ini</text>
+<rect x="325" y="36" width="190" height="56" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="420.0" y="60.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Importer</text>
+<text x="420.0" y="77.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Order and enabled mods</text>
+<rect x="554" y="36" width="190" height="56" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="649.0" y="60.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">In-memory index</text>
+<text x="649.0" y="77.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Prewarmed · paths, sizes, times</text>
+<polyline points="286,64 325,64" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="515,64 554,64" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="8" y="128" width="744" height="276" rx="10" fill="#222b33"/>
+<text x="50" y="266.0" transform="rotate(-90 50 266.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">READS</text>
+<rect x="388" y="146" width="356" height="168" rx="9" fill="none" stroke="#5567ba"/>
+<text x="566.0" y="166" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="10" letter-spacing="1.5" fill="#8c9ae6">OVERLAY LAYERS · FIRST MATCH WINS</text>
+<rect x="400" y="178" width="332" height="40" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="566.0" y="194.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Overwrite</text>
+<text x="566.0" y="211.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Live while the game runs</text>
+<rect x="400" y="222" width="332" height="40" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="566.0" y="238.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Enabled mods</text>
+<text x="566.0" y="255.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Highest priority first</text>
+<rect x="400" y="266" width="332" height="40" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="566.0" y="282.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Base game</text>
+<text x="566.0" y="299.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">The Anomaly folder</text>
+<polyline points="649,92 649,146" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text x="657" y="124" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#8d9ba6">answers lookups</text>
+<polyline points="566,314 566,338" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<text x="574" y="330" text-anchor="start" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#8d9ba6">discovers &amp; opens archives</text>
+<rect x="388" y="338" width="356" height="52" rx="7" fill="#2b3742" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="566.0" y="360.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">.db / .xdb archives</text>
+<text x="566.0" y="377.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Opened via overlay; members read by CLocatorAPI</text>
+<rect x="96" y="172" width="236" height="56" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="214.0" y="196.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Lua io · LuaFileSystem</text>
+<text x="214.0" y="213.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">xr_native_path_hook · loose only</text>
+<rect x="96" y="262" width="236" height="56" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="214.0" y="286.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Engine VFS (CLocatorAPI)</text>
+<text x="214.0" y="303.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Recurse · r_open · archive open</text>
+<polyline points="332,200 388,200" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="332,290 388,290" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="332,306 360,306 360,364 388,364" fill="none" stroke="#8c9ae6" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+<rect x="8" y="420" width="744" height="92" rx="10" fill="#222b33"/>
+<text x="50" y="466.0" transform="rotate(-90 50 466.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">WRITES</text>
+<rect x="96" y="438" width="190" height="56" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="191.0" y="462.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Existing loose file</text>
+<text x="191.0" y="479.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Changes the winning copy</text>
+<rect x="325" y="438" width="190" height="56" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="420.0" y="462.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">New content</text>
+<text x="420.0" y="479.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Goes to Overwrite</text>
+<rect x="554" y="438" width="190" height="56" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="649.0" y="462.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Saves, logs, settings</text>
+<text x="649.0" y="479.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Straight to appdata</text>
+</svg>

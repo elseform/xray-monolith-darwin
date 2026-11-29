@@ -25,7 +25,13 @@ class CSE_Abstract;
 const u32 NET_Latency = 50; // time in (ms)
 
 // t-defs
+#ifdef __APPLE__
+// MSVC's hash_map walks these small ids in ascending order; libc++'s unordered_map does not. An ordered
+// map keeps update packets, saves, clears and disconnects in the id order the Windows build uses.
+typedef xr_map<u16, CSE_Abstract*> xrS_entities;
+#else
 typedef xr_hash_map<u16, CSE_Abstract*> xrS_entities;
+#endif
 
 class xrClientData : public IClient
 {

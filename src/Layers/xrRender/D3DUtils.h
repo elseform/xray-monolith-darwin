@@ -8,8 +8,8 @@
 //----------------------------------------------------
 
 #ifdef _EDITOR
-#	define DU_DRAW_DIP	EDevice.DIP
-#	define DU_DRAW_DP	EDevice.DP
+#	define DU_DRAW_DIP	EDevice->DIP
+#	define DU_DRAW_DP	EDevice->DP
 #else
 #	define DU_DRAW_DIP	RCache.dbg_DIP
 #	define DU_DRAW_DP	RCache.dbg_DP
@@ -59,6 +59,9 @@ class ECORE_API CDrawUtilities : public CDUInterface, public pureRender
 	SPrimitiveBuffer m_SolidBox;
 	SPrimitiveBuffer m_WireBox;
 	CGameFont* m_Font;
+#ifdef _EDITOR
+	class CEditableObject* m_axis_object = nullptr;
+#endif
 public:
 	ref_geom vs_L;
 	ref_geom vs_TL;
@@ -193,11 +196,18 @@ public:
 	virtual void __stdcall DrawObjectAxis(const Fmatrix& T, float sz, BOOL sel);
 	virtual void __stdcall DrawSelectionRect(const Ivector2& m_SelStart, const Ivector2& m_SelEnd);
 
+#ifdef _EDITOR
+	void DestroyObjects();
+	virtual void __stdcall DrawIndexedPrimitive(int prim_type, u32 pc, const Fvector& pos, const Fvector* vb,
+	                                            const u32& vb_size, const u32* ib, const u32& ib_size,
+	                                            const u32& clr_argb, float scale = 1.0f);
+#else
 	virtual void __stdcall DrawIndexedPrimitive(int prim_type, u32 pc, const Fvector& pos, const Fvector* vb,
 	                                            const u32& vb_size, const u32* ib, const u32& ib_size,
 	                                            const u32& clr_argb, float scale = 1.0f)
 	{
 	};
+#endif
 	virtual void __stdcall DrawPrimitiveL(D3DPRIMITIVETYPE pt, u32 pc, Fvector* vertices, int vc, u32 color, BOOL bCull,
 	                                      BOOL bCycle);
 	virtual void __stdcall DrawPrimitiveTL(D3DPRIMITIVETYPE pt, u32 pc, FVF::TL* vertices, int vc, BOOL bCull,

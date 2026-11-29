@@ -12,7 +12,7 @@ void CRenderTarget::phase_disco_polo()
 	float h = float(Device.dwHeight);
 
 	Fvector2 p0, p1;
-#if defined(USE_DX10) || defined(USE_DX11)	
+#if defined(USE_DX11)	
 	p0.set(0.0f, 0.0f);
 	p1.set(1.0f, 1.0f);
 #else
@@ -22,7 +22,7 @@ void CRenderTarget::phase_disco_polo()
 
 	//////////////////////////////////////////////////////////////////////////
 	//Set MSAA/NonMSAA rendertarget
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
 	u_setrt(dest_rt, nullptr, nullptr, nullptr);
 #else
@@ -44,14 +44,15 @@ void CRenderTarget::phase_disco_polo()
 	RCache.set_Element(s_disco_polo->E[0]);
 
 	//Set paramterers
-	RCache.set_c("disco_polo", disco_polo.x, disco_polo.y, disco_polo.z, disco_polo.w);	
+	static const shared_str str_disco_polo("disco_polo");
+	RCache.set_c(str_disco_polo, disco_polo.x, disco_polo.y, disco_polo.z, disco_polo.w);	
 
 	//Set geometry
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	//Resolve RT
-#if defined(USE_DX10) || defined(USE_DX11)
-	HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+	// Copy the result to the scene target.
+#if defined(USE_DX11)
+	u_copy_rt(rt_Generic_0, dest_rt);
 #endif
 };

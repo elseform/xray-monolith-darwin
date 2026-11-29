@@ -10,6 +10,9 @@
 #include "NET_Queue.h"
 #include "game_cl_base.h"
 #include "entity_alive.h"
+#ifdef __APPLE__
+#include "ai_spacing_diag.h"
+#endif
 #include "ai_space.h"
 #include "ai_debug.h"
 #include "ShootingObject.h"
@@ -23,6 +26,7 @@
 #include "patrol_path_storage.h"
 #include "date_time.h"
 #include "space_restriction_manager.h"
+#include <chrono>
 #include "seniority_hierarchy_holder.h"
 #include "space_restrictor.h"
 #include "client_spawn_manager.h"
@@ -720,16 +724,13 @@ void CLevel::ProcessSpawnEvents()
 
 		if (spawn_antifreeze_debug) Msg("[ProcessSpawnEvents] spawning section %s, obj_id %d, parent_id %d, event_id %d", section.c_str(), obj_id, parent_id, dest);
 
+		// demonized: If item is II_BOLT class - go through anyway (skip the alife presence checks)
+		const bool is_bolt = pSettings->line_exist(section.c_str(), "class") && strstr(pSettings->r_string(section.c_str(), "class"), "II_BOLT") != nullptr;
+		if (!is_bolt)
+		{
+
         // If the object was in alife, but now its absent, skip it
         auto spawn_data_it = spawn_events_data_copy.find(obj_id);
-
-		// demonized: If item is II_BOLT class - go through anyway
-		if (pSettings->line_exist(section.c_str(), "class") && strstr(pSettings->r_string(section.c_str(), "class"), "II_BOLT") != nullptr)
-		{
-			// demonized: this is a sin, but its an easy way
-			goto spawn;
-		}
-
         if (spawn_data_it != spawn_events_data_copy.end())
         {
             if (spawn_data_it->second.hasAlifeObject)
@@ -753,8 +754,8 @@ void CLevel::ProcessSpawnEvents()
 				continue;
 			}
 		}
+		}
 
-	spawn:
 		u16 dummy16;
 		P.r_begin(dummy16);
 		cl_Process_Spawn(P);
@@ -1059,6 +1060,10 @@ void CLevel::OnFrame()
     // demonized: update wallmarks before rendering
     ::Render->update_Wallmarks();
 
+#ifdef __APPLE__
+	ai_spacing_diag::update();
+#endif
+
 #ifdef DEBUG_MEMORY_MANAGER
     debug_memory_guard __guard__;
 #endif
@@ -1276,6 +1281,12 @@ void CLevel::OnFrame()
 		glow->Update();
 }
 
+#ifdef __APPLE__
+// native port (xrEngine/darwin/xr_luaprofile_darwin.cpp).
+bool luaprofile_recording();
+void luaprofile_note_gc(int kind, double us);
+#endif
+
 int psLUA_GCSTEP = 300;
 int psLua_ParallelGCStep = 75;
 extern BOOL psLua_ParallelGC;
@@ -1301,6 +1312,15 @@ void CLevel::script_gc()
 	if (!(psLua_ParallelGC && Device.LuaGC))
 	{
 		PROF_EVENT("CLevel::script_gc", PROF_CAT(Script));
+#ifdef __APPLE__
+		if (luaprofile_recording()) // native port: step time while a Lua profile records
+		{
+			const auto begin = std::chrono::steady_clock::now();
+			lua_gc(ai().script_engine().lua(), LUA_GCSTEP, psLUA_GCSTEP);
+			luaprofile_note_gc(0, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count());
+			return;
+		}
+#endif
 		lua_gc(ai().script_engine().lua(), LUA_GCSTEP, psLUA_GCSTEP);
 	}
 	
@@ -1320,6 +1340,15 @@ bool CLevel::Load(u32 dwNum)
 // demonized: called from Device, via Device.LuaGC pointer
 int CLevel::LuaGC()
 {
+#ifdef __APPLE__
+    if (luaprofile_recording()) // native port: parallel step time while a Lua profile records
+    {
+        const auto begin = std::chrono::steady_clock::now();
+        const int done = lua_gc(ai().script_engine().lua(), LUA_GCSTEP, psLua_ParallelGCStep);
+        luaprofile_note_gc(1, std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begin).count());
+        return done;
+    }
+#endif
     return lua_gc(ai().script_engine().lua(), LUA_GCSTEP, psLua_ParallelGCStep);
 }
 void CLevel::LuaGCDebug()
@@ -1596,7 +1625,7 @@ script_attachment* CLevel::get_attachment(LPCSTR name)
 {
 	if (m_script_attachments.size())
 	{
-		auto& att = m_script_attachments.find(name);
+		auto att = m_script_attachments.find(name);
 		if (att != m_script_attachments.end())
 			return att->second;
 	}

@@ -11,6 +11,7 @@ IC Fvector4* dx10ConstantBuffer::Access(u16 offset)
 	//	buffer boundaries.
 	VERIFY(offset<(int)m_uiBufferSize);
 	BYTE* res = ((BYTE*)m_pBufferData) + offset;
+	//	No alignment promise: scalar/float2/float3 constants sit at 4-byte offsets.
 	return (Fvector4*)res;
 }
 
@@ -189,6 +190,17 @@ IC void dx10ConstantBuffer::set_bytes(R_constant_load& L, const void* data, u32 
 	const u32 copied = _min(bytes, L.size);
 	CopyMemory(it, data, copied);
 	ZeroMemory(it + copied, L.size - copied);
+}
+
+IC void dx10ConstantBuffer::set_bytes(R_constant_load& L, std::span<const std::byte> data)
+{
+	set_bytes(L, data.data(), static_cast<u32>(data.size_bytes()));
+}
+
+template <typename T>
+IC void dx10ConstantBuffer::set_span(R_constant_load& L, std::span<const T> data)
+{
+	set_bytes(L, data.data(), static_cast<u32>(data.size_bytes()));
 }
 
 IC void* dx10ConstantBuffer::AccessDirect(R_constant_load& L, u32 DataSize)

@@ -1,9 +1,11 @@
 #include "stdafx.h"
+#include "DarwinEnv.h"
 #pragma hdrstop
 
 #include "xrdebug.h"
 #include "os_clipboard.h"
 
+#ifdef _WIN32
 #include <sal.h>
 #include <dxerr.h>
 
@@ -12,6 +14,7 @@
 #include <malloc.h>
 #include <direct.h>
 #pragma warning(pop)
+#endif
 
 #include "../build_config_defines.h"
 
@@ -37,13 +40,68 @@ static BOOL bException = FALSE;
 # include <exception>
 #endif
 
+#ifdef __APPLE__
+#include <spawn.h>
+#include <fcntl.h>
+#include <string>
+#include <vector>
+extern char** environ;
+
+namespace
+{
+// A Finder-launched application has no console, so a fatal error would end the process without a trace.
+// The dying process cannot safely run AppKit (the error may come from any thread), so it starts a detached
+// osascript child that outlives it, shows the error and offers to reveal the log. Only the bundle launcher
+// sets DARWIN_FATAL_ALERT=1; loose runs and tests keep reporting to stderr alone.
+void show_fatal_alert(const char* message)
+{
+	const char* enabled = darwin_env::get("DARWIN_FATAL_ALERT");
+	if (!enabled || enabled[0] != '1')
+		return;
+
+	std::string text;
+	for (const char* p = message ? message : ""; *p && text.size() < 700; ++p)
+		if (*p != '\r')
+			text.push_back(*p);
+	const std::string log_path = xrLogger::GetLogPath();
+
+	std::vector<std::string> arguments = {
+		"osascript",
+		"-e", "on run argv",
+		"-e", "set answer to button returned of (display alert (item 1 of argv) message (item 2 of argv) "
+		      "as critical buttons {\"OK\", \"Show Log\"} default button \"OK\")",
+		"-e", "if answer is \"Show Log\" and (item 3 of argv) is not \"\" then "
+		      "do shell script \"/usr/bin/open -R \" & quoted form of (item 3 of argv)",
+		"-e", "end run",
+		"--", "AnomalyDXMT stopped", text, log_path,
+	};
+	std::vector<char*> argv;
+	for (std::string& argument : arguments)
+		argv.push_back(argument.data());
+	argv.push_back(nullptr);
+
+	posix_spawn_file_actions_t actions;
+	if (posix_spawn_file_actions_init(&actions) != 0)
+		return;
+	posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+	posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
+	posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+	pid_t pid = 0;
+	posix_spawn(&pid, "/usr/bin/osascript", &actions, nullptr, argv.data(), environ);
+	posix_spawn_file_actions_destroy(&actions);
+}
+}
+#endif
+
 #ifndef _M_AMD64
 # ifndef __BORLANDC__
 # pragma comment(lib,"dxerr.lib")
 # endif
 #endif
 
+#if defined(_WIN32)
 #include <dbghelp.h> // MiniDump flags
+#endif
 
 #ifdef USE_BUG_TRAP
 # include <BugTrap/source/BugTrap.h> // for BugTrap functionality
@@ -54,14 +112,16 @@ static BOOL bException = FALSE;
 #endif
 #endif // USE_BUG_TRAP
 
+#if defined(_WIN32)
 #include <new.h> // for _set_new_mode
+#endif
 #include <signal.h> // for signals
 
-#ifdef NO_BUG_TRAP //DEBUG
-# define USE_OWN_ERROR_MESSAGE_WINDOW
-#else
+#if defined(_WIN32) && !defined(NO_BUG_TRAP)
 # define USE_OWN_MINI_DUMP
-#endif //-NO_BUG_TRAP //DEBUG
+#else
+# define USE_OWN_ERROR_MESSAGE_WINDOW
+#endif
 
 XRCORE_API xrDebug Debug;
 
@@ -82,6 +142,7 @@ namespace crash_saving
 }
 
 // demonized: print stack trace
+#if defined(_WIN32)
 #include <Windows.h>
 #include "mezz_stringbuffer.h"
 #include "../3rd party/stackwalker/include/StackWalker.h"
@@ -107,7 +168,20 @@ protected:
         Msg("%s", s.c_str());
     }
 };
+#else
+#include <execinfo.h>
+#endif
+
+#if defined(__APPLE__)
+// Standalone Core tests have no script engine. The integrated game supplies
+// the strong implementation, independently of the Device math include seam.
+__attribute__((weak)) void printLuaStack()
+{
+    Msg("Lua stack unavailable in the standalone native subsystem build");
+}
+#else
 extern void printLuaStack();
+#endif
 void LogStackTrace(LPCSTR header = nullptr, bool printStack = false)
 {
 	if (!shared_str_initialized)
@@ -119,8 +193,20 @@ void LogStackTrace(LPCSTR header = nullptr, bool printStack = false)
     if (printStack) {
         printLuaStack();
         Msg("\n");
+#if defined(_WIN32)
         auto s = xr_StackWalker();
         s.ShowCallstack();
+#else
+        void* callstack[128];
+        int frames = backtrace(callstack, 128);
+        char** strs = backtrace_symbols(callstack, frames);
+        if (strs) {
+            for (int i = 0; i < frames; ++i) {
+                Msg("%s", strs[i]);
+            }
+            free(strs);
+        }
+#endif
     }
 }
 
@@ -240,6 +326,10 @@ void xrDebug::do_exit(const std::string& message)
 {
 	xrLogger::FlushLog();
 	MessageBox(NULL, message.c_str(), "Error", MB_OK | MB_ICONERROR | MB_SYSTEMMODAL);
+#ifdef __APPLE__
+	xrLogger::FlushLogForExit();
+	show_fatal_alert(message.c_str());
+#endif
 	TerminateProcess(GetCurrentProcess(), 1);
 }
 
@@ -277,7 +367,9 @@ void xrDebug::backend(const char* expression, const char* description, const cha
     if (IsDebuggerPresent())
         DebugBreak();
 
+#ifndef __APPLE__ // xrCore has no window layer; errors go to the log and stderr
 	ShowCursor(true);
+#endif
 	ShowWindow(GetActiveWindow(), SW_FORCEMINIMIZE);
 	MessageBox(
 		NULL,
@@ -288,6 +380,10 @@ void xrDebug::backend(const char* expression, const char* description, const cha
 
 	CS.Leave();
 
+#ifdef __APPLE__
+	xrLogger::FlushLogForExit();
+	show_fatal_alert(assertion_info);
+#endif
 	TerminateProcess(GetCurrentProcess(), 1);
 }
 
@@ -364,6 +460,9 @@ void xrDebug::backend(const char* expression, const char* description, const cha
     case IDOK:
     {
         FlushLog();
+#ifdef __APPLE__
+        xrLogger::FlushLogForExit();
+#endif
         TerminateProcess(GetCurrentProcess(), 1);
     }
     default:
@@ -389,8 +488,7 @@ LPCSTR xrDebug::error2string(long code)
 	char* result = 0;
 	static string1024 desc_storage;
 
-#ifdef _M_AMD64
-#else
+#if defined(_WIN32) && !defined(_M_AMD64)
 	WCHAR err_result[1024];
     DXGetErrorDescription(code,err_result,sizeof(err_result));
 	wcstombs(result, err_result, sizeof(err_result));
@@ -794,10 +892,10 @@ void format_message(LPSTR buffer, const u32& buffer_size)
 	LocalFree(message);
 }
 
-#ifndef _EDITOR
+#if defined(_WIN32) && !defined(_EDITOR)
 #include <errorrep.h>
 #pragma comment( lib, "faultrep.lib" )
-#endif //-!_EDITOR
+#endif
 
 #ifdef NO_BUG_TRAP
 //AVO: simplify function
@@ -863,7 +961,9 @@ LONG WINAPI UnhandledFilter(_EXCEPTION_POINTERS* pExceptionInfo)
     if (IsDebuggerPresent())
         DebugBreak();
 
+#ifndef __APPLE__ // xrCore has no window layer; errors go to the log and stderr
 	ShowCursor(true);
+#endif
 	ShowWindow(GetActiveWindow(), SW_FORCEMINIMIZE);
 	MessageBox(
 		GetTopWindow(NULL),
@@ -988,9 +1088,11 @@ void xrDebug::_initialize (const bool& dedicated)
     // ::SetUnhandledExceptionFilter (UnhandledFilter); // exception handler to all "unhandled" exceptions
 }
 #else
+#if defined(_WIN32)
 typedef int (__cdecl* _PNH)(size_t);
 _CRTIMP int __cdecl _set_new_mode(int);
 //_CRTIMP _PNH __cdecl _set_new_handler(_PNH);
+#endif
 
 #ifdef LEGACY_CODE
 #ifndef USE_BUG_TRAP
@@ -1159,22 +1261,29 @@ void debug_on_thread_spawn()
 	//std::set_terminate (_terminate);
 #endif // USE_BUG_TRAP
 
+#if defined(_WIN32)
 	_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
-	signal(SIGABRT, abort_handler);
 	signal(SIGABRT_COMPAT, abort_handler);
+#endif
+#if !defined(__has_feature)
+	signal(SIGABRT, abort_handler);
+#elif !__has_feature(address_sanitizer)
+	signal(SIGABRT, abort_handler);
+#endif
 	signal(SIGFPE, floating_point_handler);
 	signal(SIGILL, illegal_instruction_handler);
 	signal(SIGINT, 0);
 	// signal (SIGSEGV, storage_access_handler);
 	signal(SIGTERM, termination_handler);
 
+#if defined(_WIN32)
 	_set_invalid_parameter_handler(&invalid_parameter_handler);
-
 	_set_new_mode(1);
 	_set_new_handler(&out_of_memory_handler);
-	// std::set_new_handler (&std_out_of_memory_handler);
-
 	_set_purecall_handler(&pure_call_handler);
+#else
+	std::set_new_handler([]() { out_of_memory_handler(0); });
+#endif
 
 #if 0// should be if we use exceptions
     std::set_unexpected(_terminate);

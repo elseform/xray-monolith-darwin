@@ -1,4 +1,8 @@
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#include "darwin/xr_display_modes.h"
+#endif
 
 //#include "resourcemanager.h"
 #include "../Include/xrRender/DrawUtils.h"
@@ -182,6 +186,18 @@ PROTECT_API void CRenderDevice::Create()
 		psCurrentVidMode[1] = h;
 	}
 
+#ifdef __APPLE__
+	// vid_mode is the render size in every native window mode. AppKit owns
+	// the outer window and centres the image at its backing-pixel size.
+	unsigned fit_w = 0, fit_h = 0;
+	xr_darwin_clamp_to_monitor(psCurrentVidMode[0], psCurrentVidMode[1], w, h, fit_w, fit_h);
+	w = fit_w;
+	h = fit_h;
+	psCurrentVidMode[0] = w;
+	psCurrentVidMode[1] = h;
+	xr_window_set_mode(m_hWnd, g_screenmode == 0 ? xr_window_mode_windowed : g_screenmode == 1 ? xr_window_mode_borderless : xr_window_mode_fullscreen, -1);
+	xr_window_set_render_size(m_hWnd, (int)w, (int)h);
+#else
 	DWORD style;
 	if (g_screenmode == 0)
 	{
@@ -196,6 +212,7 @@ PROTECT_API void CRenderDevice::Create()
 
 	SetWindowLongPtr(m_hWnd, GWL_STYLE, style);
 	SetWindowPos(m_hWnd, HWND_TOP, monX, monY, w, h, SWP_FRAMECHANGED);
+#endif
 
 	Statistic = xr_new<CStats>();
 #ifdef DEBUG
@@ -229,7 +246,9 @@ PROTECT_API void CRenderDevice::Create()
 		true
 	);
 
+#ifndef __APPLE__
 	DisableProcessWindowsGhosting();
+#endif
 
 	RECT winRect;
 	GetClientRect(m_hWnd, &winRect);

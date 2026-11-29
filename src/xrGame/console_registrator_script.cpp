@@ -5,8 +5,25 @@
 #include "ai_space.h"
 #include "script_engine.h"
 #include "../xrSound/Sound.h"
+#ifdef __APPLE__
+#include "../xrEngine/darwin/xr_scene_scaler.h"
+#include "../xrEngine/darwin/xr_frame_generation.h"
+#endif
 
 using namespace luabind;
+
+#ifdef __APPLE__
+static luabind::object get_display_features(CConsole*)
+{
+	luabind::object table = luabind::newtable(ai().script_engine().lua());
+	table["metalfx"] = false;
+    table["frame_generation_supported"] = xr_frame_generation_supported();
+    table["frame_generation_requested"] = g_xr_frame_generation.requested != 0;
+    table["frame_generation_effective"] = g_xr_frame_generation.effective;
+    table["frame_generation_reason"] = g_xr_frame_generation.reason;
+	return table;
+}
+#endif
 
 CConsole* console()
 {
@@ -131,6 +148,9 @@ void console_registrator::script_register(lua_State* L)
 		.def("get_float", &get_console_float)
 		.def("get_token", &CConsole::GetToken)
 		.def("get_token_list", &get_console_token_list)
+#ifdef __APPLE__
+		.def("get_display_features", &get_display_features)
+#endif
 		.def("execute_deferred", &execute_console_command_deferred)
 	];
 }

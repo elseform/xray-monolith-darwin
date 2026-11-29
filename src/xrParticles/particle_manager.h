@@ -1,5 +1,9 @@
 #pragma once
+#ifndef ENGINE_API
+#define ENGINE_API
+#endif
 #include "particle_actions.h"
+#include "../xrEngine/pure.h"
 #include "particle_effect.h"
 #include <atomic>
 
@@ -19,8 +23,8 @@ namespace PAPI
         using ParticleActionsVec = xr_unordered_map<int, SharedParticleActions>;
         ParticleEffectVec m_effect_map;
         ParticleActionsVec m_alist_map;
-        xr_atomic_s32 m_effect_counter;
-        xr_atomic_s32 m_action_counter;
+        xr_atomic_s32 m_effect_counter = 0;
+        xr_atomic_s32 m_action_counter = 0;
 
         xrSRWLock m_effect_guard;
         xrSRWLock m_action_guard;

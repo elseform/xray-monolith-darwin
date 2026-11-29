@@ -16,8 +16,8 @@ void CTraderAnimation::reinit()
 	m_sound = 0;
 	m_external_sound = 0;
 
-	m_anim_global = 0;
-	m_anim_head = 0;
+	m_anim_global = shared_str();
+	m_anim_head = shared_str();
 }
 
 
@@ -44,7 +44,7 @@ void CTraderAnimation::set_animation(LPCSTR anim)
 	m_anim_global = anim;
 
 	IKinematicsAnimated* kinematics_animated = smart_cast<IKinematicsAnimated*>(m_trader->Visual());
-	m_motion_global = kinematics_animated->ID_Cycle(m_anim_global);
+	m_motion_global = kinematics_animated->ID_Cycle(m_anim_global.c_str());
 	kinematics_animated->PlayCycle(m_motion_global,TRUE, global_callback, this);
 }
 
@@ -54,7 +54,7 @@ void CTraderAnimation::set_head_animation(LPCSTR anim)
 
 	// назначить анимацию головы
 	IKinematicsAnimated* kinematics_animated = smart_cast<IKinematicsAnimated*>(m_trader->Visual());
-	m_motion_head = kinematics_animated->ID_Cycle(m_anim_head);
+	m_motion_head = kinematics_animated->ID_Cycle(m_anim_head.c_str());
 	kinematics_animated->PlayCycle(m_motion_head,TRUE, head_callback, this);
 }
 
@@ -102,7 +102,7 @@ void CTraderAnimation::update_frame()
 	if (!m_motion_global)
 	{
 		m_trader->callback(GameObject::eTraderGlobalAnimationRequest)();
-		if (m_anim_global) m_motion_head.invalidate();
+		if (m_anim_global.c_str()) m_motion_head.invalidate();
 	}
 
 	// íàçíà÷èòü àíèìàöèþ ãîëîâû

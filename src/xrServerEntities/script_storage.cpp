@@ -7,6 +7,10 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "pch_script.h"
+#ifdef __APPLE__
+#include "../xrCore/darwin/mod_runtime.h"
+extern "C" int (*xr_native_path_hook)(char*, size_t, const char*, const char*);
+#endif
 #include "script_storage.h"
 #include "script_thread.h"
 #include "../xrCore/mezz_stringbuffer.h"
@@ -15,6 +19,7 @@
 #include <set>
 #include <sstream>
 #include <regex>
+#include <algorithm>
 
 #if !defined(DEBUG) && defined(USE_LUAJIT_ONE)
 #	include "opt.lua.h"
@@ -305,8 +310,16 @@ CScriptStorage::CScriptStorage()
 #endif //-USE_LUA_STUDIO
 }
 
+#ifdef __APPLE__
+void luaprofile_on_state_close(lua_State* L); // native port: ends a Lua profile of this state first
+#endif
+
 CScriptStorage::~CScriptStorage()
 {
+#ifdef __APPLE__
+	if (m_virtual_machine)
+		luaprofile_on_state_close(m_virtual_machine);
+#endif
 	if (m_virtual_machine)
 		lua_close(m_virtual_machine);
 }
@@ -389,6 +402,10 @@ BOOL lua_use_functor_cache = FALSE;
 
 void CScriptStorage::reinit()
 {
+#ifdef __APPLE__
+	if (m_virtual_machine)
+		luaprofile_on_state_close(m_virtual_machine);
+#endif
 	if (m_virtual_machine)
 		lua_close(m_virtual_machine);
 	
@@ -397,8 +414,11 @@ void CScriptStorage::reinit()
 #else
 	m_virtual_machine = luaL_newstate();
 #endif //-USE_GSC_MEM_ALLOC
+#ifndef __APPLE__
+	// Darwin builds external luajit-2.1; luajit-2's LJ_GC_UDHINT is MSVC x64-only.
 	if (m_virtual_machine)
 		luaJIT_gc_udhint(m_virtual_machine); // GC userdata walk hints go to the game state
+#endif
 
 	if (!m_virtual_machine)
 	{
@@ -444,9 +464,44 @@ void CScriptStorage::reinit()
 	}
 
 #endif //!USE_LUAJIT_ONE
+#ifdef __APPLE__
+	xr_native_path_hook = xr_mod_translate_path;
+#endif
 	bool isDebugEnabled = lua_debug;
 	luaopen_lua_extensions(lua(), isDebugEnabled);
 	disable_os_funcs(lua());
+
+#ifdef __APPLE__
+	// Mods set package.path with Windows separators relative to bin\ (".\\gamedata\\scripts\\?.lua"), which a
+	// native path cannot follow. Add a loader that resolves require "a.b.c" under the scripts directory.
+	{
+		xr_string scripts_root = FS.get_path("$game_scripts$")->m_Path;
+		std::replace(scripts_root.begin(), scripts_root.end(), '\\', '/');
+		if (!scripts_root.empty() && scripts_root.back() != '/')
+			scripts_root += '/';
+		lua_pushstring(lua(), scripts_root.c_str());
+		lua_setglobal(lua(), "__xr_scripts_root");
+		static const char loader[] =
+		    "local root = __xr_scripts_root; __xr_scripts_root = nil\n"
+		    "local loaders = package.loaders or package.searchers\n"
+		    "loaders[#loaders + 1] = function(name)\n"
+		    "  local rel = name:gsub('%.', '/')\n"
+		    "  for _, f in ipairs({root .. rel .. '.lua', root .. rel .. '/init.lua'}) do\n"
+		    "    local fn = loadfile(f)\n"
+		    "    if fn then return fn, f end\n"
+		    "  end\n"
+		    "  return \"\\n\\tno native script '\" .. root .. rel .. \".lua'\"\n"
+		    "end\n";
+		if (luaL_dostring(lua(), loader))
+			Msg("! [lua] native require loader failed: %s", lua_tostring(lua(), -1));
+
+		// The Windows LuaJIT 2.0 build defines LUA_COMPAT_MOD and LUA_COMPAT_GFIND, but only
+		// when LJ_52 is off; the native LuaJIT 2.1 build enables Lua 5.2 compatibility, which
+		// drops math.mod and string.gfind that the game scripts call.
+		if (luaL_dostring(lua(), "math.mod = math.mod or math.fmod; string.gfind = string.gfind or string.gmatch"))
+			Msg("! [lua] compat aliases failed: %s", lua_tostring(lua(), -1));
+	}
+#endif
 
 	if (isDebugEnabled)
 	{
@@ -726,11 +781,20 @@ bool CScriptStorage::load_buffer(lua_State* L, LPCSTR caBuffer, size_t tSize, LP
 			return (false);
 
 		xr_sprintf(insert, header, caNameSpaceName, a, b);
+		// Tool namespaces are recreated when ALife restarts Lua and when a provider
+		// script reloads. Grant access before its code runs, rather than relying
+		// only on devtools_access's patch of previously loaded namespace tables.
+		if (Core.ParamsData.test(ECoreParams::devtools) &&
+			(!xr_strcmp(caNameSpaceName, "ui_main_menu") ||
+			 !xr_strcmp(caNameSpaceName, "ui_debug_launcher") ||
+			 !xr_strcmp(caNameSpaceName, "xrs_debug_tools")))
+			xr_strcat(insert, " DEV_DEBUG = true ");
 		u32 str_len = xr_strlen(insert);
 		u32 const total_size = str_len + tSize;
 		LPSTR script = 0;
 		bool dynamic_allocation = false;
 
+#ifdef _MSC_VER
 		__try
 		{
 			if (total_size < 768 * 1024)
@@ -756,6 +820,16 @@ bool CScriptStorage::load_buffer(lua_State* L, LPCSTR caBuffer, size_t tSize, LP
 #endif //#ifdef DEBUG
 			dynamic_allocation = true;
 		};
+#else
+		// No structured exceptions here: large scripts go straight to the heap.
+		if (total_size < 768 * 1024)
+			script = (LPSTR)_alloca(total_size);
+		else
+		{
+			script = (LPSTR)Memory.mem_alloc(total_size);
+			dynamic_allocation = true;
+		}
+#endif
 
 		xr_strcpy(script, total_size, insert);
 		CopyMemory(script + str_len, caBuffer, u32(tSize));
@@ -808,7 +882,6 @@ static bool unlocalRegex(xr_set<xr_string>& unlocals, xr_string& s, const std::r
 		std::regex_search(s, match, pattern);
 		xr_string variable = std::string(match[group]).c_str();
 		if (unlocals.find(variable) != unlocals.end()) {
-			Msg("[unlocalRegex] found variable %s to unlocal", variable.c_str());
 			s = std::regex_replace(s, pattern, replacement);
 			return true;
 		}
@@ -845,7 +918,6 @@ bool CScriptStorage::do_file(LPCSTR caScriptName, LPCSTR caNameSpaceName)
 				FS.update_path(file_name, "$game_config$", (xr_string("unlocalizers\\") + id).c_str());
 				xr_strcat(file_name, ".ltx");
 
-				Msg("opening file %s", file_name);
 				auto config = xr_new<CInifile>(file_name);
 
 				typedef CInifile::Root sections_type;
@@ -860,12 +932,10 @@ bool CScriptStorage::do_file(LPCSTR caScriptName, LPCSTR caNameSpaceName)
 
 						// construct set that contains top level variables to delocalize by section name
 						unlocalizers[sectionName].clear();
-						Msg("creating unlocalizer for script %s", sectionName.c_str());
 					}
 					auto& data = (*i).Data;
 					for (auto& item : data) {
 						unlocalizers[sectionName].insert(xr_string(item.first.c_str()));
-						Msg("adding variable %s for unlocalizer for script %s", item.first.c_str(), sectionName.c_str());
 					}
 				}
 				xr_delete(config);
@@ -892,7 +962,6 @@ bool CScriptStorage::do_file(LPCSTR caScriptName, LPCSTR caNameSpaceName)
 	xr_string loweredNameSpaceName = caNameSpaceName;
 	loweredNameSpaceName = loweredNameSpaceName.ToLowerCase();
 	if (unlocalizers.find(loweredNameSpaceName) != unlocalizers.end()) {
-		Msg("found script %s in unlocalizers data", caNameSpaceName);
 
 		// Get contents of the script file and split by lines
 		xr_vector<xr_string> tokens;

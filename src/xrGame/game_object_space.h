@@ -2,7 +2,7 @@
 
 namespace GameObject
 {
-	enum ECallbackType
+	enum ECallbackType : int
 	{
 		eTradeStart = u32(0),
 		eTradeStop,

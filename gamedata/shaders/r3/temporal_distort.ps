@@ -1,0 +1,11 @@
+Texture2D<float4> s_distort;
+SamplerState smp_rtlinear;
+uniform float4 temporal_jitter;
+
+// The distortion mask is drawn at scene size with the jittered projection.
+// Sample it where this output pixel's centre landed, with the jitter removed,
+// and filter so combine_2 can point-sample one stable texel per output pixel.
+float4 main(float4 hpos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
+{
+	return s_distort.Sample(smp_rtlinear, uv + temporal_jitter.xy);
+}

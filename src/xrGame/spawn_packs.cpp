@@ -5,6 +5,8 @@
 ////////////////////////////////////////////////////////////////////////////
 
 #include "stdafx.h"
+#include "spawn_guid_hash.h"
+#include "../xrCore/CRC32Legacy.h"
 #include "spawn_packs.h"
 #include "game_graph.h"
 #include "game_graph_builder.h"
@@ -1155,9 +1157,10 @@ u32 CSpawnPacks::add_paths(CPatrolPathStorage& storage, const CGameGraph& graph)
 	return total;
 }
 
-void CSpawnPacks::finish(const xrGUID& base_guid, xrGUID& result) const
+void CSpawnPacks::finish(const xrGUID& base_guid, xrGUID& result, const xrGUID* save_guid) const
 {
-	result = base_guid;
+	SpawnGuidHash ieee(base_guid.g, static_cast<SpawnGuidHash::Checksum>(crc32));
+	SpawnGuidHash windows(base_guid.g, xr_crc::legacy_sse42);
 	for (auto* entry : m_packs)
 	{
 		SPack& pack = *entry;
@@ -1180,26 +1183,33 @@ void CSpawnPacks::finish(const xrGUID& base_guid, xrGUID& result) const
 		if (!changes_levels)
 			continue;
 
-		const u32 name_hash = crc32(file_name, xr_strlen(file_name));
-		u32 pack_hash = crc32(&pack.guid, sizeof(pack.guid), name_hash);
+		for (auto* hash : {&ieee, &windows})
+			hash->begin_pack(file_name, xr_strlen(file_name), &pack.guid, sizeof(pack.guid));
 		// a level id taken from game.ltx instead of the pack joins the hash, so renumbering it refuses saves
 		for (const auto& level : pack.appended)
 		{
 			if (level.id == level.pack_id)
 				continue;
 			const shared_str& level_name = pack.graph->header().level(level.pack_id).name();
-			pack_hash = crc32(*level_name, level_name.size(), pack_hash);
-			pack_hash = crc32(&level.id, sizeof(level.id), pack_hash);
+			for (auto* hash : {&ieee, &windows})
+			{
+				hash->append(*level_name, level_name.size());
+				hash->append(&level.id, sizeof(level.id));
+			}
 		}
 		if (pack.missing_levels)
 			for (const auto& level : pack.appended)
 			{
 				const xrGUID& level_guid = pack.graph->header().level(level.pack_id).guid();
-				pack_hash = crc32(&level_guid, sizeof(level_guid), pack_hash);
+				for (auto* hash : {&ieee, &windows})
+					hash->append(&level_guid, sizeof(level_guid));
 			}
-		result.g[0] ^= (u64(name_hash) << 32) | u64(pack_hash);
-		result.g[1] ^= (u64(pack_hash) << 32) | u64(crc32(&pack.guid, sizeof(pack.guid), ~name_hash));
+		for (auto* hash : {&ieee, &windows})
+			hash->end_pack(&pack.guid, sizeof(pack.guid));
 	}
+	const auto* selected = windows.select(ieee, save_guid ? save_guid->g : nullptr);
+	result.g[0] = selected[0];
+	result.g[1] = selected[1];
 }
 
 void CSpawnPacks::legacy_save(const xrGUID& save_guid)

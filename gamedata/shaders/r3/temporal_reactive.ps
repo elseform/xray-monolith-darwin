@@ -1,0 +1,34 @@
+Texture2D s_opaque;
+Texture2D s_scene;
+Texture2D s_motion;
+Texture2D s_depth;
+
+// x: difference scale, y: SSS foliage floor, z: maximum mask value
+uniform float4 temporal_reactive;
+
+// Reversible-style compression keeps HDR highlights from saturating the mask.
+float3 temporal_reactive_compress(float3 c)
+{
+	c = max(c, 0.0);
+	return c / (1.0 + max(c.r, max(c.g, c.b)));
+}
+
+// MetalFX reactive mask: 0 keeps temporal history, 1 ignores it. Compare the
+// scene after water and rain with the result of the forward pass to pick up
+// changes from draws such as particles and muzzle flashes.
+float main(float4 hpos : SV_Position, float2 texcoord : TEXCOORD0) : SV_Target
+{
+	const int3 p = int3(int2(hpos.xy), 0);
+	// HUD items (rmNear depth range 0-0.02) carry valid motion and need history:
+	// small emissive screens and sight dots flicker per jitter phase without it.
+	if (s_depth.Load(p).r <= 0.0201)
+		return 0;
+	const float3 opaque = temporal_reactive_compress(s_opaque.Load(p).rgb);
+	const float3 scene = temporal_reactive_compress(s_scene.Load(p).rgb);
+	const float3 delta = abs(scene - opaque);
+	float mask = max(delta.r, max(delta.g, delta.b)) * temporal_reactive.x;
+	// SSS ssfx_mv_calc tags grass and tree branches with motion W = -1.
+	if (s_motion.Load(p).w < -0.5)
+		mask = max(mask, temporal_reactive.y);
+	return min(saturate(mask), temporal_reactive.z);
+}

@@ -135,7 +135,12 @@ int get_modded_exes_version() {
 }
 
 LPCSTR get_modded_exes_name() {
-	shared_str result = "Modded Exes MT-TEST";
+#ifdef __APPLE__
+	// Keeps "MT" for modded_exes_migration.script.
+	static shared_str result = "Modded Exes Darwin MT";
+#else
+	static shared_str result = "Modded Exes MT-TEST";
+#endif
 	return result.c_str();
 }
 

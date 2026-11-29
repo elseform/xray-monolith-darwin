@@ -268,7 +268,8 @@ u32 CLevelGraph::vertex_id(const Fvector& position) const
 
 	if (!valid_vertex_position(position))
 	{
-		Msg("{@} --- Invalid position for CLevelGraph::vertex_id specified: [%f][%f][%f]", VPUSH(position));
+		if (Core.isDebug())
+			Msg("{@} --- Invalid position for CLevelGraph::vertex_id specified: [%f][%f][%f]", VPUSH(position));
 		return (u32(-1));
 	}
 

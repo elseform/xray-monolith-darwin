@@ -10,11 +10,11 @@ void CRenderTarget::phase_smaa()
 
 	float d_Z = EPS_S;
 	float d_W = 1.0f;
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+	float w = float(get_scene_width());
+	float h = float(get_scene_height());
 
 	Fvector2 p0, p1;
-#if defined(USE_DX10) || defined(USE_DX11)	
+#if defined(USE_DX11)	
 	p0.set(0.0f, 0.0f);
 	p1.set(1.0f, 1.0f);
 #else
@@ -27,7 +27,7 @@ void CRenderTarget::phase_smaa()
 	u_setrt(rt_smaa_edgetex, nullptr, nullptr, nullptr);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(TRUE, D3DCMP_ALWAYS, 0x1, 0, 0, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
-#if defined(USE_DX10) || defined(USE_DX11)	
+#if defined(USE_DX11)	
 	HW.pContext->ClearRenderTargetView(rt_smaa_edgetex->pRT, ColorRGBA);
 #else
 	CHK_DX( HW.pDevice->Clear(0L, NULL, D3DCLEAR_TARGET, D3DCOLOR_ARGB(0, 0, 0, 0), 1.0f, 0L) );
@@ -51,7 +51,7 @@ void CRenderTarget::phase_smaa()
 	u_setrt(rt_smaa_blendtex, nullptr, nullptr, nullptr);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(TRUE, D3DCMP_EQUAL, 0x1, 0, 0, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);
-#if defined(USE_DX10) || defined(USE_DX11)	
+#if defined(USE_DX11)	
 	HW.pContext->ClearRenderTargetView(rt_smaa_blendtex->pRT, ColorRGBA);
 #else
 	CHK_DX( HW.pDevice->Clear(0L, NULL, D3DCLEAR_TARGET, D3DCOLOR_ARGB(0, 0, 0, 0), 1.0f, 0L) );	
@@ -72,7 +72,7 @@ void CRenderTarget::phase_smaa()
 
 	//////////////////////////////////////////////////////////////////////////
 	//Set MSAA/NonMSAA rendertarget
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
 	u_setrt(dest_rt, nullptr, nullptr, nullptr);
 #else
@@ -95,8 +95,8 @@ void CRenderTarget::phase_smaa()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-#if defined(USE_DX10) || defined(USE_DX11)
-	HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+#if defined(USE_DX11)
+	u_copy_rt(rt_Generic_0, dest_rt);
 #endif
 }
 
@@ -108,8 +108,8 @@ void CRenderTarget::phase_ssfx_taa()
 	Fvector2 p0, p1;
 
 	u32 C = color_rgba(255, 255, 255, 255);
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+	float w = float(get_scene_width());
+	float h = float(get_scene_height());
 	float d_Z = EPS_S;
 	float d_W = 1.f;
 
@@ -134,7 +134,7 @@ void CRenderTarget::phase_ssfx_taa()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	
-	HW.pContext->CopyResource(rt_ssfx_taa->pTexture->surface_get(), rt_ssfx_accum->pTexture->surface_get());
+	u_copy_rt(rt_ssfx_taa, rt_ssfx_accum);
 
 	// TAA
 	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
@@ -155,8 +155,8 @@ void CRenderTarget::phase_ssfx_taa()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	// Accumulate
-	HW.pContext->CopyResource(rt_ssfx_prev_frame->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+	// Accumulate (TAA result becomes next frame's history and the sharpen input)
+	u_copy_rt(rt_ssfx_prev_frame, dest_rt);
 
 	// Sharpening phase
 	u_setrt(rt_Generic_0, nullptr, nullptr, nullptr);
@@ -173,7 +173,8 @@ void CRenderTarget::phase_ssfx_taa()
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_taa->E[2]);
 	
-	RCache.set_c("taa_setup", ps_ssfx_taa);
+	static const shared_str str_taa_setup("taa_setup");
+	RCache.set_c(str_taa_setup, ps_ssfx_taa);
 
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
