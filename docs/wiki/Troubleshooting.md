@@ -29,13 +29,12 @@ archive.
 
 - If loading fails, the loading window offers to retry, pick another
   installation or show the startup log.
-- To rule out stale caches, use **Clear Caches…** under **Play → Launch Options → Maintenance**. See
-  [what clearing caches removes](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#startup-options).
+- To rule out stale caches, use **Clear Caches…** under **Play → Launch Options → Maintenance**.
 - Then [report the problem](#reporting-a-problem).
 
 ## Stutter the first time you see something
 
-[Shader precompilation](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#shader-precompilation) reduces
+Shader precompilation reduces
 compile hitches before launch. A first-use hitch can remain for new Metal
 pipelines or shaders introduced during play. If precompilation was skipped,
 let it finish on the next launch.
@@ -52,13 +51,13 @@ let it finish on the next launch.
 | Frame generation doesn't turn on | Check **F11 → Darwin → Diagnostics**. MSAA turns it off. |
 | Tearing or uneven pacing | Toggle in-game **VSync** (`rs_v_sync`), or set an FPS cap with `r__framelimit <fps>`. For troubleshooting, you can also override sync with `DXMT_D3D11_DISPLAY_SYNC=on\|off` in **Debug → Environment overrides**. |
 
-See [graphics and upscaling](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics) for what each setting does.
+See [graphics and upscaling](Graphics.md) for what each setting does.
 
 ## A mod change has no effect
 
 Restart the game to rebuild the mod index. Check the selected profile and
 which mod supplies the file. If the scripts coexist, check whether they patch
-the same function. See [mods and MO2](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#mods-and-mo2).
+the same function. See [how files resolve](ModOverlay.md#how-files-resolve).
 
 ## Restoring engine data
 
@@ -101,6 +100,6 @@ Report on the project's GitHub Issues, or wherever you got the build, with:
 - the report ZIP, plus a screenshot or short video for visual problems.
 
 For performance problems, also include your graphics settings and see
-[measuring performance](https://github.com/elseform/xray-monolith-darwin/wiki/Performance). If setup fails before any
+[measuring performance](Performance.md). If setup fails before any
 game log exists, send the exact error and the **Anomaly → About Anomaly** information instead.
 Don't attach game files or a whole modpack.

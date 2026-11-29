@@ -5,29 +5,20 @@
 Run Anomaly 1.5.3 on Apple Silicon with a native macOS launcher, direct MO2
 support, and a Direct3D 11 to Metal renderer.
 
-## Start here
-
-1. [Install the app](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#first-launch).
-2. [Choose an Anomaly folder and mod profile](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#launcher-options).
-3. [Set up mods or connect an existing MO2 installation](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#mods-and-mo2).
-4. [Adjust graphics and MetalFX](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics).
-
-If something goes wrong, start with [Troubleshooting](https://github.com/elseform/xray-monolith-darwin/wiki/Troubleshooting).
+If something goes wrong, start with [Troubleshooting](Troubleshooting.md).
 
 ## Pages
 
-- [Launcher and setup](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#first-launch)
-- [ModOverlay](https://github.com/elseform/xray-monolith-darwin/wiki/ModOverlay)
-- [Graphics](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics)
-- [Input](https://github.com/elseform/xray-monolith-darwin/wiki/Input)
-- [Console and F11](https://github.com/elseform/xray-monolith-darwin/wiki/Console)
-- [Troubleshooting](https://github.com/elseform/xray-monolith-darwin/wiki/Troubleshooting)
-- [Performance and telemetry](https://github.com/elseform/xray-monolith-darwin/wiki/Performance)
-- [Port architecture](https://github.com/elseform/xray-monolith-darwin/wiki/Architecture)
-- [Shaders and native Metal](https://github.com/elseform/xray-monolith-darwin/wiki/Shaders)
-- [MetalFX implementation](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics#native-metalfx)
-- [ARM64 kernels](https://github.com/elseform/xray-monolith-darwin/wiki/Architecture#arm64-kernels)
-- [Darwin editors](https://github.com/elseform/xray-monolith-darwin/wiki/Editors)
-- [Benchmark results](https://github.com/elseform/xray-monolith-darwin/wiki/bench_results)
+- [ModOverlay](ModOverlay.md)
+- [Graphics](Graphics.md)
+- [Variables and commands](Vars.md)
+- [Troubleshooting](Troubleshooting.md)
+- [Performance and telemetry](Performance.md)
+- [Port architecture](Architecture.md)
+- [Shaders and native Metal](Shaders.md)
+- [MetalFX implementation](Graphics.md#native-metalfx)
+- [ARM64 kernels](Architecture.md#arm64-kernels)
+- [Darwin editors](Editors.md)
+- [Benchmark results](bench_results.md)
 
-[Credits](https://github.com/elseform/xray-monolith-darwin/wiki/Credits)
+[Credits](Credits.md)

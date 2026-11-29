@@ -1,112 +1,163 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 624" width="960" height="624" role="img" aria-label="Three-way comparison between X-Ray + MO2 on Windows, Windows + MO2 under Wine on macOS/Linux, and Darwin on macOS: Windows uses usvfs hooks directly over the Windows kernel; Wine stacks usvfs hooks on top of Wine's ntdll, wineserver, and POSIX/APFS case-folding; Darwin resolves the MO2 profile in-process inside XRay.Core without DLL injection, usvfs hooks, or Wine translation"><defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#8c9ae6"/></marker></defs>
-<text x="227.0" y="24" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8d9ba6">WINDOWS + MO2</text>
-<text x="517.0" y="24" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#d4976c">WINDOWS + MO2 (WINE)</text>
-<text x="807.0" y="24" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">DARWIN (MACOS)</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 864" width="900" height="864"
+     role="img" aria-labelledby="title" aria-describedby="description"
+     font-family="Arial, sans-serif">
+  <title id="title">Mod overlay by platform</title>
+  <desc id="description">Three-way comparison between X-Ray + MO2 on Windows, Windows + MO2 under Wine on macOS/Linux, and Darwin on macOS: Windows uses usvfs hooks directly over the Windows kernel; Wine stacks usvfs hooks on top of Wine&#x27;s ntdll, wineserver, and POSIX/APFS case-folding; Darwin resolves the MO2 profile in-process inside XRay.Core without DLL injection, usvfs hooks, or Wine translation</desc>
+  <style>
+    .canvas { fill: #111720; stroke: #303d4d; }
+    .panel { fill: #171f2b; stroke: #293649; }
+    .card { fill: #222e3e; stroke: #3b4c62; }
+    .native { fill: #202b44; stroke: #687db7; }
+    .legacy { fill: #1a2430; stroke: #536277; stroke-dasharray: 4 3; }
+    .wine { fill: #302723; stroke: #956b53; }
+    .wine-hook { fill: #302723; stroke: #956b53; stroke-dasharray: 4 3; }
+    .node-title { fill: #f0f4fb; font-size: 16px; font-weight: 700; }
+    .detail { fill: #c6d1e1; font-size: 14px; }
+    .heading { fill: #f0f4fb; font-size: 24px; font-weight: 700; }
+    .label { fill: #a8bce9; font-size: 12px; font-weight: 700; letter-spacing: 1.3px; }
+    .column { fill: #f0f4fb; font-size: 17px; font-weight: 700; }
+    .accent { fill: #b9caff; }
+    .warm { fill: #efba98; }
+    .edge { fill: none; stroke: #a0b7ed; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+    .note { fill: #b5c5dd; font-size: 13px; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8"
+            markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M 1 1 L 7 4 L 1 7" fill="none" stroke="#a0b7ed" stroke-width="1.5"
+            stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
 
-<rect x="92" y="42" width="16" height="12" rx="3" fill="#2b3742" stroke="#3c4b57"/>
-<text x="114" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Engine / OS baseline</text>
-<rect x="292" y="42" width="16" height="12" rx="3" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
-<text x="314" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">MO2 / usvfs layer</text>
-<rect x="482" y="42" width="16" height="12" rx="3" fill="#2b2629" stroke="#8a5e47"/>
-<text x="504" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#d4976c">Wine translation overhead</text>
-<rect x="712" y="42" width="16" height="12" rx="3" fill="#2f3753" stroke="#5567ba"/>
-<text x="734" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Darwin native ModOverlay</text>
+  <!-- Section backgrounds -->
+  <rect class="canvas" x="0.5" y="0.5" width="899" height="863" rx="18"/>
+  <rect class="panel" x="16" y="122" width="868" height="132" rx="12"/>
+  <rect class="panel" x="16" y="270" width="868" height="134" rx="12"/>
+  <rect class="panel" x="16" y="420" width="868" height="164" rx="12"/>
+  <rect class="panel" x="16" y="600" width="868" height="118" rx="12"/>
+  <rect class="panel" x="16" y="734" width="868" height="116" rx="12"/>
 
-<rect x="8" y="66" width="944" height="104" rx="10" fill="#222b33"/>
-<text x="48" y="118.0" transform="rotate(-90 48 118.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">SETUP &amp; STATE</text>
-<rect x="92" y="80" width="270" height="76" rx="7" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
-<text x="227.0" y="101.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#afbdc7">MO2 + game_stalkeranomaly</text>
-<text x="227.0" y="120.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#8d9ba6">SHM RedirectionTree · appdata 1:1</text>
-<text x="227.0" y="137.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#8d9ba6">Injects usvfs · CreateProcessInternalW</text>
+  <!-- Connectors -->
+  <path class="edge" d="M 165 247 V 302" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 450 247 V 302" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 735 247 V 302" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 165 397 V 452" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 450 397 V 452" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 735 397 V 452" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 165 577 V 632" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 450 577 V 632" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 735 577 V 632" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 165 711 V 766" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 450 711 V 766" marker-end="url(#arrow)"/>
+  <path class="edge" d="M 735 711 V 766" marker-end="url(#arrow)"/>
 
-<rect x="382" y="80" width="270" height="76" rx="7" fill="#1e262d" stroke="#8a5e47" stroke-dasharray="4 3"/>
-<text x="517.0" y="101.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#afbdc7">Wine prefix + MO2 + usvfs</text>
-<text x="517.0" y="120.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#8d9ba6">SHM tree &amp; injection inside Wine</text>
-<text x="517.0" y="137.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#8d9ba6">Child procs via wineserver</text>
-
-<rect x="672" y="80" width="270" height="76" rx="7" fill="#2f3753" stroke="#5567ba"/>
-<text x="807.0" y="101.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">Launcher / setup_fs_ltx</text>
-<text x="807.0" y="120.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">Reads modlist.txt (+ optional .ini)</text>
-<text x="807.0" y="137.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">Prewarms in-process LayerCache</text>
-
-<rect x="8" y="184" width="944" height="100" rx="10" fill="#222b33"/>
-<text x="48" y="234.0" transform="rotate(-90 48 234.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">CALLERS</text>
-<rect x="92" y="198" width="270" height="72" rx="7" fill="#2b3742" stroke="#3c4b57"/>
-<text x="227.0" y="219.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">Unmodified CLocatorAPI &amp; Lua</text>
-<text x="227.0" y="237.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">_findfirst · CreateFile · fopen</text>
-<text x="227.0" y="254.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">Assumes files live in game dir</text>
-
-<rect x="382" y="198" width="270" height="72" rx="7" fill="#2b3742" stroke="#3c4b57"/>
-<text x="517.0" y="219.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">Unmodified CLocatorAPI &amp; Lua</text>
-<text x="517.0" y="237.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">_findfirst · CreateFile · fopen</text>
-<text x="517.0" y="254.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">Same Windows path assumptions</text>
-
-<rect x="672" y="198" width="270" height="72" rx="7" fill="#2f3753" stroke="#5567ba"/>
-<text x="807.0" y="219.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">Overlay-aware CLocatorAPI &amp; Lua</text>
-<text x="807.0" y="237.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">ModOverlay::list · xr_mod_read/write</text>
-<text x="807.0" y="254.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">LuaJIT xr_native_path_hook · lfs.c</text>
-
-<polyline points="227.0,156 227.0,198" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
-<polyline points="517.0,156 517.0,198" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
-<polyline points="807.0,156 807.0,198" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
-
-<rect x="8" y="298" width="944" height="112" rx="10" fill="#222b33"/>
-<text x="48" y="354.0" transform="rotate(-90 48 354.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">VFS HOOKS</text>
-<rect x="92" y="312" width="270" height="84" rx="7" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
-<text x="227.0" y="333.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#afbdc7">usvfs inline ntdll &amp; kernel32</text>
-<text x="227.0" y="351.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#8d9ba6">NtCreateFile · NtQueryDirectoryFile</text>
-<text x="227.0" y="368.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#8d9ba6">FindFirstFileExW · HandleTracker</text>
-<text x="227.0" y="385.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#8d9ba6">Direct to Windows NT kernel</text>
-
-<rect x="382" y="312" width="270" height="84" rx="7" fill="#1e262d" stroke="#8a5e47" stroke-dasharray="4 3"/>
-<text x="517.0" y="333.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#afbdc7">usvfs hooks on Wine's ntdll</text>
-<text x="517.0" y="351.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#8d9ba6">NtCreateFile · NtQueryDirectoryFile</text>
-<text x="517.0" y="368.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#d4976c">Lock contention + NT buffer quirks</text>
-<text x="517.0" y="385.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#8d9ba6">Every lookup still must cross Wine</text>
-
-<rect x="672" y="312" width="270" height="84" rx="7" fill="#2f3753" stroke="#5567ba"/>
-<text x="807.0" y="333.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">In-process ModOverlay (XRay.Core)</text>
-<text x="807.0" y="351.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">Live Overwrite lstat → LayerCache</text>
-<text x="807.0" y="368.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">New files → Overwrite · appdata local</text>
-<text x="807.0" y="385.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">No DLL injection or API hooking</text>
-
-<polyline points="227.0,270 227.0,312" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
-<polyline points="517.0,270 517.0,312" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
-<polyline points="807.0,270 807.0,312" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
-
-<rect x="8" y="424" width="944" height="86" rx="10" fill="#222b33"/>
-<text x="48" y="467.0" transform="rotate(-90 48 467.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">OS LAYER</text>
-<rect x="92" y="438" width="270" height="58" rx="7" fill="#2b3742" stroke="#3c4b57"/>
-<text x="227.0" y="462.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">Windows NTFS / kernel</text>
-<text x="227.0" y="480.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">Native case-insensitive I/O</text>
-
-<rect x="382" y="438" width="270" height="58" rx="7" fill="#2b2629" stroke="#8a5e47"/>
-<text x="517.0" y="462.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">Wine ntdll.so → wineserver</text>
-<text x="517.0" y="480.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#d4976c">NT→POSIX + case-fold per call on APFS</text>
-
-<rect x="672" y="438" width="270" height="58" rx="7" fill="#2f3753" stroke="#5567ba"/>
-<text x="807.0" y="462.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">macOS POSIX / APFS directly</text>
-<text x="807.0" y="480.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">No Wine, no wineserver, no SHM IPC</text>
-
-<polyline points="227.0,396 227.0,438" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
-<polyline points="517.0,396 517.0,438" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
-<polyline points="807.0,396 807.0,438" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
-
-<rect x="8" y="524" width="944" height="84" rx="10" fill="#222b33"/>
-<text x="48" y="566.0" transform="rotate(-90 48 566.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">RESULT</text>
-<rect x="92" y="538" width="270" height="56" rx="7" fill="#2b3742" stroke="#3c4b57"/>
-<text x="227.0" y="561.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">AnomalyDX11.exe &amp; external tools</text>
-<text x="227.0" y="579.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">Inline hooks + SHM overhead</text>
-
-<rect x="382" y="538" width="270" height="56" rx="7" fill="#2b2629" stroke="#8a5e47"/>
-<text x="517.0" y="561.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">Slowest &amp; most fragile stack</text>
-<text x="517.0" y="579.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#d4976c">usvfs × Wine × case-fold × APFS</text>
-
-<rect x="672" y="538" width="270" height="56" rx="7" fill="#2f3753" stroke="#5567ba"/>
-<text x="807.0" y="561.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">Native speed on macOS</text>
-<text x="807.0" y="579.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">Game, editors &amp; native tools only</text>
-
-<polyline points="227.0,496 227.0,538" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
-<polyline points="517.0,496 517.0,538" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
-<polyline points="807.0,496 807.0,538" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <!-- Labels and cards -->
+  <text class="heading" x="24" y="42">Mod overlay by platform</text>
+  <text class="column" x="165" y="75" text-anchor="middle">WINDOWS + MO2</text>
+  <text class="column warm" x="450" y="75" text-anchor="middle">WINDOWS + MO2 (WINE)</text>
+  <text class="column accent" x="735" y="75" text-anchor="middle">DARWIN (MACOS)</text>
+  <rect class="card" x="32" y="93" width="15" height="12" rx="3"/>
+  <text class="note" x="54" y="104">Engine / OS baseline</text>
+  <rect class="legacy" x="211" y="93" width="15" height="12" rx="3"/>
+  <text class="note" x="233" y="104">MO2 / usvfs layer</text>
+  <rect class="wine" x="372" y="93" width="15" height="12" rx="3"/>
+  <text class="note" x="394" y="104">Wine translation overhead</text>
+  <rect class="native" x="611" y="93" width="15" height="12" rx="3"/>
+  <text class="note" x="633" y="104">Darwin native ModOverlay</text>
+  <text class="label" x="32" y="146">SETUP &amp; STATE</text>
+  <g transform="translate(32 157)">
+    <rect class="legacy" x="0" y="0" width="266" height="89" rx="8"/>
+    <text class="node-title" x="133.0" y="30" text-anchor="middle">MO2 + game_stalkeranomaly</text>
+    <text class="detail" x="133.0" y="50" text-anchor="middle">SHM RedirectionTree · appdata 1:1</text>
+    <text class="detail" x="133.0" y="69" text-anchor="middle">Injects usvfs · CreateProcessInternalW</text>
+  </g>
+  <g transform="translate(317 157)">
+    <rect class="wine-hook" x="0" y="0" width="266" height="89" rx="8"/>
+    <text class="node-title" x="133.0" y="30" text-anchor="middle">Wine prefix + MO2 + usvfs</text>
+    <text class="detail" x="133.0" y="50" text-anchor="middle">SHM tree &amp; injection inside Wine</text>
+    <text class="detail" x="133.0" y="69" text-anchor="middle">Child procs via wineserver</text>
+  </g>
+  <g transform="translate(602 157)">
+    <rect class="native" x="0" y="0" width="266" height="89" rx="8"/>
+    <text class="node-title" x="133.0" y="30" text-anchor="middle">Launcher / setup_fs_ltx</text>
+    <text class="detail" x="133.0" y="50" text-anchor="middle">Reads modlist.txt (+ optional .ini)</text>
+    <text class="detail" x="133.0" y="69" text-anchor="middle">Prewarms in-process LayerCache</text>
+  </g>
+  <text class="label" x="32" y="294">CALLERS</text>
+  <g transform="translate(32 305)">
+    <rect class="card" x="0" y="0" width="266" height="91" rx="8"/>
+    <text class="node-title" x="133.0" y="31" text-anchor="middle">Unmodified CLocatorAPI &amp; Lua</text>
+    <text class="detail" x="133.0" y="51" text-anchor="middle">_findfirst · CreateFile · fopen</text>
+    <text class="detail" x="133.0" y="70" text-anchor="middle">Assumes files live in game dir</text>
+  </g>
+  <g transform="translate(317 305)">
+    <rect class="card" x="0" y="0" width="266" height="91" rx="8"/>
+    <text class="node-title" x="133.0" y="31" text-anchor="middle">Unmodified CLocatorAPI &amp; Lua</text>
+    <text class="detail" x="133.0" y="51" text-anchor="middle">_findfirst · CreateFile · fopen</text>
+    <text class="detail" x="133.0" y="70" text-anchor="middle">Same Windows path assumptions</text>
+  </g>
+  <g transform="translate(602 305)">
+    <rect class="native" x="0" y="0" width="266" height="91" rx="8"/>
+    <text class="node-title" x="133.0" y="21" text-anchor="middle">Overlay-aware CLocatorAPI &amp;</text>
+    <text class="node-title" x="133.0" y="41" text-anchor="middle">Lua</text>
+    <text class="detail" x="133.0" y="61" text-anchor="middle">ModOverlay::list · xr_mod_read/write</text>
+    <text class="detail" x="133.0" y="80" text-anchor="middle">LuaJIT xr_native_path_hook · lfs.c</text>
+  </g>
+  <text class="label" x="32" y="444">VFS HOOKS</text>
+  <g transform="translate(32 455)">
+    <rect class="legacy" x="0" y="0" width="266" height="121" rx="8"/>
+    <text class="node-title" x="133.0" y="37" text-anchor="middle">usvfs inline ntdll &amp; kernel32</text>
+    <text class="detail" x="133.0" y="57" text-anchor="middle">NtCreateFile · NtQueryDirectoryFile</text>
+    <text class="detail" x="133.0" y="76" text-anchor="middle">FindFirstFileExW · HandleTracker</text>
+    <text class="detail" x="133.0" y="95" text-anchor="middle">Direct to Windows NT kernel</text>
+  </g>
+  <g transform="translate(317 455)">
+    <rect class="wine-hook" x="0" y="0" width="266" height="121" rx="8"/>
+    <text class="node-title" x="133.0" y="37" text-anchor="middle">usvfs hooks on Wine&#x27;s ntdll</text>
+    <text class="detail" x="133.0" y="57" text-anchor="middle">NtCreateFile · NtQueryDirectoryFile</text>
+    <text class="detail warm" x="133.0" y="76" text-anchor="middle">Lock contention + NT buffer quirks</text>
+    <text class="detail" x="133.0" y="95" text-anchor="middle">Every lookup still must cross Wine</text>
+  </g>
+  <g transform="translate(602 455)">
+    <rect class="native" x="0" y="0" width="266" height="121" rx="8"/>
+    <text class="node-title" x="133.0" y="27" text-anchor="middle">In-process ModOverlay</text>
+    <text class="node-title" x="133.0" y="47" text-anchor="middle">(XRay.Core)</text>
+    <text class="detail" x="133.0" y="67" text-anchor="middle">Live Overwrite lstat → LayerCache</text>
+    <text class="detail" x="133.0" y="86" text-anchor="middle">New files → Overwrite · appdata local</text>
+    <text class="detail" x="133.0" y="105" text-anchor="middle">No DLL injection or API hooking</text>
+  </g>
+  <text class="label" x="32" y="624">OS LAYER</text>
+  <g transform="translate(32 635)">
+    <rect class="card" x="0" y="0" width="266" height="75" rx="8"/>
+    <text class="node-title" x="133.0" y="33" text-anchor="middle">Windows NTFS / kernel</text>
+    <text class="detail" x="133.0" y="53" text-anchor="middle">Native case-insensitive I/O</text>
+  </g>
+  <g transform="translate(317 635)">
+    <rect class="wine" x="0" y="0" width="266" height="75" rx="8"/>
+    <text class="node-title" x="133.0" y="23" text-anchor="middle">Wine ntdll.so → wineserver</text>
+    <text class="detail warm" x="133.0" y="43" text-anchor="middle">NT→POSIX + case-fold per call on</text>
+    <text class="detail warm" x="133.0" y="62" text-anchor="middle">APFS</text>
+  </g>
+  <g transform="translate(602 635)">
+    <rect class="native" x="0" y="0" width="266" height="75" rx="8"/>
+    <text class="node-title" x="133.0" y="33" text-anchor="middle">macOS POSIX / APFS directly</text>
+    <text class="detail" x="133.0" y="53" text-anchor="middle">No Wine, no wineserver, no SHM IPC</text>
+  </g>
+  <text class="label" x="32" y="758">RESULT</text>
+  <g transform="translate(32 769)">
+    <rect class="card" x="0" y="0" width="266" height="73" rx="8"/>
+    <text class="node-title" x="133.0" y="22" text-anchor="middle">AnomalyDX11.exe &amp; external</text>
+    <text class="node-title" x="133.0" y="42" text-anchor="middle">tools</text>
+    <text class="detail" x="133.0" y="62" text-anchor="middle">Inline hooks + SHM overhead</text>
+  </g>
+  <g transform="translate(317 769)">
+    <rect class="wine" x="0" y="0" width="266" height="73" rx="8"/>
+    <text class="node-title" x="133.0" y="32" text-anchor="middle">Slowest &amp; most fragile stack</text>
+    <text class="detail warm" x="133.0" y="52" text-anchor="middle">usvfs × Wine × case-fold × APFS</text>
+  </g>
+  <g transform="translate(602 769)">
+    <rect class="native" x="0" y="0" width="266" height="73" rx="8"/>
+    <text class="node-title" x="133.0" y="32" text-anchor="middle">Native speed on macOS</text>
+    <text class="detail" x="133.0" y="52" text-anchor="middle">Game, editors &amp; native tools only</text>
+  </g>
 </svg>

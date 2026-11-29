@@ -1,8 +1,6 @@
 # Graphics
 
-Use **F11 → Darwin → Rendering** for scene resolution, MetalFX and frame
-generation. **Diagnostics** shows the active setting and any reason it was
-bypassed. Startup overrides are listed in the [launcher reference](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#environment-variables).
+![](images/meadow-dawn.jpg)
 
 ## Screen and display
 
@@ -28,68 +26,6 @@ below the camera notch such as `2560×1600`, `2880×1800`, `3024×1890` and
 usable pixel grid. On notched MacBooks, the camera housing strip (`safe_top`) is
 excluded automatically so the native below-notch area fills the screen at exact
 16:10 without covering top-center HUD elements.
-
-The picture is centered at its pixel size and never stretched, so choosing a
-smaller resolution or testing a 16:10 mode on a 16:9 monitor (or vice versa)
-leaves black bars around the image. Aspect ratios outside 16:10–16:9 (such as
-21:9 ultrawide) clamp to the largest fitting 16:9 or 16:10 area. Changing
-`vid_mode` or the screen mode resets the device.
-
-> **16:10 mod note:** Stock Anomaly, 3DSS, shader-driven scopes, NVGs and most
-> HUD scripts scale to 16:10 automatically. For GAMMA on 16:10, enabling the
-> shipped **259- 2D Scopes 16-10 Resolution Patch** (if using classic 2D scopes)
-> and **449- Dynamic Aspect Ratio Tweaks (DART)** in MO2 removes the minor ~10%
-> horizontal squeeze on static `_16.xml` circular widgets.
-
-### Display sync
-
-In-game **VSync** (`rs_v_sync`) controls whether the Metal layer waits for the
-display's refresh before showing a frame. With VSync on (`SyncInterval == 1`),
-DXMT enables `CAMetalLayer.displaySyncEnabled` and presents directly without
-double-pacing through an extra software timer; Frame Generation keeps midpoint
-cadence pacing while display sync is active.
-
-For troubleshooting, the `DXMT_D3D11_DISPLAY_SYNC` environment override accepts
-`auto` (default, follows in-game VSync), `on`, or `off`. With display sync
-off, frames show as soon as they're ready and can tear.
-
-### Frame-rate limiting
-
-In upstream Anomaly and Modded Exes, the built-in FPS limiter (`r__framelimit`)
-is generally discouraged because its `ECO_RENDER` wait spins in a tight loop at
-100% CPU. On macOS, Darwin replaces that busy-wait with a hybrid sleep
-(`sleep_for` down to the final millisecond, then a brief `yield`), so:
-
-- **`r__framelimit <fps>`** (`0` disables) caps gameplay frame rate cleanly
-  without pegging a CPU core or burning extra power/thermals.
-- **Main Menu and Pause Menu** use the same hybrid wait at the display refresh
-  rate, keeping idle CPU usage low while paused or in menus.
-
-### Color and HDR
-
-With **HDR10** (`r4_hdr10_on`), the scene renders in 16-bit float and DXMT
-presents PQ-encoded output with HDR metadata, scaled into the extra headroom
-on EDR displays. `DXMT_DXGI_FORCESDR=1` hides HDR from the game. Gamma,
-brightness and contrast go through the swapchain gamma ramp, applied in the
-present pass.
-
-### From scene to screen
-
-The 3D scene and HUD have separate sizes, so the scene can render smaller
-while text and menus stay at full resolution, including the main menu's
-selection effect.
-
-1. **Scene:** the world renders at scene size, including the G-buffer,
-   lighting, effects and their history.
-2. **Upscale:** MetalFX Temporal reconstructs the scene at output size when enabled; see [MetalFX
-   upscaling](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics#native-metalfx).
-3. **Output:** the HUD, menus and text draw at output size into the Direct3D
-   backbuffer. In MetalFX Temporal mode, world composite, motion blur, late optics,
-   post pyramids and presentation effects run at output size before flat UI.
-4. **DXMT presenter:** copies the backbuffer pixel for pixel into a drawable of
-   its own `CAMetalLayer`, applying the gamma ramp, sRGB or PQ encoding, HDR
-   metadata and EDR scaling in the same pass.
-5. **Core Animation** composites the layer for the display.
 
 ## Native MetalFX
 
@@ -120,47 +56,8 @@ in each direction.
 | Ultra Performance | 33% |
 
 Changing the mode or quality resets the renderer for a
-moment. See [MetalFX upscaling](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics#native-metalfx) for how it
+moment. See [MetalFX upscaling](Graphics.md#native-metalfx) for how it
 fits into the frame.
-
-### Temporal sharpness
-
-**Temporal sharpness** (0 to 2) sharpens the image after MetalFX Temporal Scaling
-and before late HUD/3DSS/PDA/UI passes. 0 turns it off; 2 is full strength. Lower
-it if fine detail looks too harsh.
-
-Screen Space Shaders' own TAA (and its MCM TAA sharpness) is bypassed while
-MetalFX Temporal is active, so the two sharpeners never stack: SSS TAA sharpness
-applies only with Scaling Off, and **Temporal sharpness**
-applies only with MetalFX Temporal.
-
-### Inputs and history
-
-MetalFX uses the lit HDR scene, 32-bit depth, motion vectors and a Halton
-jitter sequence. The preparation pass removes current jitter from motion and
-reconstructs missing world motion from depth. HUD and excluded surfaces do not
-receive camera-fill motion.
-
-History resets on level changes, precache, target or format changes, invalid
-transforms, camera cuts and teleports. `d_temporal_inputs` logs the active
-extents, jitter, motion and reset reason when needed.
-
-### Late HUD and reactive mask
-
-The PDA, scopes, reticles, detector screens and other thin HUD surfaces draw
-after reconstruction at output size. Shader scripts can move a surface with
-`afterupscaling`; the renderer resamples the scene data needed to keep the HUD
-aligned with the world.
-
-The optional **Reactive mask** (`d_temporal_reactive`) gives particles, fire and
-muzzle flashes more weight in the current frame instead of history. It is off
-by default.
-
-### Fallback
-
-If reconstruction is rejected, the next reset renders at output size. If DXMT
-rejects a submission, that frame finishes at scene size and the next frame
-retries.
 
 ## Post effects chain
 
@@ -214,6 +111,38 @@ bloom, DOF, LUT, gas mask, NVG, heat vision, fakescope, SMAA, and `ssfx_taa`)
 at screen resolution. Older saved `d_temporal_post` values load silently and
 have no effect.
 
+### Temporal sharpness
+
+**Temporal sharpness** (0 to 2) sharpens the image after MetalFX Temporal Scaling
+and before late HUD/3DSS/PDA/UI passes. 0 turns it off; 2 is full strength. Lower
+it if fine detail looks too harsh.
+
+Screen Space Shaders' own TAA (and its MCM TAA sharpness) is bypassed while
+MetalFX Temporal is active, so the two sharpeners never stack: SSS TAA sharpness
+applies only with Scaling Off, and **Temporal sharpness**
+applies only with MetalFX Temporal.
+
+### Inputs and history
+
+MetalFX uses the lit HDR scene, 32-bit depth, motion vectors and a Halton
+jitter sequence. The preparation pass removes current jitter from motion and
+reconstructs missing world motion from depth. HUD and excluded surfaces do not
+receive camera-fill motion.
+
+History resets on level changes, precache, target or format changes, invalid
+transforms, camera cuts and teleports. `d_temporal_inputs` logs the active
+extents, jitter, motion and reset reason when needed.
+
+### Late HUD and reactive mask
+
+The PDA, scopes, reticles, detector screens and other thin HUD surfaces draw
+after reconstruction at output size. Shader scripts can move a surface with
+`afterupscaling`; the renderer resamples the scene data needed to keep the HUD
+aligned with the world.
+
+The optional **Reactive mask** (`d_temporal_reactive`) gives particles, fire and
+muzzle flashes more weight in the current frame instead of history. It is off
+by default.
 
 ## Frame generation
 
@@ -258,6 +187,7 @@ detects camera cuts and teleports automatically. The saved `d_temporal_cut`
 setting is retained for configuration compatibility. Use
 `d_temporal_inputs start` to log the frame and reason of each submitted reset.
 
+
 ### Measuring
 
 **F11 → Darwin → Diagnostics** shows support, the requested and effective state,
@@ -275,10 +205,10 @@ to enable the native route and `d_msc 0` to use translated draws throughout.
 The switch applies immediately. Report visible differences between routes.
 
 The launcher can precompile shaders for the selected profile and graphics
-settings before play. See [shader precompilation](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#shader-precompilation).
+settings before play. See [launcher variables](Vars.md#launcher-environmental-variables) for overrides.
 Draws the native path cannot handle remain on DXMT; see [shaders and native
-Metal](https://github.com/elseform/xray-monolith-darwin/wiki/Shaders) for the
-routes and [benchmark results](https://github.com/elseform/xray-monolith-darwin/wiki/bench_results)
+Metal](Shaders.md) for the
+routes and [benchmark results](bench_results.md)
 for `d_msc 1` vs `d_msc 0` numbers.
 
 ## Textures
@@ -313,7 +243,7 @@ Sweeps scan the texture registry in batches between frames:
 | `r__tex_evict_batch_size` | `200` | Registry entries scanned per frame; range 10–1000. |
 
 `r__tex_evict_age_frames` and `r__tex_evict_interval` remain registered but
-have no effect on Darwin. See [texture memory logs](https://github.com/elseform/xray-monolith-darwin/wiki/Performance#telemetry-files)
+have no effect on Darwin. See [texture memory logs](Performance.md#texture-memory)
 for completed-sweep statistics.
 
 ### DDS textures
@@ -371,7 +301,7 @@ GPU frame times and gameplay FPS at parity while cutting `bench_army` load
 time by 22%. Switching between `shared` and `private` only adds a small
 resident footprint delta (~125 MiB peak) because BC1–BC7 textures remain
 block-compressed and both paths keep a single copy. See
-[benchmark results](https://github.com/elseform/xray-monolith-darwin/wiki/bench_results#texture-upload-storage-private-vs-default-hybrid)
+[benchmark results](bench_results.md#texture-upload-storage-private-vs-default-hybrid)
 for paired measurements.
 
 `DXMT_TEXTURE_UPLOAD_STATS=1` logs upload counts and bytes by format and

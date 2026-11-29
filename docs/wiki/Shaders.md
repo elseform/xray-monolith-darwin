@@ -1,9 +1,8 @@
 # Shaders and native Metal
 
 The launcher can compile HLSL for the selected profile and graphics settings
-before play. Sources are resolved through X-Ray’s file system. See [shader
-precompilation](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#shader-precompilation)
-for the launch controls.
+before play. Sources are resolved through X-Ray’s file system. See [launcher variables](Vars.md#launcher-environmental-variables)
+for overrides.
 
 ![The DXMT route compiles HLSL to DXBC. The native route converts eligible vertex and pixel stages via DXIL to Metal libraries. DXMT submits draws from both routes.](images/shader-routes-dark.svg)
 
@@ -65,7 +64,7 @@ stalls. In an earlier Yantar rain playback (`d_msc 1`, 354 frames), all
 `2,138,896` draws likewise ran without fallback. Those counts cover only
 `CBackend::Render` draws; clears, copies, compute, uploads, MetalFX, ImGui,
 presentation, and DXMT internal work remain on DXMT. See
-[Benchmark results](https://github.com/elseform/xray-monolith-darwin/wiki/bench_results)
+[Benchmark results](bench_results.md)
 for full numbers.
 
 ## Precompilation and caches

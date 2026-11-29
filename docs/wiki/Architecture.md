@@ -1,12 +1,5 @@
 # Port architecture
 
-Darwin is a native ARM64 macOS build of
-[X-Ray Monolith](https://github.com/themrdemonized/xray-monolith). The engine calls macOS directly, Lua runs on
-LuaJIT's ARM64 JIT, and Direct3D 11 reaches Metal through DXMT in the same
-process. Darwin aims to keep Windows engine behavior where possible.
-See [ModOverlay](https://github.com/elseform/xray-monolith-darwin/wiki/ModOverlay)
-for the engine-level overlay and its limits.
-
 ![The xray-monolith parts Darwin keeps, and each Windows part next to the macOS part that replaces it](images/architecture-dark.svg)
 
 ## Components
@@ -17,11 +10,10 @@ top of POSIX: threads, events, timers, memory
 mapping. oneTBB replaces Microsoft PPL for parallel work, and audio runs on
 OpenAL Soft over CoreAudio.
 
-CPU math kernels use NEON; see [ARM64 kernels](https://github.com/elseform/xray-monolith-darwin/wiki/Architecture#arm64-kernels).
+CPU math kernels use NEON; see [ARM64 kernels](Architecture.md#arm64-kernels).
 
 The window layer uses AppKit directly. The engine loop stays on the main
-thread and handles window events each frame. See [input](https://github.com/elseform/xray-monolith-darwin/wiki/Input) and
-[display and presentation](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics#screen-and-display) for the Mac integration.
+thread and handles window events each frame. See [display and presentation](Graphics.md#screen-and-display) for the Mac integration.
 
 macOS Game Mode activates in fullscreen.
 
@@ -30,13 +22,13 @@ DXMT (currently on Metal 3 APIs) owns GPU resources, clears, copies, compute,
 uploads, ImGui draws, command submission, synchronization, and `CAMetalLayer`
 presentation for both translated and native Metal draws. Engine extensions
 add MetalFX (temporal scaling and frame interpolation) and the
-[native shader route](https://github.com/elseform/xray-monolith-darwin/wiki/Shaders#how-a-native-draw-executes),
+[native shader route](Shaders.md#how-a-native-draw-executes),
 which compiles eligible vertex and pixel shaders via DXC and Metal Shader
 Converter (Apple7 / macOS 26) and executes them through DXMT using the bound
 Direct3D 11 state.
 
 The port implements texture loading, DXBC reflection and texture export,
-which use D3DX on Windows. See [DDS textures](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics#dds-textures).
+which use D3DX on Windows. See [DDS textures](Graphics.md#dds-textures).
 
 ## What differs from Windows
 
@@ -52,7 +44,7 @@ Darwin omits the DX9 and DX10 renderers, ReShade, and multiplayer.
 
 Historical local microbenchmarks comparing scalar and NEON throughput.
 The table measures individual kernels. For gameplay frame times, see
-[Measuring performance](https://github.com/elseform/xray-monolith-darwin/wiki/Performance).
+[Measuring performance](Performance.md).
 
 | Kernel | Scalar | NEON | Speedup | Unit |
 | --- | --- | --- | --- | --- |

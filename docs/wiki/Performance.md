@@ -1,14 +1,6 @@
 # Measuring performance
 
-Frame-time, Lua, memory and GPU recording are optional and off by default.
-
-To make the game lighter instead, choose a lower MetalFX Temporal quality preset
-(or lower the output resolution) in
-[graphics options](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics). That reduces GPU work but won't fix
-Lua or CPU stutter. For texture memory settings, see
-[textures](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics#textures).
-
-## Recording a play session
+## Capture & Logging
 
 Under **F11 → Darwin → Diagnostics → Captures & Logging**, use **Start**
 beside **Lua profile** to record a play session. Press **Stop** there to finish.
@@ -33,13 +25,9 @@ For a gameplay report, play as usual and keep F11 closed during recording.
 The frame-time CSV marks pauses and menus. Lua profile frame data adds
 context such as combat and open UI.
 
-All F11 controls and `d_` console commands are listed in
-[console and F11 commands](https://github.com/elseform/xray-monolith-darwin/wiki/Console).
+See [console commands](Vars.md#console-commands) for the command reference.
 
-## Repeatable benchmark runs
-
-A recorded camera path replays the same view sequence for graphics comparisons.
-Use a play session to record stalls connected to AI, scripts or UI interactions.
+## Benchmarks, demo record
 
 ### Recording and editing camera paths
 
@@ -78,22 +66,6 @@ Use a play session to record stalls connected to AI, scripts or UI interactions.
      immediately without exiting; **Esc** exits and saves if there are unsaved
      changes.
 
-### Running a path manually or headlessly
-
-- **Manual playback:** Run `demo_play <name>[,loops]` in the console to replay a
-  path by hand without recording or quitting.
-- **Automated benchmark:** Start the app with `DARWIN_LOAD_SAVE=<save>` and
-  `DARWIN_BENCHMARK=<name>[,loops]` set in the environment. The game skips the
-  launcher, loads the save, waits 5 seconds, plays the path with the HUD hidden
-  while recording frame times, writes `appdata/benchmark.result` and quits.
-  Optionally set `DARWIN_BENCHMARK_EXEC` to console commands (one per line) to
-  run before playback (for settings that scripts reset when a level loads),
-  `DARWIN_BENCHMARK_LUAPROFILE=1` to record Lua profiling instead of the
-  frame-time CSV, and `DARWIN_BENCHMARK_MSC_COVERAGE=1` to log native vs.
-  ordinary draw counts over the playback window. See [Benchmark
-  results](https://github.com/elseform/xray-monolith-darwin/wiki/bench_results)
-  for reference M1 Pro numbers on `bench_army`.
-
 ## GPU diagnostics
 
 `MTL_HUD_ENABLED=1` shows the Metal HUD and `MTL_CAPTURE_ENABLED=1` allows
@@ -102,7 +74,7 @@ F11 (`d_capture_frame`) then saves a `.gputrace` into the installation folder,
 which opens in Xcode. Leave capture off when comparing frame rates: it slows
 the GPU.
 
-## Files to include in a report
+## Output
 
 Recordings go into the installation folder. The build manifest is inside the
 app bundle. Keep the Lua session file together with the files it lists.
@@ -117,19 +89,10 @@ app bundle. Keep the Lua session file together with the files it lists.
 | `appdata/benchmark.result` | Summary from an automated camera benchmark |
 | `Contents/Resources/BUILD-MANIFEST.json` inside the app | Which build you ran |
 
-Say roughly when and where the problem happened so the data can be matched to
-what you saw.
-
-For what each file records and how to compare runs, see [profiling and
-telemetry](https://github.com/elseform/xray-monolith-darwin/wiki/Performance#telemetry-files).
-
-## Telemetry files
-
 ### Frame times
 
 A frame-time capture writes `appdata/logs/frametime_<epoch>.csv`, with one row
 per recorded frame:
-
 | Columns | Meaning |
 | --- | --- |
 | `frame`, `t_ms`, `dt_ms` | Row number, elapsed time and frame time |
@@ -176,8 +139,8 @@ Use **Memory log** for `[Mem]` snapshots of process footprint and texture state.
 are written every 60 s, at level-load boundaries and on pressure changes.
 Turn them off with `d_mem_log off`.
 
-`[TexEvict]` entries report completed texture-eviction sweeps. See [texture eviction](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics#texture-eviction)
-for controls and [texture uploads](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics#uploading) for storage options.
+`[TexEvict]` entries report completed texture-eviction sweeps. See [texture eviction](Graphics.md#texture-eviction)
+for controls and [texture uploads](Graphics.md#uploading) for storage options.
 
 ### GPU capture files
 
@@ -193,4 +156,4 @@ The traces collected on M1 Pro lacked per-pass GPU timings. Use
 `DXMT_STATS_LOG` or a matched benchmark on the same route for timing, with
 capture off. For interpolation, read real and generated presentation counters
 separately from engine frame times. See
-[frame generation measurements](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics#measuring).
+[frame generation measurements](Graphics.md#measuring).

@@ -1,7 +1,7 @@
 # ModOverlay
 
-For managing profiles, conflicts, and mod packages in the launcher, see
-[Mods and MO2](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#mods-and-mo2).
+For launcher options that select a mod library or MO2 profile, see
+[launcher variables](Vars.md#launcher-environmental-variables).
 
 ## Windows + MO2 vs. Wine vs. Darwin
 
