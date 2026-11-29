@@ -9,7 +9,7 @@ support, and a Direct3D 11 to Metal renderer.
 
 1. [Install the app](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#first-launch).
 2. [Choose an Anomaly folder and mod profile](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#launcher-options).
-3. [Set up mods or connect an existing MO2 installation](https://github.com/elseform/xray-monolith-darwin/wiki/Mods).
+3. [Set up mods or connect an existing MO2 installation](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#mods-and-mo2).
 4. [Adjust graphics and MetalFX](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics).
 
 If something goes wrong, start with [Troubleshooting](https://github.com/elseform/xray-monolith-darwin/wiki/Troubleshooting).
@@ -17,7 +17,6 @@ If something goes wrong, start with [Troubleshooting](https://github.com/elsefor
 ## Pages
 
 - [Launcher and setup](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#first-launch)
-- [Mods and MO2](https://github.com/elseform/xray-monolith-darwin/wiki/Mods)
 - [ModOverlay](https://github.com/elseform/xray-monolith-darwin/wiki/ModOverlay)
 - [Graphics](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics)
 - [Input](https://github.com/elseform/xray-monolith-darwin/wiki/Input)

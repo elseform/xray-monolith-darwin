@@ -58,7 +58,7 @@ See [graphics and upscaling](https://github.com/elseform/xray-monolith-darwin/wi
 
 Restart the game to rebuild the mod index. Check the selected profile and
 which mod supplies the file. If the scripts coexist, check whether they patch
-the same function. See [mods and MO2](https://github.com/elseform/xray-monolith-darwin/wiki/Mods).
+the same function. See [mods and MO2](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#mods-and-mo2).
 
 ## Restoring engine data
 

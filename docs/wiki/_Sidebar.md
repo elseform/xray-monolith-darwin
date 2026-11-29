@@ -2,7 +2,6 @@
 
 - [Home](https://github.com/elseform/xray-monolith-darwin/wiki/Home)
 - [Launcher and setup](https://github.com/elseform/xray-monolith-darwin/wiki/Launcher#first-launch)
-- [Mods and MO2](https://github.com/elseform/xray-monolith-darwin/wiki/Mods)
 - [ModOverlay](https://github.com/elseform/xray-monolith-darwin/wiki/ModOverlay)
 - [Graphics](https://github.com/elseform/xray-monolith-darwin/wiki/Graphics)
 - [Input](https://github.com/elseform/xray-monolith-darwin/wiki/Input)

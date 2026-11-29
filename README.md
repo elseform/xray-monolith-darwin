@@ -17,7 +17,7 @@ A native macOS port of [X-Ray Monolith](https://github.com/themrdemonized/xray-m
 <div align="center">
 
 **Graphics & Engine:** [Port architecture](docs/wiki/Architecture.md) · [Graphics & MetalFX](docs/wiki/Graphics.md) · [Shader pipeline](docs/wiki/Shaders.md)  
-**Mods & Tools:** [Mods and MO2](docs/wiki/Mods.md) · [ModOverlay](docs/wiki/ModOverlay.md) · [Console commands & F11](docs/wiki/Console.md) · [Editors](docs/wiki/Editors.md)  
+**Mods & Tools:** [Mods and MO2](docs/wiki/Launcher.md#mods-and-mo2) · [ModOverlay](docs/wiki/ModOverlay.md) · [Console commands & F11](docs/wiki/Console.md) · [Editors](docs/wiki/Editors.md)  
 **Reference & Help:** [Launcher](docs/wiki/Launcher.md) · [Input](docs/wiki/Input.md) · [Debug](docs/wiki/Performance.md) · [Troubleshooting](docs/wiki/Troubleshooting.md)
 
 </div>
