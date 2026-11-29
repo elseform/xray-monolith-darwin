@@ -4,7 +4,7 @@
 
 # X-Ray Monolith Darwin
 
-A native macOS 26+ port for Apple Silicon of the [xray-monolith](https://github.com/themrdemonized/xray-monolith) with a custom launcher and Apple Silicon performance improvements
+A native macOS port of [X-Ray Monolith](https://github.com/themrdemonized/xray-monolith), with a custom launcher and engine optimizations for Apple Silicon.
 
 ---
 
@@ -26,6 +26,8 @@ A native macOS 26+ port for Apple Silicon of the [xray-monolith](https://github.
 
 <details>
 <summary><strong>Installation</strong></summary>
+
+Requires an Apple Silicon Mac running macOS 26 or later.
 
 1. **Prepare Anomaly 1.5.3** — Download Anomaly from [ModDB](https://www.moddb.com/mods/stalker-anomaly/downloads), or build an Anomaly + GAMMA installation with a tool like [stalker-gamma-cli](https://github.com/FaithBeam/stalker-gamma-cli).
 2. **Download and unquarantine `Anomaly.app`** — Unzip the latest release into `~/Applications`. Because the app is ad-hoc signed and not notarized, clear macOS quarantine before opening it:
