@@ -9,19 +9,19 @@
 #pragma once
 
 template <
-	typename _key_type,
-	typename _data_type,
-	typename _compare_predicate_type
+	typename _key_type_param,
+	typename _data_type_param,
+	typename _compare_predicate_type_param
 >
-class associative_vector_compare_predicate : public _compare_predicate_type
+class associative_vector_compare_predicate : public _compare_predicate_type_param
 {
 private:
-	typedef _compare_predicate_type inherited;
+	typedef _compare_predicate_type_param inherited;
 
 public:
-	typedef _key_type _key_type;
-	typedef _data_type _data_type;
-	typedef _compare_predicate_type _compare_predicate_type;
+	typedef _key_type_param _key_type;
+	typedef _data_type_param _data_type;
+	typedef _compare_predicate_type_param _compare_predicate_type;
 
 public:
 	typedef std::pair<_key_type, _data_type> value_type;

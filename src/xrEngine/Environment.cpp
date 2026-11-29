@@ -75,14 +75,9 @@ CEnvironment::CEnvironment() :
 		"1 when nothing blocks the ray from the camera toward the sun, else 0");
 	bus_sky_open = ShaderBus::register_engine("engine_sky_open",
 		"open sky over the view entity from 0 to 1, the value level.rain_hemi returns");
-#ifdef _EDITOR
-    ed_from_time = 0.f;
-    ed_to_time = DAY_LENGTH;
-#endif
-
-#ifndef _EDITOR
+	ed_from_time = 0.f;
+	ed_to_time = DAY_LENGTH;
 	m_paused = false;
-#endif
 
 	fGameTime = 0.f;
 	fTimeFactor = 12.f;

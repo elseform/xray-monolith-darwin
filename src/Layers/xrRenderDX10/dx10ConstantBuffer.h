@@ -2,6 +2,9 @@
 #define	dx10ConstantBuffer_included
 #pragma once
 
+#include <span>
+#include <cstddef>
+
 struct R_constant;
 struct R_constant_load;
 
@@ -27,6 +30,9 @@ public:
 	void seta(R_constant* C, R_constant_load& L, u32 e, const Fvector4& A);
 	//	Raw bytes over the declared size, the tail past the data is zeroed
 	void set_bytes(R_constant_load& L, const void* data, u32 bytes);
+	void set_bytes(R_constant_load& L, std::span<const std::byte> data);
+	template <typename T>
+	void set_span(R_constant_load& L, std::span<const T> data);
 
 	void* AccessDirect(R_constant_load& L, u32 DataSize);
 

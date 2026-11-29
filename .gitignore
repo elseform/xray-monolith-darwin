@@ -2,6 +2,7 @@
 .*
 !.gitignore
 !.gitattributes
+!.ignore
 !/.github/
 /.github/*
 !/.github/workflows/
@@ -46,3 +47,23 @@ compressor/mod/
 *~
 
 __pycache__/
+
+# Local native builds and machine-specific configuration
+/build*/
+/build-release/
+/CMakeUserPresets.json
+/CMakeCache.txt
+/CMakeFiles/
+/compile_commands.json
+*.log
+*.dSYM/
+*.app/
+
+# Retired local documentation server artifacts
+/docs/site/
+
+# Persistent advisory build-lock inodes (metadata is machine-local)
+.*.build.lock
+
+# Local native build products
+/build-release/

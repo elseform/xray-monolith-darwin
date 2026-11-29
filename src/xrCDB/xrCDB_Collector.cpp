@@ -78,7 +78,9 @@ namespace CDB
 
 #pragma warning(push)
 #pragma warning(disable:4995)
+#ifndef __APPLE__
 #include <malloc.h>
+#endif
 #pragma warning(pop)
 
 	struct sort_predicate

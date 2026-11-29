@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "post_process_view.h"
 
 
 IC bool SortLights(light* i, light* j)
@@ -8,6 +9,8 @@ IC bool SortLights(light* i, light* j)
 
 void CRenderTarget::phase_blur()
 {
+    PostProcessView post(*this);
+	static const shared_str str_blur_params("blur_params");
 	//Get common data
 	u32 Offset = 0;
 	float d_Z = EPS_S;
@@ -15,11 +18,13 @@ void CRenderTarget::phase_blur()
 	u32 C = color_rgba(0, 0, 0, 255);
 
 	//Full resolution
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+	const float full_w = float(get_post_width());
+	const float full_h = float(get_post_height());
+	float w = full_w;
+	float h = full_h;
 
 	Fvector2 p0, p1;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	p0.set(0.0f, 0.0f);
 	p1.set(1.0f, 1.0f);
 #else
@@ -30,34 +35,37 @@ void CRenderTarget::phase_blur()
 	///////////////////////////////////////////////////////////////////////////////////
 	////Horizontal blur
 	///////////////////////////////////////////////////////////////////////////////////
-	w = float(Device.dwWidth) * 0.5f;
-	h = float(Device.dwHeight) * 0.5f;
+	w = full_w * 0.5f;
+	h = full_h * 0.5f;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
+	set_viewport_size(HW.pContext, float(rt_blur_h_2->dwWidth), float(rt_blur_h_2->dwHeight));
 	u_setrt(rt_blur_h_2, 0, 0, 0);
+	const float q2_w = full_w, q2_h = full_h;
 #else
 	u_setrt(rt_blur_h_2, 0, 0, rt_blur_2_zb);
+	const float q2_w = w, q2_h = h;
 #endif
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
 	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
-	pv->set(0, float(h), d_Z, d_W, C, p0.x, p1.y); pv++;
+	pv->set(0, q2_h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
-	pv->set(float(w), float(h), d_Z, d_W, C, p1.x, p1.y); pv++;
-	pv->set(float(w), 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+	pv->set(q2_w, q2_h, d_Z, d_W, C, p1.x, p1.y); pv++;
+	pv->set(q2_w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
-	RCache.set_Element(s_blur->E[0]);
-	RCache.set_c("blur_params", 1.0, 0.0, w, h);
+	post.set_element(&*s_blur->E[0]);
+	RCache.set_c(str_blur_params, 1.0, 0.0, w, h);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	///////////////////////////////////////////////////////////////////////////////////
 	////Final blur
 	///////////////////////////////////////////////////////////////////////////////////
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	u_setrt(rt_blur_2, 0, 0, 0);
 #else
 	u_setrt(rt_blur_2, 0, 0, rt_blur_2_zb);
@@ -67,48 +75,51 @@ void CRenderTarget::phase_blur()
 
 	// Fill vertex buffer
 	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
-	pv->set(0, float(h), d_Z, d_W, C, p0.x, p1.y); pv++;
+	pv->set(0, q2_h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
-	pv->set(float(w), float(h), d_Z, d_W, C, p1.x, p1.y); pv++;
-	pv->set(float(w), 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+	pv->set(q2_w, q2_h, d_Z, d_W, C, p1.x, p1.y); pv++;
+	pv->set(q2_w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
-	RCache.set_Element(s_blur->E[1]);
-	RCache.set_c("blur_params", 0.0, 1.0, w, h);
+	post.set_element(&*s_blur->E[1]);
+	RCache.set_c(str_blur_params, 0.0, 1.0, w, h);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	///////////////////////////////////////////////////////////////////////////////////
 	////Horizontal blur / Half res
 	///////////////////////////////////////////////////////////////////////////////////
-	w = float(Device.dwWidth) * 0.25f;
-	h = float(Device.dwHeight) * 0.25f;
+	w = full_w * 0.25f;
+	h = full_h * 0.25f;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
+	set_viewport_size(HW.pContext, float(rt_blur_h_4->dwWidth), float(rt_blur_h_4->dwHeight));
 	u_setrt(rt_blur_h_4, 0, 0, 0);
+	const float q4_w = full_w, q4_h = full_h;
 #else
 	u_setrt(rt_blur_h_4, 0, 0, rt_blur_4_zb);
+	const float q4_w = w, q4_h = h;
 #endif
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
 	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
-	pv->set(0, float(h), d_Z, d_W, C, p0.x, p1.y); pv++;
+	pv->set(0, q4_h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
-	pv->set(float(w), float(h), d_Z, d_W, C, p1.x, p1.y); pv++;
-	pv->set(float(w), 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+	pv->set(q4_w, q4_h, d_Z, d_W, C, p1.x, p1.y); pv++;
+	pv->set(q4_w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
-	RCache.set_Element(s_blur->E[2]);
-	RCache.set_c("blur_params", 1.0, 0.0, w, h);
+	post.set_element(&*s_blur->E[2]);
+	RCache.set_c(str_blur_params, 1.0, 0.0, w, h);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	///////////////////////////////////////////////////////////////////////////////////
 	////Final blur
 	///////////////////////////////////////////////////////////////////////////////////
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	u_setrt(rt_blur_4, 0, 0, 0);
 #else
 	u_setrt(rt_blur_4, 0, 0, rt_blur_4_zb);
@@ -118,48 +129,51 @@ void CRenderTarget::phase_blur()
 
 	// Fill vertex buffer
 	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
-	pv->set(0, float(h), d_Z, d_W, C, p0.x, p1.y); pv++;
+	pv->set(0, q4_h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
-	pv->set(float(w), float(h), d_Z, d_W, C, p1.x, p1.y); pv++;
-	pv->set(float(w), 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+	pv->set(q4_w, q4_h, d_Z, d_W, C, p1.x, p1.y); pv++;
+	pv->set(q4_w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
-	RCache.set_Element(s_blur->E[3]);
-	RCache.set_c("blur_params", 0.0, 1.0, w, h);
+	post.set_element(&*s_blur->E[3]);
+	RCache.set_c(str_blur_params, 0.0, 1.0, w, h);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	///////////////////////////////////////////////////////////////////////////////////
 	////Horizontal blur
 	///////////////////////////////////////////////////////////////////////////////////
-	w = float(Device.dwWidth) * 0.125f;
-	h = float(Device.dwHeight) * 0.125f;
+	w = full_w * 0.125f;
+	h = full_h * 0.125f;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
+	set_viewport_size(HW.pContext, float(rt_blur_h_8->dwWidth), float(rt_blur_h_8->dwHeight));
 	u_setrt(rt_blur_h_8, 0, 0, 0);
+	const float q8_w = full_w, q8_h = full_h;
 #else
 	u_setrt(rt_blur_h_8, 0, 0, rt_blur_8_zb);
+	const float q8_w = w, q8_h = h;
 #endif
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
 	// Fill vertex buffer
 	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
-	pv->set(0, float(h), d_Z, d_W, C, p0.x, p1.y); pv++;
+	pv->set(0, q8_h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
-	pv->set(float(w), float(h), d_Z, d_W, C, p1.x, p1.y); pv++;
-	pv->set(float(w), 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+	pv->set(q8_w, q8_h, d_Z, d_W, C, p1.x, p1.y); pv++;
+	pv->set(q8_w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
-	RCache.set_Element(s_blur->E[4]);
-	RCache.set_c("blur_params", 1.0, 0.0, w, h);
+	post.set_element(&*s_blur->E[4]);
+	RCache.set_c(str_blur_params, 1.0, 0.0, w, h);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	///////////////////////////////////////////////////////////////////////////////////
 	////Final blur
 	///////////////////////////////////////////////////////////////////////////////////
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	u_setrt(rt_blur_8, 0, 0, 0);
 #else
 	u_setrt(rt_blur_8, 0, 0, rt_blur_8_zb);
@@ -169,17 +183,20 @@ void CRenderTarget::phase_blur()
 
 	// Fill vertex buffer
 	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
-	pv->set(0, float(h), d_Z, d_W, C, p0.x, p1.y); pv++;
+	pv->set(0, q8_h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
-	pv->set(float(w), float(h), d_Z, d_W, C, p1.x, p1.y); pv++;
-	pv->set(float(w), 0, d_Z, d_W, C, p1.x, p0.y); pv++;
+	pv->set(q8_w, q8_h, d_Z, d_W, C, p1.x, p1.y); pv++;
+	pv->set(q8_w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
-	RCache.set_Element(s_blur->E[5]);
-	RCache.set_c("blur_params", 0.0, 1.0, w, h);
+	post.set_element(&*s_blur->E[5]);
+	RCache.set_c(str_blur_params, 0.0, 1.0, w, h);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+#if defined(USE_DX11)
+	set_viewport_size(HW.pContext, float(get_post_width()), float(get_post_height()));
+#endif
 	///////////////////////////////////////////////////////////////////////////////////
 };
 
@@ -193,8 +210,8 @@ void CRenderTarget::phase_ssfx_ssr()
 
 	float d_Z = EPS_S;
 	float d_W = 1.0f;
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+	float w = float(get_scene_width());
+	float h = float(get_scene_height());
 
 	float ScaleFactor = std::min(std::max(ps_ssfx_ssr.x, 1.0f), 2.0f);
 
@@ -204,7 +221,7 @@ void CRenderTarget::phase_ssfx_ssr()
 
 
 	// GLOSS /////////////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx_temp3, 0, 0, HW.pBaseZB);
+	u_setrt(rt_ssfx_temp3, 0, 0, nullptr);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -229,7 +246,7 @@ void CRenderTarget::phase_ssfx_ssr()
 	float scale_Y = h / ScaleFactor;
 
 	// SSR ///////////////////////////////////////////////////////////
-	u_setrt(rt_ssfx, 0, 0, HW.pBaseZB);
+	u_setrt(rt_ssfx, 0, 0, nullptr);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -246,22 +263,33 @@ void CRenderTarget::phase_ssfx_ssr()
 
 	//Set pass
 	RCache.set_Element(s_ssfx_ssr->E[0]);
-	RCache.set_c("m_current", Matrix_current);
-	RCache.set_c("m_previous", Matrix_previous);
-	RCache.set_c("cam_pos", ::Random.randF(-1.0, 1.0), ::Random.randF(-1.0, 1.0), 0.0f, 0.0f);
+	static const shared_str str_m_current("m_current");
+	static const shared_str str_m_previous("m_previous");
+	static const shared_str str_cam_pos("cam_pos");
+	static const shared_str str_ssr_setup("ssr_setup");
+	static const shared_str str_blur_params("blur_params");
 
-	RCache.set_c("ssr_setup", ps_ssfx_ssr);
+	RCache.set_c(str_m_current, Matrix_current);
+	RCache.set_c(str_m_previous, Matrix_previous);
+	RCache.set_c(str_cam_pos, ::Random.randF(-1.0, 1.0), ::Random.randF(-1.0, 1.0), 0.0f, 0.0f);
+
+	RCache.set_c(str_ssr_setup, ps_ssfx_ssr);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 	// COPY SSR RESULT ( ACC ) ////////////////////////////////////////////
-	HW.pContext->CopyResource(rt_ssfx_ssr->pTexture->surface_get(), rt_ssfx->pTexture->surface_get());
+	#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+	xr_draw_dump::CopyResource(rt_ssfx_ssr->pTexture->surface_get_ref().get(), rt_ssfx->pTexture->surface_get_ref().get());
+	#else
+	HW.pContext->CopyResource(rt_ssfx_ssr->pTexture->surface_get_ref().get(), rt_ssfx->pTexture->surface_get_ref().get());
+	#endif
 
 	// Disable/Enable Blur if the value is <= 0
 	//if (ps_ssfx_ssr.y > 0 || ps_ssfx_ssr.x > 1.0)
 	{
 		// BLUR PHASE 1 //////////////////////////////////////////////////////////
-		u_setrt(rt_ssfx_temp, 0, 0, HW.pBaseZB);
+		// The single-sample blur target cannot share the MSAA depth buffer.
+		u_setrt(rt_ssfx_temp, 0, 0, RImplementation.o.dx10_msaa ? nullptr : get_scene_zb());
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
@@ -275,14 +303,14 @@ void CRenderTarget::phase_ssfx_ssr()
 
 		// Draw COLOR
 		RCache.set_Element(s_ssfx_ssr->E[1]);
-		RCache.set_c("blur_params", 1.0, 0.0, scale_X, scale_Y);
-		RCache.set_c("ssr_setup", ps_ssfx_ssr);
+		RCache.set_c(str_blur_params, 1.0, 0.0, scale_X, scale_Y);
+		RCache.set_c(str_ssr_setup, ps_ssfx_ssr);
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 
 		// BLUR PHASE 2 //////////////////////////////////////////////////////////
-		u_setrt(rt_ssfx_temp2, 0, 0, HW.pBaseZB);
+		u_setrt(rt_ssfx_temp2, 0, 0, nullptr);
 		RCache.set_CullMode(CULL_NONE);
 		RCache.set_Stencil(FALSE);
 
@@ -296,8 +324,8 @@ void CRenderTarget::phase_ssfx_ssr()
 
 		// Draw COLOR
 		RCache.set_Element(s_ssfx_ssr->E[2]);
-		RCache.set_c("blur_params", 0.0, 1.0, w, h);
-		RCache.set_c("ssr_setup", ps_ssfx_ssr);
+		RCache.set_c(str_blur_params, 0.0, 1.0, w, h);
+		RCache.set_c(str_ssr_setup, ps_ssfx_ssr);
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
@@ -327,7 +355,7 @@ void CRenderTarget::phase_ssfx_ssr()
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ssr->E[3]);
-	RCache.set_c("ssr_setup", ps_ssfx_ssr);
+	RCache.set_c(str_ssr_setup, ps_ssfx_ssr);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 };
@@ -355,8 +383,8 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 	u32 C = color_rgba(0, 0, 0, 255);
 
 	FVF::TL* pv;
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+	float w = float(get_scene_width());
+	float h = float(get_scene_height());
 
 	Fvector2 p0, p1;
 	p0.set(0.0f, 0.0f);
@@ -386,7 +414,8 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 
 		// Draw COLOR
 		RCache.set_Element(s_ssfx_volumetric_blur->E[b % 2]);
-		RCache.set_c("blur_setup", w / RImplementation.o.volsize, h / RImplementation.o.volsize, pixelsize[b], pixelscale[b]);
+		static const shared_str str_blur_setup("blur_setup");
+		RCache.set_c(str_blur_setup, w / RImplementation.o.volsize, h / RImplementation.o.volsize, pixelsize[b], pixelscale[b]);
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
@@ -412,19 +441,24 @@ void CRenderTarget::phase_ssfx_volumetric_blur()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.pContext->CopyResource(rt_Generic_2->pTexture->surface_get(), rt_ssfx_accum->pTexture->surface_get());
+	#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+	xr_draw_dump::CopyResource(rt_Generic_2->pTexture->surface_get_ref().get(), rt_ssfx_accum->pTexture->surface_get_ref().get());
+	#else
+	HW.pContext->CopyResource(rt_Generic_2->pTexture->surface_get_ref().get(), rt_ssfx_accum->pTexture->surface_get_ref().get());
+	#endif
 };
 
 void CRenderTarget::phase_ssfx_water_blur()
 {
+	static const shared_str str_blur_setup("blur_setup");
 	//Constants
 	u32 Offset = 0;
 	u32 C = color_rgba(0, 0, 0, 255);
 
 	float d_Z = EPS_S;
 	float d_W = 1.0f;
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+	float w = float(get_scene_width());
+	float h = float(get_scene_height());
 
 	Fvector2 p0, p1;
 	p0.set(0.0f, 0.0f);
@@ -449,7 +483,7 @@ void CRenderTarget::phase_ssfx_water_blur()
 
 		// Draw COLOR
 		RCache.set_Element(s_ssfx_water_blur->E[0]);
-		RCache.set_c("blur_setup", 1, 0, 0, 2.0f / ps_ssfx_water.x);
+		RCache.set_c(str_blur_setup, 1, 0, 0, 2.0f / ps_ssfx_water.x);
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
@@ -468,14 +502,18 @@ void CRenderTarget::phase_ssfx_water_blur()
 
 		// Draw COLOR
 		RCache.set_Element(s_ssfx_water_blur->E[1]);
-		RCache.set_c("blur_setup", 0, 1, 0, 1.0f);
+		RCache.set_c(str_blur_setup, 0, 1, 0, 1.0f);
 
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
 	else
 	{
-		HW.pContext->CopyResource(rt_ssfx_temp2->pTexture->surface_get(), rt_ssfx_temp->pTexture->surface_get());
+		#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+		xr_draw_dump::CopyResource(rt_ssfx_temp2->pTexture->surface_get_ref().get(), rt_ssfx_temp->pTexture->surface_get_ref().get());
+		#else
+		HW.pContext->CopyResource(rt_ssfx_temp2->pTexture->surface_get_ref().get(), rt_ssfx_temp->pTexture->surface_get_ref().get());
+		#endif
 
 		u_setrt(rt_ssfx_temp, 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
@@ -491,7 +529,7 @@ void CRenderTarget::phase_ssfx_water_blur()
 
 		// Draw COLOR
 		RCache.set_Element(s_ssfx_water_blur->E[2]);
-		RCache.set_c("blur_setup", 0, 0, 0, 2.0f / ps_ssfx_water.x);
+		RCache.set_c(str_blur_setup, 0, 0, 0, 2.0f / ps_ssfx_water.x);
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
@@ -509,8 +547,8 @@ void CRenderTarget::phase_ssfx_water_waves()
 
 	float d_Z = EPS_S;
 	float d_W = 1.0f;
-	u32 w = Device.dwWidth;
-	u32 h = Device.dwHeight;
+	u32 w = get_scene_width();
+	u32 h = get_scene_height();
 
 
 	Fvector2 p0, p1;
@@ -533,7 +571,8 @@ void CRenderTarget::phase_ssfx_water_waves()
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_water_blur->E[5]);
-	RCache.set_c("wind_setup", g_pGamePersistent->Environment().wind_anim.w, g_pGamePersistent->Environment().CurrentEnv->wind_velocity, 0, 0);
+	static const shared_str str_wind_setup("wind_setup");
+	RCache.set_c(str_wind_setup, g_pGamePersistent->Environment().wind_anim.w, g_pGamePersistent->Environment().CurrentEnv->wind_velocity, 0, 0);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
@@ -542,14 +581,18 @@ void CRenderTarget::phase_ssfx_water_waves()
 
 void CRenderTarget::phase_ssfx_sss()
 {
+	static const shared_str str_m_current("m_current");
+	static const shared_str str_m_previous("m_previous");
+	static const shared_str str_ssfx_sss("ssfx_sss");
+	static const shared_str str_blur_setup("blur_setup");
 	//Constants
 	u32 Offset = 0;
 	u32 C = color_rgba(255, 255, 255, 255);
 
 	float d_Z = EPS_S;
 	float d_W = 1.0f;
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+	float w = float(get_scene_width());
+	float h = float(get_scene_height());
 
 	Fvector2 p0, p1;
 	p0.set(0.0f, 0.0f);
@@ -571,9 +614,9 @@ void CRenderTarget::phase_ssfx_sss()
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_sss->E[0]);
 
-	RCache.set_c("m_current", Matrix_current);
-	RCache.set_c("m_previous", Matrix_previous);
-	RCache.set_c("ssfx_sss", ps_ssfx_sss);
+	RCache.set_c(str_m_current, Matrix_current);
+	RCache.set_c(str_m_previous, Matrix_previous);
+	RCache.set_c(str_ssfx_sss, ps_ssfx_sss);
 
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
@@ -596,14 +639,21 @@ void CRenderTarget::phase_ssfx_sss()
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_sss->E[1]);
 
-	RCache.set_c("blur_setup", 0, 1, 0, 0);
+	RCache.set_c(str_blur_setup, 0, 1, 0, 0);
 
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 
 	// BLUR
+#ifdef __APPLE__
+	// E[2] reads rt_ssfx_temp only. Finish in the history target directly:
+	// identical size/format, without a full-scene copy and blit encoder split.
+	RCache.invalidate_texture_bindings(rt_ssfx_sss->pTexture._get());
+	u_setrt(rt_ssfx_sss, nullptr, nullptr, nullptr);
+#else
 	u_setrt(rt_ssfx_temp2, nullptr, nullptr, nullptr);
+#endif
 
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
@@ -619,19 +669,29 @@ void CRenderTarget::phase_ssfx_sss()
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_sss->E[2]);
 
-	RCache.set_c("blur_setup", 1, 0, 2, 0);
+	RCache.set_c(str_blur_setup, 1, 0, 2, 0);
 
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 
-	HW.pContext->CopyResource(rt_ssfx_sss->pTexture->surface_get(), rt_ssfx_temp2->pTexture->surface_get());
+#ifndef __APPLE__
+	#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+	xr_draw_dump::CopyResource(rt_ssfx_sss->pTexture->surface_get_ref().get(), rt_ssfx_temp2->pTexture->surface_get_ref().get());
+	#else
+	HW.pContext->CopyResource(rt_ssfx_sss->pTexture->surface_get_ref().get(), rt_ssfx_temp2->pTexture->surface_get_ref().get());
+	#endif
+#endif
 
 };
 
 void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 {
 	static shared_str strLights("lights_data");
+	static const shared_str str_m_current("m_current");
+	static const shared_str str_m_previous("m_previous");
+	static const shared_str str_ssfx_sss("ssfx_sss");
+	static const shared_str str_id_offset("id_offset");
 	static light* LightSlot[8];
 	static u32 sss_currentframe;
 
@@ -652,8 +712,8 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
 	float d_Z = EPS_S;
 	float d_W = 1.0f;
-	float w = Device.dwWidth;
-	float h = Device.dwHeight;
+	float w = get_scene_width();
+	float h = get_scene_height();
 
 	Fvector2 p0, p1;
 	p0.set(0.0f, 0.0f);
@@ -675,10 +735,10 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_sss_ext->E[0]);
 
-	RCache.set_c("m_current", Matrix_current);
-	RCache.set_c("m_previous", Matrix_previous);
-	RCache.set_c("ssfx_sss", ps_ssfx_sss);
-	RCache.set_c("id_offset", 0);
+	RCache.set_c(str_m_current, Matrix_current);
+	RCache.set_c(str_m_previous, Matrix_previous);
+	RCache.set_c(str_ssfx_sss, ps_ssfx_sss);
+	RCache.set_c(str_id_offset, 0);
 
 	Fvector4* Lights_Array;
 	{
@@ -861,7 +921,11 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.pContext->CopyResource(rt_ssfx_sss_ext->pTexture->surface_get(), rt_ssfx_sss_tmp->pTexture->surface_get());
+	#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+	xr_draw_dump::CopyResource(rt_ssfx_sss_ext->pTexture->surface_get_ref().get(), rt_ssfx_sss_tmp->pTexture->surface_get_ref().get());
+	#else
+	HW.pContext->CopyResource(rt_ssfx_sss_ext->pTexture->surface_get_ref().get(), rt_ssfx_sss_tmp->pTexture->surface_get_ref().get());
+	#endif
 
 	// SSS Ext 2 -------------------------------------------------------
 
@@ -881,15 +945,19 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_sss_ext->E[1]);
 
-	RCache.set_c("m_current", Matrix_current);
-	RCache.set_c("m_previous", Matrix_previous);
-	RCache.set_c("id_offset", 1);
+	RCache.set_c(str_m_current, Matrix_current);
+	RCache.set_c(str_m_previous, Matrix_previous);
+	RCache.set_c(str_id_offset, 1);
 	RCache.get_ConstantDirect(strLights, 4 * sizeof(Fvector4) * 2, 0, 0, &LightData);
 
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.pContext->CopyResource(rt_ssfx_sss_ext2->pTexture->surface_get(), rt_ssfx_sss_tmp->pTexture->surface_get());
+	#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+	xr_draw_dump::CopyResource(rt_ssfx_sss_ext2->pTexture->surface_get_ref().get(), rt_ssfx_sss_tmp->pTexture->surface_get_ref().get());
+	#else
+	HW.pContext->CopyResource(rt_ssfx_sss_ext2->pTexture->surface_get_ref().get(), rt_ssfx_sss_tmp->pTexture->surface_get_ref().get());
+	#endif
 
 	// Combine ---------------------------------------------------------
 
@@ -916,12 +984,14 @@ void CRenderTarget::phase_ssfx_sss_ext(light_Package& LP)
 
 void CRenderTarget::phase_ssfx_fog_scattering()
 {
+	static const shared_str str_blur_setup("blur_setup");
+	static const shared_str str_ssfx_scattering_setup("ssfx_scattering_setup");
 	u32 Offset = 0;
 	Fvector2 p0, p1;
 
 	u32 C = color_rgba(255, 255, 255, 255);
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+	float w = float(get_scene_width());
+	float h = float(get_scene_height());
 
 	p0.set(0.0f, 0.0f);
 	p1.set(1.0f, 1.0f);
@@ -950,7 +1020,7 @@ void CRenderTarget::phase_ssfx_fog_scattering()
 
 		// Draw COLOR
 		RCache.set_Element(s_ssfx_fog_scattering->E[2 + blurp]);
-		RCache.set_c("blur_setup", w / SampleScale, h / SampleScale, 0, 0);
+		RCache.set_c(str_blur_setup, w / SampleScale, h / SampleScale, 0, 0);
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
@@ -973,29 +1043,30 @@ void CRenderTarget::phase_ssfx_fog_scattering()
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_fog_scattering->E[0]);
-	RCache.set_c("ssfx_scattering_setup", ps_ssfx_fog_scattering,0,0,0);
+	RCache.set_c(str_ssfx_scattering_setup, ps_ssfx_fog_scattering,0,0,0);
 
 	RCache.set_Geometry(g_combine);
 
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+	u_copy_rt(rt_Generic_0, dest_rt);
 
 }
 
 void CRenderTarget::phase_ssfx_motion_blur()
 {
+    PostProcessView post(*this);
 	u32 Offset = 0;
 	Fvector2 p0, p1;
 
 	u32 C = color_rgba(255, 255, 255, 255);
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+	float w = float(get_post_width());
+	float h = float(get_post_height());
 
 	p0.set(0.0f, 0.0f);
 	p1.set(1.0f, 1.0f);
 
-	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : rt_Color;
+	ref_rt& dest_rt = RImplementation.o.dx10_msaa ? rt_Generic : post.color;
 
 	// Motion Blur
 	u_setrt(dest_rt, nullptr, nullptr, nullptr);
@@ -1010,15 +1081,32 @@ void CRenderTarget::phase_ssfx_motion_blur()
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
-	RCache.set_Element(s_ssfx_motion_blur->E[0]);
+	post.set_element(&*s_ssfx_motion_blur->E[0]);
 
-	RCache.set_c("m_current", Matrix_current);
-	RCache.set_c("m_previous", Matrix_previous);
+	static const shared_str str_m_current("m_current");
+	static const shared_str str_m_previous("m_previous");
+#if defined(__APPLE__) && RENDER == R_R4
+	if (temporal.outputPost)
+	{
+		Fmatrix previous_projection;
+		previous_projection.mul(temporal.previousVP, Device.mInvView);
+		RCache.set_c(str_m_current, Device.mProject_saved);
+		RCache.set_c(str_m_previous, previous_projection);
+	}
+	else
+#endif
+	{
+		RCache.set_c(str_m_current, Matrix_current);
+		RCache.set_c(str_m_previous, Matrix_previous);
+	}
 
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	HW.pContext->CopyResource(rt_Generic_0->pTexture->surface_get(), dest_rt->pTexture->surface_get());
+#if defined(__APPLE__) && RENDER == R_R4
+	if (!temporal.outputPost)
+#endif
+	u_copy_rt(post.scene, dest_rt);
 }
 
 #endif

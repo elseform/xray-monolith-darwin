@@ -119,7 +119,8 @@ IC u32 IReaderBase<T>::find_chunk(u32 ID, BOOL* bCompressed)
 
 	bool success = false;
 
-	if (m_last_pos != 0)
+	// A chunk header is two u32 values; never read one that would run past the end of the data.
+	if (m_last_pos != 0 && m_last_pos + 8 <= (u32)impl().length())
 	{
 		impl().seek(m_last_pos);
 		dwType = r_u32();
@@ -134,7 +135,7 @@ IC u32 IReaderBase<T>::find_chunk(u32 ID, BOOL* bCompressed)
 	if (!success)
 	{
 		rewind();
-		while (!eof())
+		while (impl().elapsed() >= 8)
 		{
 			dwType = r_u32();
 			dwSize = r_u32();
@@ -170,7 +171,13 @@ IC u32 IReaderBase<T>::find_chunk(u32 ID, BOOL* bCompressed)
 								// found start of next section
 								length++;
 							}
-							Msg("THM chunk %d fixed, wrong size = %d, correct size = %d", ID, dwSize, length);
+							// Same bad asset is re-read on every load; log each distinct fix once, under -dbg
+							static u32 last_fix[3] = {};
+							if (Core.isDebug() && (last_fix[0] != ID || last_fix[1] != dwSize || last_fix[2] != length))
+							{
+								last_fix[0] = ID; last_fix[1] = dwSize; last_fix[2] = length;
+								Msg("THM chunk %d fixed, wrong size = %d, correct size = %d (repeats not logged)", ID, dwSize, length);
+							}
 						}
 					}
 

@@ -6,6 +6,9 @@
 #include "dRayMotions.h"
 #include "PHCollideValidator.h"
 #include "console_vars.h"
+#ifdef __APPLE__
+#include "PHAiCollisionStats.h"
+#endif
 #ifdef DEBUG
 #include "debug_output.h"
 #endif
@@ -143,6 +146,19 @@ void CPHObject::CollideDynamics()
 	{
 		CPHObject* obj2 = (*i)->dcast_CPHObject();
 
+#ifdef __APPLE__
+		const bool count_character = ph_ai_collision_stats::enabled() && obj2 != this &&
+			ph_ai_collision_stats::pair_kind(this, obj2) != ph_ai_collision_stats::pair_other;
+		if (count_character)
+		{
+			using namespace ph_ai_collision_stats;
+			add(char_query_pairs);
+			if (!obj2->m_flags.test(st_dirty))
+				add(char_skip_not_dirty);
+			else if (m_flags.test(fl_collision_disable) || obj2->m_flags.test(fl_collision_disable))
+				add(char_skip_collision_disabled);
+		}
+#endif
 		if (obj2 == this || !obj2->m_flags.test(st_dirty) || m_flags.test(fl_collision_disable) || obj2->m_flags.test(fl_collision_disable)) continue;
 
 		// Dead Body Collision
@@ -163,6 +179,10 @@ void CPHObject::CollideDynamics()
 		}
 
 		if (CPHCollideValidator::DoCollide(*this, *obj2)) NearCallback(this, obj2, dSpacedGeom(), obj2->dSpacedGeom());
+#ifdef __APPLE__
+		else if (count_character)
+			ph_ai_collision_stats::add(ph_ai_collision_stats::char_skip_validator);
+#endif
 	}
 }
 

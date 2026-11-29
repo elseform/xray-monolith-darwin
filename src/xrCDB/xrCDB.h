@@ -232,9 +232,7 @@ namespace CDB
 		{
 		}
 
-		non_copyable& operator=(const non_copyable&)
-		{
-		}
+		non_copyable& operator=(const non_copyable&) = delete;
 	};
 
 #pragma warning(push)

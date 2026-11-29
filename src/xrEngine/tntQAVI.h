@@ -3,6 +3,27 @@
 
 #include <math.h>
 
+#ifdef __APPLE__
+// AVI video textures need Video for Windows; video is dropped in the native port.
+// The stand-in keeps the interface the texture code uses and never opens a file
+// (darwin/tntQAVI_darwin.cpp), so a video texture fails with "Can't open video stream".
+class ENGINE_API CAviPlayerCustom
+{
+public:
+	CAviPlayerCustom();
+	~CAviPlayerCustom();
+
+	DWORD m_dwWidth, m_dwHeight;
+
+	VOID GetSize(DWORD* dwWidth, DWORD* dwHeight);
+
+	BOOL Load(char* fname);
+	BOOL GetFrame(BYTE** pDest);
+
+	BOOL NeedUpdate() { return FALSE; }
+	INT SetSpeed(INT nPercent);
+};
+#else
 //#include "tntTimer.h"
 #include "vfw.h"
 #include "mmsystem.h"
@@ -102,4 +123,5 @@ public:
 	BOOL NeedUpdate() { return CalcFrame() != m_dwFrameCurrent; }
 	INT SetSpeed(INT nPercent);
 };
+#endif // __APPLE__
 #endif

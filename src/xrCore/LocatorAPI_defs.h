@@ -48,8 +48,13 @@ struct _finddata_t;
 };
 # define _FINDDATA_T std::_finddata_t
 #else
+#ifndef _WIN32
+#include "xrCore_platform.h"
+#define _FINDDATA_T _finddata64i32_t
+#else
 struct _finddata64i32_t;
 # define _FINDDATA_T _finddata64i32_t
+#endif
 #endif
 
 struct XRCORE_API FS_File

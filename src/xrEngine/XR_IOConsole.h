@@ -138,7 +138,7 @@ private:
 	xr_string m_cur_cmd;
 	int m_select_tip;
 	int m_start_tip;
-	u32 m_prev_length_str;
+	xr_string m_tips_edit;
 
 public:
 	CConsole();

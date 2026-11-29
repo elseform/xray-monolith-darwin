@@ -1,0 +1,101 @@
+#include "common.h"
+#include "anomaly_shaders.h"
+
+Texture2D<float> s_scene_depth;
+Texture2D<float> s_output_depth;
+Texture2D s_sun_shafts;
+Texture2D s_fog;
+
+uniform float4 temporal_jitter;
+uniform float4 temporal_composite_params; // x=sunshafts, y=fog, z=1/scene_w, w=1/scene_h
+uniform float4 c_sunshafts;
+uniform float4 sun_shafts_intensity;
+
+// P7 WorldComposite: declared depth-aware, jitter-compensated 2x2 upsample of
+// P2 non-temporal holdouts onto OutputWorldColor.
+void upsample_holdouts(float2 uv, float target_depth, bool do_sun, bool do_fog,
+	out float3 out_sun, out float4 out_fog)
+{
+	uint sw = 1, sh = 1;
+	s_scene_depth.GetDimensions(sw, sh);
+	int2 limit = int2(sw, sh) - 1;
+
+	float2 scene_dim = float2(sw, sh);
+	float2 source_uv = uv + temporal_jitter.xy;
+	float2 coord = source_uv * scene_dim - 0.5f;
+	int2 base = int2(floor(coord));
+	float2 f = saturate(coord - float2(base));
+
+	float bw[4] = {
+		(1.0f - f.x) * (1.0f - f.y),
+		f.x * (1.0f - f.y),
+		(1.0f - f.x) * f.y,
+		f.x * f.y
+	};
+
+	float3 sun_sum = 0;
+	float4 fog_sum = 0;
+	float w_sum = 0;
+
+	int2 nearest_px = clamp(int2(source_uv * scene_dim), int2(0, 0), limit);
+	float best_diff = 1e10f;
+
+	[unroll]
+	for (int i = 0; i < 4; ++i)
+	{
+		int2 offset = int2(i & 1, i >> 1);
+		int2 p = clamp(base + offset, int2(0, 0), limit);
+		float sd = s_scene_depth.Load(int3(p, 0));
+		float diff = abs(sd - target_depth);
+		if (diff < best_diff)
+		{
+			best_diff = diff;
+			nearest_px = p;
+		}
+		float w = bw[i] / (1e-4f + diff);
+		w_sum += w;
+		if (do_sun) sun_sum += s_sun_shafts.Load(int3(p, 0)).rgb * w;
+		if (do_fog) fog_sum += s_fog.Load(int3(p, 0)) * w;
+	}
+
+	if (w_sum > 1e-6f)
+	{
+		float inv = 1.0f / w_sum;
+		out_sun = sun_sum * inv;
+		out_fog = fog_sum * inv;
+	}
+	else
+	{
+		out_sun = do_sun ? s_sun_shafts.Load(int3(nearest_px, 0)).rgb : 0.0f;
+		out_fog = do_fog ? s_fog.Load(int3(nearest_px, 0)) : 0.0f;
+	}
+}
+
+float4 main(p_screen I) : SV_Target
+{
+	int2 px = int2(I.hpos.xy);
+	float3 img = s_image.Load(int3(px, 0)).rgb;
+
+	bool do_sun = temporal_composite_params.x > 0.5f;
+	bool do_fog = temporal_composite_params.y > 0.5f;
+	if (!do_sun && !do_fog)
+		return float4(img, 1.0f);
+
+	float target_depth = s_output_depth.Load(int3(px, 0));
+	float3 sun_sample = 0;
+	float4 fog_sample = 0;
+	upsample_holdouts(I.tc0, target_depth, do_sun, do_fog, sun_sample, fog_sample);
+
+	if (do_sun)
+	{
+		img = img + sun_sample * L_sun_color.rgb * max(0.0f, 1.0f - img) *
+			sun_shafts_intensity.rgb * (c_sunshafts.x * 10.0f);
+	}
+
+	if (do_fog)
+	{
+		img = lerp(img, max(img, fog_sample.rgb), fog_sample.a);
+	}
+
+	return float4(img, 1.0f);
+}

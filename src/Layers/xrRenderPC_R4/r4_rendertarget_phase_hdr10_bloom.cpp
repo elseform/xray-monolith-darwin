@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "darwin/r4_draw_dump.h"
+#endif
 
 static void PushFSQ(FVF::TL* pv, float w, float h)
 {
@@ -20,15 +23,14 @@ static void Swap(T& a, T& b)
     b = tmp;
 }
 
-void CRenderTarget::phase_hdr10_bloom()
+void CRenderTarget::phase_hdr10_bloom(const ref_rt* source, const ref_rt* filtered, const ref_rt* destination)
 {
     RCache.set_Z(FALSE);
 
-    float orig_w = float(Device.dwWidth);
-    float orig_h = float(Device.dwHeight);
-
-    float bloom_w = floor(float(Device.dwWidth)  / 2.0f);
-    float bloom_h = floor(float(Device.dwHeight) / 2.0f);
+    const float orig_w = float(source ? (*source)->dwWidth : dwSceneWidth);
+    const float orig_h = float(source ? (*source)->dwHeight : dwSceneHeight);
+    const float bloom_w = float(rt_HDR10_HalfRes[0]->dwWidth);
+    const float bloom_h = float(rt_HDR10_HalfRes[0]->dwHeight);
 
     u32 Offset = 0;
 
@@ -39,49 +41,91 @@ void CRenderTarget::phase_hdr10_bloom()
     int src = 0;
     int dst = 1;
 
-    // downsample
+    if (!destination)
     {
-        RCache.set_Element(s_hdr10_bloom_downsample->E[0]);
-        RCache.set_Geometry(g_combine);
+        // downsample
+        {
+#ifdef __APPLE__
+            if (source)
+            {
+                const CBackend::TextureBinding bindings[] = {
+                    {rt_Generic_0->pTexture._get(), (*source)->pTexture._get()}
+                };
+                RCache.set_Element(s_hdr10_bloom_downsample->E[0], 0, bindings);
+            }
+            else
+#endif
+                RCache.set_Element(s_hdr10_bloom_downsample->E[0]);
+            RCache.set_Geometry(g_combine);
 
-        float dx = 1.0f / orig_w;
-        float dy = 1.0f / orig_h;
-        RCache.set_c("hdr10_bloom_sparams", dx, dy, 0, 0);
+            float dx = 1.0f / orig_w;
+            float dy = 1.0f / orig_h;
+            static const shared_str str_hdr10_bloom_sparams("hdr10_bloom_sparams");
+            RCache.set_c(str_hdr10_bloom_sparams, dx, dy, 0, 0);
 
-        set_viewport_size(HW.pContext, bloom_w, bloom_h);
-        u_setrt(rt_HDR10_HalfRes[dst], NULL, NULL, NULL);
-        RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
-    }
+            set_viewport_size(HW.pContext, bloom_w, bloom_h);
+            u_setrt(rt_HDR10_HalfRes[dst], NULL, NULL, NULL);
+            RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+        }
 
-    // blur
-    {
-        // ping pong between buffers, sampling the src target, applying blur at different scales (Kawase)
-        // viewport already set to correct resolution
-        for (int pass = 0; pass < ps_r4_hdr10_bloom_blur_passes; pass++) {
-            // alternating horizontal and vertical blurs per pass
-            for (int dir = 0; dir < 2; dir++) {
-                Swap(src, dst);
+        // blur
+        {
+            // ping pong between buffers, sampling the src target, applying blur at different scales (Kawase)
+            // viewport already set to correct resolution
+            for (int pass = 0; pass < ps_r4_hdr10_bloom_blur_passes; pass++) {
+                // alternating horizontal and vertical blurs per pass
+                for (int dir = 0; dir < 2; dir++) {
+                    Swap(src, dst);
 
-                RCache.set_Element(s_hdr10_bloom_blur->E[src]);
-                RCache.set_Geometry(g_combine);
+                    RCache.set_Element(s_hdr10_bloom_blur->E[src]);
+                    RCache.set_Geometry(g_combine);
 
-                float dx = ps_r4_hdr10_bloom_blur_scale * float(pass + 1) * 1.0f / bloom_w;
-                float dy = ps_r4_hdr10_bloom_blur_scale * float(pass + 1) * 1.0f / bloom_h;
-                RCache.set_c("hdr10_bloom_sparams", dx, dy, float(dir % 2), 0);
+                    float dx = ps_r4_hdr10_bloom_blur_scale * float(pass + 1) * 1.0f / bloom_w;
+                    float dy = ps_r4_hdr10_bloom_blur_scale * float(pass + 1) * 1.0f / bloom_h;
+                    static const shared_str str_hdr10_bloom_sparams("hdr10_bloom_sparams");
+                    RCache.set_c(str_hdr10_bloom_sparams, dx, dy, float(dir % 2), 0);
 
-                u_setrt(rt_HDR10_HalfRes[dst], NULL, NULL, NULL);
-                RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+                    u_setrt(rt_HDR10_HalfRes[dst], NULL, NULL, NULL);
+                    RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+                }
             }
         }
+
+#ifdef __APPLE__
+        if (filtered)
+        {
+            u_setrt(u32(orig_w), u32(orig_h), nullptr, nullptr, nullptr, nullptr);
+            RCache.invalidate_texture_bindings((*filtered)->pTexture._get());
+            RCache.invalidate_texture_bindings(rt_HDR10_HalfRes[dst]->pTexture._get());
+            xr_draw_dump::CopyResource((*filtered)->pSurface, rt_HDR10_HalfRes[dst]->pSurface);
+            set_viewport_size(HW.pContext, orig_w, orig_h);
+            RCache.set_Z(TRUE);
+            return;
+        }
+#endif
     }
 
     // upsample and blend
     {
-        RCache.set_Element(s_hdr10_bloom_upsample->E[dst]);
-        RCache.set_Geometry(g_combine);
-
         set_viewport_size(HW.pContext, orig_w, orig_h);
-        u_setrt(rt_Color, NULL, NULL, NULL);
+#ifdef __APPLE__
+        if (destination)
+        {
+            const CBackend::TextureBinding bindings[] = {
+                {rt_Generic_0->pTexture._get(), (*source)->pTexture._get()},
+                {rt_HDR10_HalfRes[0]->pTexture._get(), (*filtered)->pTexture._get()}
+            };
+            RCache.invalidate_texture_bindings((*destination)->pTexture._get());
+            u_setrt(*destination, nullptr, nullptr, nullptr);
+            RCache.set_Element(s_hdr10_bloom_upsample->E[0], 0, bindings);
+        }
+        else
+#endif
+        {
+            u_setrt(rt_Color, nullptr, nullptr, nullptr);
+            RCache.set_Element(s_hdr10_bloom_upsample->E[dst]);
+        }
+        RCache.set_Geometry(g_combine);
         RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
     }
 

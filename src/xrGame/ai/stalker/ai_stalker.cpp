@@ -827,6 +827,8 @@ BOOL CAI_Stalker::net_Spawn(CSE_Abstract* DC)
 
 void CAI_Stalker::net_Destroy()
 {
+	// Inherited teardown deletes the ragdoll shell and its borrowed weapon shapes.
+	m_pPhysics_support->on_shell_destroy();
 #ifdef HOLDERCUSTOM_NEW
 	detach_Holder();
 #endif
@@ -1136,12 +1138,15 @@ void CAI_Stalker::shedule_Update(u32 DT)
 			{
 				animation().play_delayed_callbacks();
 
-				::luabind::functor<bool> funct;
-				float distance = Actor()->Position().distance_to(Position());
-				auto luaObject = lua_game_object();
-				if (luaObject && distance < NPCsLookAtActorMinDistance && ai().script_engine().functor("_G.CNPCBeforeLookAtActor", funct))
+				if (Actor())
 				{
-					LookAtActorLuaResult = funct(luaObject, distance);
+					::luabind::functor<bool> funct;
+					float distance = Actor()->Position().distance_to(Position());
+					auto luaObject = lua_game_object();
+					if (luaObject && distance < NPCsLookAtActorMinDistance && ai().script_engine().functor("_G.CNPCBeforeLookAtActor", funct))
+					{
+						LookAtActorLuaResult = funct(luaObject, distance);
+					}
 				}
 
 #ifndef USE_SCHEDULER_IN_AGENT_MANAGER
@@ -1346,6 +1351,8 @@ void CAI_Stalker::net_Relcase(CObject* O)
 
     if (m_best_item_to_kill && m_best_item_to_kill->object_id() == O->ID())
         m_best_item_to_kill = nullptr;
+
+	m_pPhysics_support->on_child_detached(O);
 
 	if (!g_Alive())
 		return;    

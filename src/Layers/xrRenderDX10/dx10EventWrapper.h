@@ -12,8 +12,10 @@ enum dx10_marker_color : u32
     dx10_marker_post = 0xffb06fd6,
 };
 
-#define PIX_EVENT(Name) dxPixEventWrapper pixEvent##Name(L#Name)
-#define PIX_EVENT_C(Name, Color) dxPixEventWrapper pixEvent##Name(L#Name, Color)
+#define XR_PIX_WIDEN2(s) L##s
+#define XR_PIX_WIDEN(x) XR_PIX_WIDEN2(#x)
+#define PIX_EVENT(Name) dxPixEventWrapper pixEvent##Name(XR_PIX_WIDEN(Name))
+#define PIX_EVENT_C(Name, Color) dxPixEventWrapper pixEvent##Name(XR_PIX_WIDEN(Name), Color)
 
 void dx10_annotate_frame();
 

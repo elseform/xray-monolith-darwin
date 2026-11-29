@@ -2,6 +2,9 @@
 // modify 15.05.2008 sea
 
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#endif
 #include "XR_IOConsole.h"
 #include "line_editor.h"
 
@@ -229,7 +232,7 @@ void CConsole::Initialize()
 	m_temp_tips.clear_not_free();
 
 	m_tips_mode = 0;
-	m_prev_length_str = 0;
+	m_tips_edit.clear();
 	reset_selected_tip();
 
 	// Commands
@@ -294,7 +297,7 @@ void CConsole::OnFrame()
 {
 	m_editor->on_frame();
 
-	if (Device.dwFrame % 10 == 0)
+	if (m_tips_edit != ec().str_edit() || Device.dwFrame % 10 == 0)
 	{
 		update_tips();
 	}
@@ -647,7 +650,7 @@ void CConsole::DrawBackgrounds(bool bGame)
 
 		VERIFY(rb.y2 - rb.y1 >= 1.0f);
 		float back_height = rb.y2 - rb.y1;
-		float u_height = (back_height * VIEW_TIPS_COUNT) / float(tips_sz);
+		float u_height = (back_height * float(VIEW_TIPS_COUNT)) / float(tips_sz);
 		if (u_height < 0.5f * font_h)
 		{
 			u_height = 0.5f * font_h;
@@ -715,6 +718,14 @@ void CConsole::ExecuteCommand(LPCSTR cmd_str, bool record_cmd)
 
 	// search
 	vecCMD_IT it = Commands.find(first);
+#ifdef __APPLE__
+	// Darwin settings were named d__* before 2026-11-11; read old configs as d_*.
+	if (it == Commands.end() && !strncmp(first, "d__", 3))
+	{
+		memmove(first + 2, first + 3, xr_strlen(first + 3) + 1);
+		it = Commands.find(first);
+	}
+#endif
 	if (it != Commands.end())
 	{
 		IConsole_Command* cc = it->second;
@@ -845,7 +856,10 @@ void CConsole::SelectCommand()
 
 	vecHistory::reverse_iterator it_rb = m_cmd_history.rbegin() + m_cmd_history_idx;
 	ec().set_edit((*it_rb).c_str());
+	// History recall is not a user edit; preserve the browsing index.
+	m_tips_edit = ec().str_edit();
 	reset_selected_tip();
+	update_tips();
 }
 
 void CConsole::Execute(LPCSTR cmd)
@@ -1025,29 +1039,24 @@ bool CConsole::add_internal_cmds(LPCSTR in_str, vecTipsEx& out_v)
 
 void CConsole::update_tips()
 {
-	m_temp_tips.clear_not_free();
-	m_tips.clear_not_free();
-
-	m_cur_cmd.clear();
-	if (!bVisible)
-	{
-		return;
-	}
-
 	LPCSTR cur = ec().str_edit();
-	u32 cur_length = xr_strlen(cur);
-
-	if (cur_length == 0)
+	if (m_tips_edit != cur)
 	{
-		m_prev_length_str = 0;
-		return;
-	}
-
-	if (m_prev_length_str != cur_length)
-	{
+		m_tips_edit = cur;
+		reset_cmd_history_idx();
 		reset_selected_tip();
 	}
-	m_prev_length_str = cur_length;
+
+	m_temp_tips.clear_not_free();
+	m_tips.clear_not_free();
+	m_cur_cmd.clear();
+	const u32 cur_length = xr_strlen(cur);
+	if (!bVisible || cur_length == 0)
+	{
+		m_tips_mode = 0;
+		reset_selected_tip();
+		return;
+	}
 
 	PSTR first = (PSTR)_alloca((cur_length + 1) * sizeof(char));
 	PSTR last = (PSTR)_alloca((cur_length + 1) * sizeof(char));

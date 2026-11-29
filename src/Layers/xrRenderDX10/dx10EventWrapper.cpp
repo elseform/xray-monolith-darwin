@@ -18,6 +18,10 @@ namespace
 
         dx10_perf_markers() : begin(nullptr), end(nullptr), status(nullptr)
         {
+#ifdef __APPLE__
+            // No d3d9.dll natively: markers go through ID3DUserDefinedAnnotation only.
+            return;
+#else
             // RenderDoc hooks d3d9 by module name so the system copy is the right one
             const HMODULE d3d9 = LoadLibraryExW(L"d3d9.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
             if (!d3d9)
@@ -26,6 +30,7 @@ namespace
             begin = reinterpret_cast<pfn_perf_begin_event>(GetProcAddress(d3d9, "D3DPERF_BeginEvent"));
             end = reinterpret_cast<pfn_perf_end_event>(GetProcAddress(d3d9, "D3DPERF_EndEvent"));
             status = reinterpret_cast<pfn_perf_get_status>(GetProcAddress(d3d9, "D3DPERF_GetStatus"));
+#endif
         }
 
         bool hooked() const { return begin && end && status && status() != 0; }

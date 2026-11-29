@@ -706,6 +706,7 @@ public:
 		}
 	}
 
+#if !defined(XRCORE_EXPORTS) && !defined(XRAY_NO_DEVICE_MATH)
 	IC SelfRef hud_to_world()
 	{
 		Device.hud_to_world(*this);
@@ -747,6 +748,7 @@ public:
         z = z + std::min(1.f, smoothing_alpha * (delta / steps)) * (target.z - z);
         return *this;
     }
+#endif
 };
 
 typedef _vector3<float> Fvector;

@@ -80,7 +80,19 @@ void xrServer::SendConnectionData(IClient* _CL)
 	// Replicate current entities on to this client
 	xrS_entities::iterator I = entities.begin(), E = entities.end();
 	for (; I != E; ++I) I->second->net_Processed = FALSE;
-	for (I = entities.begin(); I != E; ++I) Perform_connect_spawn(I->second, CL, P);
+	// Spawn the player's actor first, then everything else by ascending id.
+	// MSVC's hash_map walks small ids in order, so the actor (id 0) used to come first;
+	// std::unordered_map walks in an unspecified order and scripts of NPCs spawned
+	// before the actor see a nil db.actor.
+	xr_vector<CSE_Abstract*> spawn_order;
+	spawn_order.reserve(entities.size());
+	for (I = entities.begin(); I != E; ++I) spawn_order.push_back(I->second);
+	std::sort(spawn_order.begin(), spawn_order.end(), [](const CSE_Abstract* l, const CSE_Abstract* r) {
+		const bool lp = l->s_flags.is(M_SPAWN_OBJECT_ASPLAYER), rp = r->s_flags.is(M_SPAWN_OBJECT_ASPLAYER);
+		if (lp != rp) return lp;
+		return l->ID < r->ID;
+	});
+	for (CSE_Abstract* entity : spawn_order) Perform_connect_spawn(entity, CL, P);
 
 	// Start to send server logo and rules
 	SendServerInfoToClient(CL->ID);

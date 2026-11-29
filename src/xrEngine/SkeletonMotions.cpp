@@ -60,7 +60,7 @@ void CPartition::load(IKinematics* V, LPCSTR model_name)
 
 		if (!S.Data.size()) continue;
 
-		while (!P[i]) create();
+		while (P.size() <= i) create(); // P[i] is only valid once the vector has grown to i + 1
 		P[i]->bones.clear_not_free();
 
 		for (; it != it_e; ++it)

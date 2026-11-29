@@ -1,4 +1,12 @@
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#include "startup_frame_fence.h"
+#include "../../xrEngine/darwin/xr_frame_generation.h"
+#include "../../xrEngine/darwin/xr_startup_progress.h"
+#include "../../xrEngine/darwin/xr_display_modes.h"
+static NativeStartupFrameFence startup_frame_fence;
+#endif
 #include "dxRenderDeviceRender.h"
 
 #include "ResourceManager.h"
@@ -105,6 +113,9 @@ void dxRenderDeviceRender::updateGamma()
 
 void dxRenderDeviceRender::OnDeviceDestroy(BOOL bKeepTextures)
 {
+#ifdef __APPLE__
+    startup_frame_fence.reset();
+#endif
 	m_WireShader.destroy();
 	m_SelectionShader.destroy();
 
@@ -136,7 +147,7 @@ void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& 
 	Resources->reset_begin();
 	Memory.mem_compact();
 
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX11)
 	const bool noTexturesInRAM = RImplementation.o.no_ram_textures;
 	if (noTexturesInRAM)
 		ResourcesDeferredUnload();
@@ -147,16 +158,13 @@ void dxRenderDeviceRender::Reset(HWND hWnd, u32& dwWidth, u32& dwHeight, float& 
 #if defined(USE_DX11)
 	dwWidth = HW.m_ChainDesc.Width;
 	dwHeight = HW.m_ChainDesc.Height;
-#elif defined(USE_DX10)
-	dwWidth = HW.m_ChainDesc.BufferDesc.Width;
-	dwHeight = HW.m_ChainDesc.BufferDesc.Height;
-#else	//	USE_DX10
+#else
 	if (noTexturesInRAM)
 		ResourcesDeferredUpload();
 
 	dwWidth = HW.DevPP.BackBufferWidth;
 	dwHeight = HW.DevPP.BackBufferHeight;
-#endif	//	USE_DX10
+#endif
 
 	fWidth_2 = float(dwWidth / 2);
 	fHeight_2 = float(dwHeight / 2);
@@ -171,12 +179,12 @@ void dxRenderDeviceRender::SetupStates()
 {
 	HW.Caps.Update();
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	//	TODO: DX10: Implement Resetting of render states into default mode
 	//VERIFY(!"dxRenderDeviceRender::SetupStates not implemented.");
 	SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);
-	SSManager.SetMipLODBias(ps_r__tf_Mipbias);
-#else	//	USE_DX10
+	SSManager.SetMipLODBias(r__base_mip_bias(), r__effective_mip_bias());
+#else
 	for (u32 i = 0; i < HW.Caps.raster.dwStages; i++)
 	{
 		CHK_DX(HW.pDevice->SetSamplerState(i, D3DSAMP_MAXANISOTROPY, ps_r__tf_Anisotropic));
@@ -219,7 +227,7 @@ void dxRenderDeviceRender::SetupStates()
 		CHK_DX(HW.pDevice->SetRenderState( D3DRS_FOGVERTEXMODE, D3DFOG_LINEAR ));
 	}
 
-#endif	//	USE_DX10
+#endif
 }
 
 void dxRenderDeviceRender::OnDeviceCreate(LPCSTR shName)
@@ -249,13 +257,10 @@ void dxRenderDeviceRender::Create(HWND hWnd, u32& dwWidth, u32& dwHeight, float&
 #if defined(USE_DX11)
 	dwWidth = HW.m_ChainDesc.Width;
 	dwHeight = HW.m_ChainDesc.Height;
-#elif defined(USE_DX10)
-	dwWidth = HW.m_ChainDesc.BufferDesc.Width;
-	dwHeight = HW.m_ChainDesc.BufferDesc.Height;
-#else	//	USE_DX10
+#else
 	dwWidth = HW.DevPP.BackBufferWidth;
 	dwHeight = HW.DevPP.BackBufferHeight;
-#endif	//	USE_DX10
+#endif
 	fWidth_2 = float(dwWidth / 2);
 	fHeight_2 = float(dwHeight / 2);
 	Resources = xr_new<CResourceManager>();
@@ -270,10 +275,10 @@ void dxRenderDeviceRender::SetupGPU(BOOL bForceGPU_SW, BOOL bForceGPU_NonPure, B
 
 void dxRenderDeviceRender::overdrawBegin()
 {
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	//	TODO: DX10: Implement overdrawBegin
 	VERIFY(!"dxRenderDeviceRender::overdrawBegin not implemented.");
-#else	//	USE_DX10
+#else
 	// Turn stenciling
 	CHK_DX(HW.pDevice->SetRenderState( D3DRS_STENCILENABLE, TRUE ));
 	CHK_DX(HW.pDevice->SetRenderState( D3DRS_STENCILFUNC, D3DCMP_ALWAYS ));
@@ -293,15 +298,15 @@ void dxRenderDeviceRender::overdrawBegin()
 	{
 		CHK_DX(HW.pDevice->SetRenderState( D3DRS_STENCILZFAIL, D3DSTENCILOP_INCRSAT ));
 	} // ZB access
-#endif	//	USE_DX10
+#endif
 }
 
 void dxRenderDeviceRender::overdrawEnd()
 {
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	//	TODO: DX10: Implement overdrawEnd
 	VERIFY(!"dxRenderDeviceRender::overdrawBegin not implemented.");
-#else	//	USE_DX10
+#else
 	// Set up the stencil states
 	CHK_DX(HW.pDevice->SetRenderState( D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP ));
 	CHK_DX(HW.pDevice->SetRenderState( D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP ));
@@ -332,7 +337,7 @@ void dxRenderDeviceRender::overdrawEnd()
 		CHK_DX(HW.pDevice->DrawPrimitiveUP ( D3DPT_TRIANGLESTRIP, 2, pv, sizeof(FVF::TL) ));
 	}
 	CHK_DX(HW.pDevice->SetRenderState( D3DRS_STENCILENABLE, FALSE ));
-#endif	//	USE_DX10
+#endif
 }
 
 void dxRenderDeviceRender::DeferredLoad(BOOL E)
@@ -376,7 +381,7 @@ void dxRenderDeviceRender::ResourcesDumpMemoryUsage()
 dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 {
 	HW.Validate();
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
     HRESULT _hr = HW.m_pSwapChain->Present(0, DXGI_PRESENT_TEST);
 
 	if (FAILED(_hr))
@@ -390,7 +395,7 @@ dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 		if (DXGI_ERROR_DEVICE_RESET == _hr)
 			return dsNeedReset;
 	}
-#else	//	USE_DX10
+#else
 	HRESULT _hr = HW.pDevice->TestCooperativeLevel();
 
 	if (FAILED(_hr))
@@ -403,7 +408,7 @@ dxRenderDeviceRender::DeviceState dxRenderDeviceRender::GetDeviceState()
 		if (D3DERR_DEVICENOTRESET == _hr)
 			return dsNeedReset;
 	}
-#endif	//	USE_DX10
+#endif
 
 	return dsOK;
 }
@@ -420,9 +425,9 @@ u32 dxRenderDeviceRender::GetCacheStatPolys()
 
 void dxRenderDeviceRender::Begin()
 {
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX11)
 	CHK_DX(HW.pDevice->BeginScene());
-#endif	//	USE_DX10
+#endif
 
 	RCache.OnFrameBegin();
 	RCache.set_CullMode(CULL_CW);
@@ -433,7 +438,7 @@ void dxRenderDeviceRender::Begin()
 
 void dxRenderDeviceRender::Clear()
 {
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	HW.pContext->ClearDepthStencilView(RCache.get_ZB(),
 	                                   D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
 
@@ -442,14 +447,14 @@ void dxRenderDeviceRender::Clear()
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 		HW.pContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
 	}
-#else	//	USE_DX10
+#else
 	CHK_DX(HW.pDevice->Clear(0,0,
 		D3DCLEAR_ZBUFFER|
 		(psDeviceFlags.test(rsClearBB)?D3DCLEAR_TARGET:0)|
 		(HW.Caps.bStencil?D3DCLEAR_STENCIL:0),
 		D3DCOLOR_XRGB(0,0,0),1,0
 	));
-#endif	//	USE_DX10
+#endif
 }
 
 void DoAsyncScreenshot();
@@ -468,7 +473,7 @@ void dxRenderDeviceRender::End()
 		DoAsyncScreenshot();
 	}
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
     UINT present_flags = 0;
 	bool use_vsync = !!psDeviceFlags.test(rsVSync);
 	UINT present_interval = (use_vsync) ? 1 : 0;
@@ -482,14 +487,38 @@ void dxRenderDeviceRender::End()
 # endif
 
 	if (!Device.m_SecondViewport.IsSVPFrame() && !Device.m_SecondViewport.isCamReady) {
-		HW.m_pSwapChain->Present(present_interval, present_flags);
+#ifdef __APPLE__
+        const auto startup_token = xr_window_startup_frame_token();
+        if (startup_token)
+            xr_startup_trace("startup Present begin");
+        xr_frame_generation_present();
+        const HRESULT presented = HW.m_pSwapChain->Present(present_interval, present_flags);
+        if (startup_token)
+        {
+            char message[160];
+            std::snprintf(message, sizeof(message), "startup Present result=0x%08x generation=%llu frame=%u",
+                unsigned(presented), (unsigned long long)startup_token, Device.dwFrame);
+            xr_startup_trace(message);
+        }
+        if (presented == S_OK && startup_frame_fence.wait_after_present(HW.pDevice, HW.pContext, startup_token, [startup_token] {
+                xr_pump_events_light();
+                return xr_window_startup_frame_token() == startup_token;
+            }))
+            xr_window_startup_frame_ready(startup_token);
+        else if (!startup_token)
+            startup_frame_fence.reset();
+        else
+            xr_startup_note("startup GPU fence not ready or generation changed; retaining splash");
+#else
+        HW.m_pSwapChain->Present(present_interval, present_flags);
+#endif
 	}
-#else //!USE_DX10 || USE_DX11
+#else
 	CHK_DX(HW.pDevice->EndScene());
 
 	if (!Device.m_SecondViewport.IsSVPFrame() && !Device.m_SecondViewport.isCamReady)
 		HW.pDevice->Present(NULL, NULL, NULL, NULL);
-#endif //-USE_DX10
+#endif
 	//HRESULT _hr		= HW.pDevice->Present( NULL, NULL, NULL, NULL );
 	//if				(D3DERR_DEVICELOST==_hr)	return;			// we will handle this later
 }
@@ -501,12 +530,12 @@ void dxRenderDeviceRender::ResourcesDestroyNecessaryTextures()
 
 void dxRenderDeviceRender::ClearTarget()
 {
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 	HW.pContext->ClearRenderTargetView(RCache.get_RT(), ColorRGBA);
-#else	//	USE_DX10
+#else
 	CHK_DX(HW.pDevice->Clear(0,0,D3DCLEAR_TARGET,D3DCOLOR_XRGB(0,0,0),1,0));
-#endif	//	USE_DX10
+#endif
 }
 
 void dxRenderDeviceRender::SetCacheXform(Fmatrix& mView, Fmatrix& mProject)
@@ -536,15 +565,49 @@ void dxRenderDeviceRender::OnAssetsChanged()
 
 extern ENGINE_API void SetStartupMonitor(HMONITOR h);
 extern XRAPI_API xr_token* vid_mode_token;
-#if defined(USE_DX11) || defined(USE_DX10)
+#if defined(USE_DX11)
 void fill_vid_mode_list(CHW* _hw);
 void free_vid_mode_list();
 #endif
 
 // Windowed: keep user's pick if present in vid_mode_token, else monitor native.
-// Borderless/fullscreen: always monitor native.  Moves the window to match.
+// Windows borderless/fullscreen: always monitor native. Moves the window to match.
 // Caller must have set HW.m_pOutput / vid_mode_token to reflect the target
 // monitor before calling.
+#ifdef __APPLE__
+// Native form: preserve a supported render size in every window mode. The
+// window layer places the window and centres the image without scaling it.
+// Fall back to the monitor's usable supported (16:9 or 16:10) size if the pick is unsupported.
+static void FinalizeMonitorGeometry(const xr_monitor_info& mi, int monitor, HWND hWnd,
+                                    u32 g_screenmode_,
+                                    u32& vidModeW, u32& vidModeH)
+{
+    unsigned usableW = 0, usableH = 0, fitW = 0, fitH = 0;
+    xr_darwin_usable_size(mi.width > 0 ? (unsigned)mi.width : 0u,
+                          mi.height > 0 ? (unsigned)mi.height : 0u,
+                          mi.safe_top > 0 ? (unsigned)mi.safe_top : 0u,
+                          usableW, usableH);
+    xr_darwin_fit_supported_aspect(usableW, usableH, fitW, fitH);
+    u32 finalW = fitW;
+    u32 finalH = fitH;
+    string32 cur_buf;
+    xr_sprintf(cur_buf, sizeof(cur_buf), "%ux%u", vidModeW, vidModeH);
+    for (xr_token* t = vid_mode_token; t && t->name; ++t)
+    {
+        if (!xr_strcmp(t->name, cur_buf))
+        {
+            finalW = vidModeW;
+            finalH = vidModeH;
+            break;
+        }
+    }
+    vidModeW = finalW;
+    vidModeH = finalH;
+
+    xr_window_set_mode(hWnd, g_screenmode_ == 0 ? xr_window_mode_windowed : g_screenmode_ == 1 ? xr_window_mode_borderless : xr_window_mode_fullscreen, monitor);
+    xr_window_set_render_size(hWnd, (int)finalW, (int)finalH);
+}
+#else
 static void FinalizeMonitorGeometry(const MONITORINFO& mi, HWND hWnd,
                                     u32 g_screenmode_,
                                     u32& vidModeW, u32& vidModeH)
@@ -587,6 +650,7 @@ static void FinalizeMonitorGeometry(const MONITORINFO& mi, HWND hWnd,
     SetWindowPos(hWnd, HWND_TOP, wx, wy, ww, wh,
                  SWP_FRAMECHANGED | SWP_NOCOPYBITS | SWP_DRAWFRAME);
 }
+#endif
 
 bool dxRenderDeviceRender::SwitchOutputMonitor(HMONITOR hTargetMon, HWND hWnd,
                                                u32 g_screenmode_,
@@ -595,6 +659,16 @@ bool dxRenderDeviceRender::SwitchOutputMonitor(HMONITOR hTargetMon, HWND hWnd,
     if (hTargetMon == NULL)
         return false;
 
+#ifdef __APPLE__
+    // A monitor handle is the 1-based index into the platform layer's monitor list.
+    const int monitor_index = (int)(uintptr_t)hTargetMon - 1;
+    xr_monitor_info mi;
+    if (!xr_monitor_get(monitor_index, &mi))
+    {
+        Msg("! vid_monitor: no such monitor for the target handle");
+        return false;
+    }
+#else
     MONITORINFO mi;
     mi.cbSize = sizeof(mi);
     if (!GetMonitorInfoA(hTargetMon, &mi))
@@ -602,8 +676,9 @@ bool dxRenderDeviceRender::SwitchOutputMonitor(HMONITOR hTargetMon, HWND hWnd,
         Msg("! vid_monitor: GetMonitorInfoA failed for target monitor");
         return false;
     }
+#endif
 
-#if defined(USE_DX11) || defined(USE_DX10)
+#if defined(USE_DX11)
     IDXGIOutput* new_output = HW.FindOutputOnCurrentAdapter(hTargetMon);
     if (!new_output)
     {
@@ -613,8 +688,10 @@ bool dxRenderDeviceRender::SwitchOutputMonitor(HMONITOR hTargetMon, HWND hWnd,
 
     SetStartupMonitor(hTargetMon);
 
+#ifndef __APPLE__
     if (g_screenmode_ == 2)
         HW.m_pSwapChain->SetFullscreenState(FALSE, NULL); // best-effort
+#endif
 
     _RELEASE(HW.m_pOutput);
     HW.m_pOutput = new_output;
@@ -622,11 +699,15 @@ bool dxRenderDeviceRender::SwitchOutputMonitor(HMONITOR hTargetMon, HWND hWnd,
     free_vid_mode_list();
     fill_vid_mode_list(&HW);
 
+#ifdef __APPLE__
+    FinalizeMonitorGeometry(mi, monitor_index, hWnd, g_screenmode_, vidModeW, vidModeH);
+#else
     FinalizeMonitorGeometry(mi, hWnd, g_screenmode_, vidModeW, vidModeH);
+#endif
     Msg("* vid_monitor: output swapped, final mode %ux%u", vidModeW, vidModeH);
     return true;
 
-#elif !defined(USE_DX10) && !defined(USE_DX11)
+#elif !defined(USE_DX11)
     UINT target_adapter = UINT(-1);
     for (UINT a = 0; a < HW.pD3D->GetAdapterCount(); ++a)
     {

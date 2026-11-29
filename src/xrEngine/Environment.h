@@ -377,22 +377,7 @@ public:
 	void OnDeviceCreate();
 	void OnDeviceDestroy();
 
-	// editor-related
-#ifdef _EDITOR
-public:
-    float ed_from_time;
-    float ed_to_time;
-public:
-    void ED_Reload();
-    float GetGameTime() { return fGameTime; }
-#else // #ifdef _EDITOR
-# ifdef INGAME_EDITOR
-    float GetGameTime() { return fGameTime; }
-# endif // #ifdef INGAME_EDITOR
-
 	bool m_paused;
-
-	float GetGameTime() { return fGameTime; }
 
 	struct boost_values
 	{
@@ -407,7 +392,12 @@ public:
 
 	Fvector2 sun_hp[24];
 
-#endif // #ifdef _EDITOR
+	// Appended after the game members. Engine and editor TUs must share one
+	// layout; inserting these ahead of m_paused shifted live game offsets.
+	float ed_from_time;
+	float ed_to_time;
+	void ED_Reload();
+	float GetGameTime() { return fGameTime; }
 
 	CInifile* m_ambients_config;
 	CInifile* m_sound_channels_config;

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_mm_darwin_screen_resolution"><text>Screen resolution</text></string>
+	<string id="ui_mm_video_basic_resolution_desc"><text>Output resolution of the game window and interface.</text></string>
+	<string id="ui_mm_darwin_upscale_mode"><text>Scaling</text></string>
+	<string id="ui_mm_video_basic_upscale_mode_desc"><text>Off renders at screen resolution. MetalFX Temporal derives the render size from Temporal quality and replaces shader anti-aliasing. Apply resets the device.</text></string>
+	<string id="ui_mm_darwin_scaling_off"><text>Off</text></string>
+	<string id="ui_mm_darwin_temporal"><text>MetalFX Temporal</text></string>
+	<string id="ui_mm_darwin_temporal_preset"><text>Temporal quality</text></string>
+	<string id="ui_mm_video_basic_temporal_preset_desc"><text>Render size as a share of the screen, snapped to an even size. Native renders at 100% and only anti-aliases. Used with MetalFX Temporal. Apply resets the device.</text></string>
+	<string id="ui_mm_darwin_preset_native"><text>Native (100%)</text></string>
+	<string id="ui_mm_darwin_preset_quality"><text>Quality (66.7%)</text></string>
+	<string id="ui_mm_darwin_preset_balanced"><text>Balanced (58%)</text></string>
+	<string id="ui_mm_darwin_preset_performance"><text>Performance (50%)</text></string>
+	<string id="ui_mm_darwin_preset_ultra"><text>Ultra Performance (33%)</text></string>
+	<string id="ui_mm_darwin_native"><text>Same as screen</text></string>
+	<string id="ui_mm_darwin_font_x"><text>Font X</text></string>
+	<string id="ui_mm_video_hud_d_font_x_desc"><text>Horizontal font scale. Default 1.00; applies immediately on Apply.</text></string>
+	<string id="ui_mm_darwin_font_y"><text>Font Y</text></string>
+	<string id="ui_mm_video_hud_d_font_y_desc"><text>Vertical font scale. Default 1.00; applies immediately on Apply.</text></string>
+	<string id="ui_mm_darwin_font_shadows"><text>Font Shadows</text></string>
+	<string id="ui_mm_video_hud_d_font_shadows_desc"><text>Draw shadows behind text. Off by default; applies immediately on Apply.</text></string>
+	<string id="ui_mm_darwin_temporal_sharpness"><text>Temporal sharpness</text></string>
+	<string id="ui_mm_darwin_temporal_reactive"><text>Reactive mask</text></string>
+	<string id="ui_mm_video_basic_temporal_reactive_desc"><text>Tells MetalFX Temporal to trust the current frame over history where forward draws (particles, fire, muzzle flashes) change scene color. Default off; applies next frame. Available only with MetalFX Temporal; tune strength and cap in F11.</text></string>
+	<string id="ui_mm_darwin_frame_gen"><text>MetalFX Framegen</text></string>
+	<string id="ui_mm_video_basic_frame_gen_desc"><text>Add an intermediate displayed frame when supported. Default off. Does not increase simulation rate and may add input latency. Requires macOS 26 and device support. MSAA bypasses it without changing the saved request.</text></string>
+	<string id="ui_mm_darwin_msc"><text>Native Metal shaders</text></string>
+	<string id="ui_mm_video_basic_msc_desc"><text>Draw with the game's shaders converted straight to Metal instead of through DXMT. Usually smoother. Draws the converter can't take stay on DXMT. Default on; applies immediately.</text></string>
+	<string id="ui_mm_video_basic_temporal_sharpness_desc"><text>Temporal scene sharpening, 0 to 2 in 0.1 steps. Zero is the default and bypasses the filter. Applied without a device reset; PDA, sights and UI stay unchanged. Available only with temporal scaling; the value stays saved with scaling off.</text></string>
+</string_table>

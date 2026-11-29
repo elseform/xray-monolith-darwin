@@ -86,11 +86,11 @@ void CResourceManager::reset_end()
 	// create state-blocks
 	{
 		for (u32 _it = 0; _it < v_states.size(); _it++)
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 			v_states[_it]->state = ID3DState::Create(v_states[_it]->state_code);
-#else	//	USE_DX10
+#else
 			v_states[_it]->state = v_states[_it]->state_code.record();
-#endif	//	USE_DX10
+#endif
 	}
 
 	// create everything, renderer may use
@@ -101,13 +101,14 @@ void CResourceManager::reset_end()
 template <class C>
 void mdump(C c)
 {
-	if (0 == c.size()) return;
-	for (C::iterator I = c.begin(); I != c.end(); I++)
+	if (0 == c.size() || !Core.isDebug()) return;
+	for (typename C::iterator I = c.begin(); I != c.end(); I++)
 		Msg("*        : %3d: %s", I->second->dwReference.load(std::memory_order_relaxed), I->second->cName.c_str());
 }
 
 CResourceManager::~CResourceManager()
 {
+	WaitTextureLoads();
 	DestroyNecessaryTextures();
 	Dump(false);
 }

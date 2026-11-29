@@ -8,6 +8,7 @@
 
 #include "../xrCore/xrCore.h"
 
+#ifndef __APPLE__
 // mmsystem.h
 #define MMNOSOUND
 #define MMNOMIDI
@@ -23,6 +24,20 @@
 #define NONEWIC
 #define NOBITMAP
 #include <mmreg.h>
+#else
+// PCM metadata consumed by the Vorbis decoder and OpenAL buffers.
+struct WAVEFORMATEX
+{
+    WORD wFormatTag;
+    WORD nChannels;
+    DWORD nSamplesPerSec;
+    DWORD nAvgBytesPerSec;
+    WORD nBlockAlign;
+    WORD wBitsPerSample;
+    WORD cbSize;
+};
+#define WAVE_FORMAT_PCM 1
+#endif
 
 #include <vorbis/codec.h>
 #include <vorbis/vorbisfile.h>

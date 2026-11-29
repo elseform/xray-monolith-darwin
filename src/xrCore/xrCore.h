@@ -46,12 +46,12 @@
 #pragma warning(disable:4530)
 #endif
 
-#if !defined(_MT)
+#include "xrCore_platform.h"
+
+#if defined(_WIN32) && !defined(_MT)
 // multithreading disabled
 #error Please enable multi-threaded library...
 #endif
-
-# include "xrCore_platform.h"
 
 /*
 // stl-config
@@ -92,14 +92,6 @@
 #ifdef MIXED
 #define DEBUG
 #endif
-#endif
-
-#ifdef XRCORE_STATIC
-# define NO_FS_SCAN
-#endif
-
-#ifdef _EDITOR
-# define NO_FS_SCAN
 #endif
 
 // inline control - redefine to use compiler's heuristics ONLY
@@ -159,8 +151,11 @@
 #define _RC_NEAR RC_NEAR
 #define _MCW_EM MCW_EM
 #else
-#define ALIGN(a) __declspec(align(a))
-#include <sys\utime.h>
+#ifdef _WIN32
+#include <sys/utime.h>
+#else
+#include <utime.h>
+#endif
 #define MODULE_NAME "xrCore.dll"
 #endif
 
@@ -193,7 +188,7 @@
 #include <set>
 #include <map>
 
-#ifndef _EDITOR
+#if defined(_MSC_VER) && !defined(_EDITOR)
 # include <hash_map>
 # include <hash_set>
 #endif
@@ -294,11 +289,7 @@ DEFINE_VECTOR(xr_rtoken, RTokenVec, RTokenVecIt);
 #include "log.h"
 #include "xr_trims.h"
 #include "xr_ini.h"
-#ifdef NO_FS_SCAN
-# include "ELocatorAPI.h"
-#else
-# include "LocatorAPI.h"
-#endif
+#include "LocatorAPI.h"
 #include "FileSystem.h"
 #include "FTimer.h"
 #include "xr_delegate.h"
@@ -350,6 +341,9 @@ public:
 	void _destroy();
 	IC bool isDebug() {
 		return ParamsData.test(ECoreParams::dbg) || ParamsData.test(ECoreParams::dbgdev) || ParamsData.test(ECoreParams::dbgact) || ParamsData.test(ECoreParams::dbgbullet);
+	}
+	IC bool hasDevTools() {
+		return isDebug() || ParamsData.test(ECoreParams::devtools);
 	}
 };
 

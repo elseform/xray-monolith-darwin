@@ -7,7 +7,7 @@
 #ifdef _EDITOR
 #	include "scene.h"
 #	include "sceneobject.h"
-#	include "../utils/ETools/ETools.h"
+#	include "../../editors/xrECore/Editor/ETools.h"
 #endif
 
 //--------------------------------------------------- Decompression
@@ -96,7 +96,7 @@ void CDetailManager::cache_Decompress(Slot* S)
 	ETOOLS::box_options	(CDB::OPT_FULL_TEST);
 	// Select polygons
 	SBoxPickInfoVec		pinf;
-    Scene->BoxPickObjects(D.vis.box,pinf,GetSnapList());
+    Scene->BoxPickObjects(D.vis.box,pinf,Scene->GetSnapList(false));
 	u32	triCount		= pinf.size();
 #else
 	xrc.box_options(CDB::OPT_FULL_TEST);

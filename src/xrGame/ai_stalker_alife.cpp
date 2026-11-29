@@ -295,7 +295,8 @@ bool CAI_Stalker::can_sell(CInventoryItem* item)
 
 	update_sell_info();
 	xr_vector<CTradeItem>::const_iterator I = std::find(m_temp_items.begin(), m_temp_items.end(), item->object().ID());
-	VERIFY(I != m_temp_items.end());
+	if (I == m_temp_items.end())
+		return false;
 	return ((*I).m_new_owner_id != ID());
 }
 

@@ -5,11 +5,7 @@ void CRenderTarget::phase_scene_prepare()
 {
 	PIX_EVENT_C(phase_scene_prepare, dx10_marker_gbuffer);
 
-		//	TODO: DX10: Check if we need to set RT here.
-		if (!RImplementation.o.dx10_msaa)
-			u_setrt(Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, HW.pBaseZB);
-		else
-			u_setrt(Device.dwWidth, Device.dwHeight, rt_Position->pRT,NULL,NULL, rt_MSAADepth->pZRT);
+		u_setrt(dwSceneWidth, dwSceneHeight, rt_Position->pRT, NULL, NULL, get_scene_zb());
 
 		FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 		HW.pContext->ClearRenderTargetView(rt_Position->pRT, ColorRGBA);
@@ -18,11 +14,9 @@ void CRenderTarget::phase_scene_prepare()
 		HW.pContext->ClearRenderTargetView(rt_Heat->pRT, ColorRGBA);
 		//--DSR-- HeatVision_end
 
-		if (!RImplementation.o.dx10_msaa)
-			HW.pContext->ClearDepthStencilView(HW.pBaseZB, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
-		else
+		HW.pContext->ClearDepthStencilView(get_scene_zb(), D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
+		if (RImplementation.o.dx10_msaa)
 		{
-			HW.pContext->ClearDepthStencilView(rt_MSAADepth->pZRT, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
 			HW.pContext->ClearDepthStencilView(HW.pBaseZB, D3D_CLEAR_DEPTH | D3D_CLEAR_STENCIL, 1.0f, 0);
 		}
 
@@ -37,10 +31,7 @@ void CRenderTarget::phase_scene_begin()
 {
 	SSManager.SetMaxAnisotropy(ps_r__tf_Anisotropic);	
 	
-	ID3DDepthStencilView* pZB = HW.pBaseZB;
-
-	if (RImplementation.o.dx10_msaa)
-		pZB = rt_MSAADepth->pZRT;
+	ID3DDepthStencilView* pZB = get_scene_zb();
 
 	// Targets, use accumulator for temporary storage
 	{
@@ -77,10 +68,7 @@ void CRenderTarget::phase_scene_end()
 	if (!RImplementation.o.albedo_wo) return;
 
 	// transfer from "rt_Accumulator" into "rt_Color"
-	if (!RImplementation.o.dx10_msaa)
-		u_setrt(rt_Color, 0, 0, HW.pBaseZB);
-	else
-		u_setrt(rt_Color, 0, 0, rt_MSAADepth->pZRT);
+	u_setrt(rt_Color, 0, 0, get_scene_zb());
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, 0x01, 0xff, 0x00); // stencil should be >= 1
 	if (RImplementation.o.nvstencil) u_stencil_optimize(CRenderTarget::SO_Combine);
@@ -90,8 +78,8 @@ void CRenderTarget::phase_scene_end()
 	// common calc for quad-rendering
 	u32 Offset;
 	u32 C = color_rgba(255, 255, 255, 255);
-	float _w = float(Device.dwWidth);
-	float _h = float(Device.dwHeight);
+	float _w = float(dwSceneWidth);
+	float _h = float(dwSceneHeight);
 	Fvector2 p0, p1;
 	p0.set(.5f / _w, .5f / _h);
 	p1.set((_w + .5f) / _w, (_h + .5f) / _h);

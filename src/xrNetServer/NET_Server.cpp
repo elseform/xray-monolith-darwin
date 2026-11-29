@@ -1,5 +1,7 @@
 #include "stdafx.h"
+#ifndef XR_NET_NO_DIRECTPLAY
 #include "dxerr.h"
+#endif
 #include "NET_Common.h"
 #include "net_server.h"
 #include <functional>
@@ -303,6 +305,11 @@ IPureServer::EConnect IPureServer::Connect(LPCSTR options, GameDescriptionData& 
 
 	if (!psNET_direct_connect)
 	{
+#ifdef XR_NET_NO_DIRECTPLAY
+		// DirectPlay is not available natively; only the direct-connect path works.
+		Msg("! IPureServer::Connect: network hosting is not supported on this platform");
+		return ErrConnect;
+#else
 		//---------------------------
 #ifdef DEBUG
 	string1024 tmp;
@@ -430,6 +437,7 @@ IPureServer::EConnect IPureServer::Connect(LPCSTR options, GameDescriptionData& 
 		};
 
 		CHK_DX(HostSuccess);
+#endif // XR_NET_NO_DIRECTPLAY
 	} //psNET_direct_connect
 
 	//.	config_Load		();
@@ -453,15 +461,20 @@ void IPureServer::Disconnect()
 		IpList_Unload();
 	}
 
+#ifndef XR_NET_NO_DIRECTPLAY
 	if (NET) NET->Close(0);
 
 	// Release interfaces
 	_RELEASE(net_Address_device);
 	_RELEASE(NET);
+#endif // XR_NET_NO_DIRECTPLAY
 }
 
 HRESULT IPureServer::net_Handler(u32 dwMessageType, PVOID pMessage)
 {
+#ifdef XR_NET_NO_DIRECTPLAY
+	return S_OK;
+#else
 	// HRESULT     hr = S_OK;
 
 	switch (dwMessageType)
@@ -581,6 +594,7 @@ HRESULT IPureServer::net_Handler(u32 dwMessageType, PVOID pMessage)
 		break;
 	}
 	return S_OK;
+#endif // XR_NET_NO_DIRECTPLAY
 }
 
 void IPureServer::Flush_Clients_Buffers()
@@ -620,6 +634,10 @@ void IPureServer::SendTo_LL(ClientID ID/*DPNID ID*/, void* data, u32 size, u32 d
 		if (pSvNetLog) pSvNetLog->LogData(TimeGlobal(device_timer), data, size);
 	}
 
+#ifdef XR_NET_NO_DIRECTPLAY
+	// No transport: the direct-connect server hands packets to the local client itself.
+	return;
+#else
 	// send it
 	DPN_BUFFER_DESC desc;
 	desc.dwBufferSize = size;
@@ -656,6 +674,7 @@ void IPureServer::SendTo_LL(ClientID ID/*DPNID ID*/, void* data, u32 size, u32 d
 	if (SUCCEEDED(_hr) || (DPNERR_CONNECTIONLOST == _hr)) return;
 
 	R_CHK(_hr);
+#endif // XR_NET_NO_DIRECTPLAY
 }
 
 void IPureServer::SendTo(ClientID ID/*DPNID ID*/, NET_Packet& P, u32 dwFlags, u32 dwTimeout)
@@ -756,6 +775,9 @@ BOOL IPureServer::HasBandwidth(IClient* C)
 	if (psNET_ServerUpdate != 0) dwInterval = 1000 / psNET_ServerUpdate;
 	if (psNET_Flags.test(NETFLAG_MINIMIZEUPDATES)) dwInterval = 1000; // approx 2 times per second
 
+#ifdef XR_NET_NO_DIRECTPLAY
+	return FALSE;
+#else
 	HRESULT hr;
 	if (psNET_ServerUpdate != 0 && (dwTime - C->dwTime_LastUpdate) > dwInterval)
 	{
@@ -776,6 +798,7 @@ BOOL IPureServer::HasBandwidth(IClient* C)
 		return TRUE;
 	}
 	return FALSE;
+#endif // XR_NET_NO_DIRECTPLAY
 }
 
 void IPureServer::UpdateClientStatistic(IClient* C)
@@ -784,11 +807,13 @@ void IPureServer::UpdateClientStatistic(IClient* C)
 	DPN_CONNECTION_INFO CI;
 	ZeroMemory(&CI, sizeof(CI));
 	CI.dwSize = sizeof(CI);
+#ifndef XR_NET_NO_DIRECTPLAY
 	if (!psNET_direct_connect)
 	{
 		HRESULT hr = NET->GetConnectionInfo(C->ID.value(), &CI, 0);
 		if (FAILED(hr)) return;
 	}
+#endif
 	C->stats.Update(CI);
 }
 
@@ -819,9 +844,13 @@ bool IPureServer::DisconnectClient(IClient* C, LPCSTR Reason)
 {
 	if (!C) return false;
 
+#ifdef XR_NET_NO_DIRECTPLAY
+	return false;
+#else
 	HRESULT res = NET->DestroyClient(C->ID.value(), Reason, xr_strlen(Reason) + 1, 0);
 	CHK_DX(res);
 	return true;
+#endif
 }
 
 bool IPureServer::DisconnectAddress(const ip_address& Address, LPCSTR reason)
@@ -868,6 +897,9 @@ bool IPureServer::DisconnectAddress(const ip_address& Address, LPCSTR reason)
 
 bool IPureServer::GetClientAddress(IDirectPlay8Address* pClientAddress, ip_address& Address, DWORD* pPort)
 {
+#ifdef XR_NET_NO_DIRECTPLAY
+	return false;
+#else
 	WCHAR wstrHostname[ 256 ] = {0};
 	DWORD dwSize = sizeof(wstrHostname);
 	DWORD dwDataType = 0;
@@ -888,14 +920,19 @@ bool IPureServer::GetClientAddress(IDirectPlay8Address* pClientAddress, ip_addre
 	};
 
 	return true;
+#endif // XR_NET_NO_DIRECTPLAY
 };
 
 bool IPureServer::GetClientAddress(ClientID ID, ip_address& Address, DWORD* pPort)
 {
+#ifdef XR_NET_NO_DIRECTPLAY
+	return false;
+#else
 	IDirectPlay8Address* pClAddr = NULL;
 	CHK_DX(NET->GetClientAddress (ID.value(), &pClAddr, 0));
 
 	return GetClientAddress(pClAddr, Address, pPort);
+#endif
 };
 
 IBannedClient* IPureServer::GetBannedClient(const ip_address& Address)

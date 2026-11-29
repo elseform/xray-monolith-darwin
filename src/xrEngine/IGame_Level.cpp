@@ -29,7 +29,8 @@ IGame_Level::IGame_Level()
 	bReady = false;
 	pCurrentEntity = NULL;
 	pCurrentViewEntity = NULL;
-	Device.DumpResourcesMemoryUsage();
+	if (Core.isDebug())
+		Device.DumpResourcesMemoryUsage();
 }
 
 //#include "resourcemanager.h"
@@ -53,7 +54,8 @@ IGame_Level::~IGame_Level()
 	///////////////////////////////////////////
 	Sound->set_geometry_occ(NULL);
 	Sound->set_handler(NULL);
-	Device.DumpResourcesMemoryUsage();
+	if (Core.isDebug())
+		Device.DumpResourcesMemoryUsage();
 
 	u32 m_base = 0, c_base = 0, m_lmaps = 0, c_lmaps = 0;
 	if (Device.m_pRender)
@@ -99,8 +101,10 @@ bool IGame_Level::Load(u32 dwNum)
 	prefetch_task.wait();
 	//SECUROM_MARKER_PERFORMANCE_ON(10)
 
-	// Initialize level data
-	pApp->Level_Set(dwNum);
+	// Initialize level data. Callers usually set the level already; resetting
+	// $level$ frees the path another thread may be reading.
+	if (pApp->Level_Current != dwNum)
+		pApp->Level_Set(dwNum);
 	string_path temp;
 	if (!FS.exist(temp, "$level$", "level.ltx"))
 		Debug.fatal(DEBUG_INFO, "Can't find level configuration file '%s'.", temp);

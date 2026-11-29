@@ -162,8 +162,8 @@ void CMemoryManager::update(const xr_vector<T>& objects, bool add_enemies)
 {
 	PROF_EVENT("CMemoryManager::update");
 	squad_mask_type mask = m_stalker ? m_stalker->agent_manager().member().mask(m_stalker) : 0;
-	xr_vector<T>::const_iterator I = objects.begin();
-	xr_vector<T>::const_iterator E = objects.end();
+	typename xr_vector<T>::const_iterator I = objects.begin();
+	typename xr_vector<T>::const_iterator E = objects.end();
 	for (; I != E; ++I)
 	{
 		if (!(*I).m_enabled)

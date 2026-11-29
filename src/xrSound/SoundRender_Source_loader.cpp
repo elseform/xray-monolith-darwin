@@ -1,7 +1,9 @@
 #include "stdafx.h"
 #pragma hdrstop
 
+#ifndef __APPLE__
 #include <msacm.h>
+#endif
 
 #include "SoundRender_Core.h"
 #include "SoundRender_Source.h"
@@ -110,8 +112,14 @@ bool CSoundRender_Source::LoadWave(LPCSTR pName)
 	vorbis_comment* ovm = ov_comment(&ovf, -1);
 	if (ovm->comments)
 	{
-		IReader F(ovm->user_comments[0], ovm->comment_lengths[0]);
-		u32 vers = F.r_u32();
+		// The game's own parameters are a binary record in the first comment; a file with an
+		// ordinary text comment (3 bytes, for instance) must not be read as one.
+		const int comment_len = ovm->comment_lengths[0];
+		IReader F(ovm->user_comments[0], comment_len);
+		u32 vers = comment_len >= (int)sizeof(u32) ? F.r_u32() : 0;
+		const int fields_len = vers == 0x0001 ? 16 : vers == 0x0002 ? 20 : vers == OGG_COMMENT_VERSION ? 24 : 0;
+		if (fields_len && comment_len < fields_len)
+			vers = 0;
 		if (vers == 0x0001)
 		{
 			m_fMinDist = F.r_float();

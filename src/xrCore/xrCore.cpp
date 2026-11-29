@@ -3,11 +3,11 @@
 #include "stdafx.h"
 #pragma hdrstop
 
+#ifdef _WIN32
 #include <mmsystem.h>
 #include <objbase.h>
-#include "xrCore.h"
-
 #pragma comment(lib,"winmm.lib")
+#endif
 
 #ifdef DEBUG
 # include <malloc.h>
@@ -44,7 +44,7 @@ void xrCore::_initialize(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL
 	xr_strcpy(ApplicationName, _ApplicationName);
 	if (0 == init_counter)
 	{
-#ifdef XRCORE_STATIC
+#if defined(XRCORE_STATIC) && defined(_WIN32)
 		_clear87();
 		_control87(_PC_53, MCW_PC);
 		_control87(_RC_CHOP, MCW_RC);
@@ -98,14 +98,14 @@ void xrCore::_initialize(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL
 		char path_A[MAX_PATH];
 		strcpy(path_A, Core.ApplicationPath);
 		strcat(path_A, "\\..\\commandline.txt");
-		cmdlineTxt.open(path_A);
+		cmdlineTxt.open(xr_native_path(path_A));
 		
 		if (!cmdlineTxt)
 		{
 			cmdlineTxt.close();
 			strcpy(path_A, Core.WorkingPath);
 			strcat(path_A, "\\commandline.txt");
-			cmdlineTxt.open(path_A);
+			cmdlineTxt.open(xr_native_path(path_A));
 		}
 
 		if (cmdlineTxt)
@@ -113,7 +113,7 @@ void xrCore::_initialize(LPCSTR _ApplicationName, xrLogger::LogCallback cb, BOOL
 			Msg("Found commandline file!");
 			std::string line;
 			char temp[2048];
-			sprintf(temp, Params);
+			sprintf(temp, "%s", Params);
 			strcat(temp, " ");
 			while (std::getline(cmdlineTxt, line))
 			{
@@ -181,7 +181,9 @@ void xrCore::_destroy()
 	}
 }
 
-#ifndef XRCORE_STATIC
+// The native monolith links XRay.Core statically but still runs the attach/detach hook by hand
+// (xr_native_main), so the definition stays on macOS.
+#if !defined(XRCORE_STATIC) || defined(__APPLE__)
 
 //. why ???
 #ifdef _EDITOR
@@ -195,18 +197,23 @@ BOOL DllMainXrCore(HANDLE hinstDLL, DWORD ul_reason_for_call, LPVOID lpvReserved
 	{
 	case DLL_PROCESS_ATTACH:
 		{
+#ifndef __APPLE__
+			// x87 control word; arm64 already rounds to nearest with every exception masked.
 			_clear87();
 			_control87(_PC_53, MCW_PC);
 			_control87(_RC_CHOP, MCW_RC);
 			_control87(_RC_NEAR, MCW_RC);
 			_control87(_MCW_EM, MCW_EM);
+#endif
 		}
 		//. LogFile.reserve (256);
 		break;
 	case DLL_THREAD_ATTACH:
+#ifndef __APPLE__
 		if (!strstr(GetCommandLine(), "-editor"))
 			CoInitializeEx(NULL, COINIT_MULTITHREADED);
 		timeBeginPeriod(1);
+#endif
 		break;
 	case DLL_THREAD_DETACH:
 		break;
@@ -218,4 +225,4 @@ BOOL DllMainXrCore(HANDLE hinstDLL, DWORD ul_reason_for_call, LPVOID lpvReserved
 	}
 	return TRUE;
 }
-#endif // XRCORE_STATIC
+#endif // !XRCORE_STATIC || __APPLE__

@@ -650,7 +650,7 @@ void CInventoryItem::net_Export(NET_Packet& P)
 	}
 
 	CPHSynchronize* pSyncObj = NULL;
-	SPHNetState State;
+	SPHNetState State{}; // zeroed: enabled and the velocities are read below even without a sync object
 	pSyncObj = object().PHGetSyncItem(0);
 
 	if (pSyncObj && !object().H_Parent())

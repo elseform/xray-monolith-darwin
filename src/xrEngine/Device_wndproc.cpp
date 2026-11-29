@@ -1,6 +1,52 @@
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#include "darwin/xr_startup_progress.h"
+#endif
 #include "MonitorList.h"
 
+#ifdef __APPLE__
+// Platform events arrive through the xr_window_callbacks table instead of a
+// window procedure; the handlers below keep the behaviour of the WM_* cases.
+static void xr_on_activate(bool active, bool minimized)
+{
+	Device.OnWM_Activate(MAKEWPARAM(active ? WA_ACTIVE : WA_INACTIVE, minimized ? 1 : 0), 0);
+}
+
+static void xr_on_close()
+{
+	Engine.Event.Defer("KERNEL:disconnect");
+	Engine.Event.Defer("KERNEL:quit");
+}
+
+static void xr_on_text(uint32_t character)
+{
+	Device.imgui().InputChar(character);
+}
+
+static void xr_on_input_language_changed()
+{
+	Device.imgui().UpdateInputLang();
+}
+
+static void xr_on_display_change()
+{
+	InterlockedExchange(&g_monitor_list_dirty, 1);
+}
+
+static void xr_on_resize(int, int, float)
+{
+}
+
+void xr_device_install_window_callbacks()
+{
+    xr_startup_set_log_sink([](const char* line) { Msg("%s", line); });
+	static const xr_window_callbacks callbacks = {
+		xr_on_activate, xr_on_close, xr_on_text, xr_on_input_language_changed, xr_on_display_change, xr_on_resize
+	};
+	xr_window_set_callbacks(&callbacks);
+}
+#else
 bool CRenderDevice::on_message(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT& result)
 {
 	switch (uMsg)
@@ -95,3 +141,4 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 
 	return (DefWindowProc(hWnd, uMsg, wParam, lParam));
 }
+#endif // __APPLE__

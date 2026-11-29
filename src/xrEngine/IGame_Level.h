@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include "EngineAPI.h"
+#include "pure.h"
+#include "EventAPI.h"
 #include "iinputreceiver.h"
 #include "xr_object_list.h"
 #include "../xrcdb/xr_area.h"
@@ -136,24 +139,4 @@ public:
 
 //-----------------------------------------------------------------------------------------------------------
 extern ENGINE_API IGame_Level* g_pGameLevel;
-
-template <typename _class_type>
-void relcase_register(_class_type* self, void (xr_stdcall _class_type::* function_to_bind)(CObject*))
-{
-	g_pGameLevel->Objects.relcase_register(
-		CObjectList::RELCASE_CALLBACK(
-			self,
-			function_to_bind)
-	);
-}
-
-template <typename _class_type>
-void relcase_unregister(_class_type* self, void (xr_stdcall _class_type::* function_to_bind)(CObject*))
-{
-	g_pGameLevel->Objects.relcase_unregister(
-		CObjectList::RELCASE_CALLBACK(
-			self,
-			function_to_bind)
-	);
-}
 #endif

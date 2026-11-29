@@ -4,7 +4,11 @@
 #include "xrsharedmem.h"
 #include "xrMemory_pure.h"
 
+#ifdef _WIN32
 #include <malloc.h>
+#else
+#include <stdlib.h>
+#endif
 
 xrMemory Memory;
 BOOL mem_initialized = FALSE;
@@ -130,6 +134,8 @@ void xrMemory::_destroy()
 
 	// Release own reference of g_pStringContainer
 	// The actual str_container will be destroyed only when no shared_str instances hold it
+    if (g_pStringContainer)
+        g_pStringContainer->mark_owner_released();
     g_pStringContainer = nullptr;
 
 	xr_delete(g_pSharedMemoryContainer);
@@ -171,7 +177,7 @@ void xrMemory::mem_statistic(LPCSTR fn)
     debug_cs.Enter();
     debug_mode = FALSE;
 
-    FILE* Fa = fopen(fn, "w");
+    FILE* Fa = fopen(xr_native_path(fn), "w");
     fprintf(Fa, "$BEGIN CHUNK #0\n");
     fprintf(Fa, "POOL: %d %dKb\n", mem_pools_count, mem_pools_ebase);
 

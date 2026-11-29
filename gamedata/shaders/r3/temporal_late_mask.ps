@@ -1,0 +1,14 @@
+uniform float4 temporal_scope_mask; // x=cx, y=cy, z=radius (>0 circle, <=0 solid), w=width/height
+
+// P9 LateOptics: mark late scope subgraph pixels into the presentation mask so
+// P11 NVG/heat/DOF/bloom exclude regions already processed by 3DSS or fakescope.
+float main(float4 hpos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
+{
+	if (temporal_scope_mask.z > 0.0f)
+	{
+		float2 corrected = float2((uv.x - 0.5f) * temporal_scope_mask.w + 0.5f, uv.y);
+		if (distance(corrected, temporal_scope_mask.xy) > temporal_scope_mask.z)
+			discard;
+	}
+	return 1.0f;
+}

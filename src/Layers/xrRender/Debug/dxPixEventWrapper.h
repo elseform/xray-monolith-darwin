@@ -4,7 +4,9 @@
 
 #ifdef	DEBUG
 
-#define PIX_EVENT(Name)	dxPixEventWrapper	pixEvent##Name(L#Name)
+#define XR_PIX_WIDEN2(s) L##s
+#define XR_PIX_WIDEN(x) XR_PIX_WIDEN2(#x)
+#define PIX_EVENT(Name)	dxPixEventWrapper	pixEvent##Name(XR_PIX_WIDEN(Name))
 
 class dxPixEventWrapper
 {

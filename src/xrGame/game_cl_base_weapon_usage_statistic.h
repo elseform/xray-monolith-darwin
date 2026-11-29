@@ -249,7 +249,7 @@ struct WeaponUsageStatistic
 	u32 m_dwUpdateTimeDelta;
 	//-----------------------------------------------
 	WeaponUsageStatistic();
-	~WeaponUsageStatistic();
+	virtual ~WeaponUsageStatistic();
 
 	void Clear();
 

@@ -2,6 +2,9 @@
 #define IRENDERABLE_H_INCLUDED
 
 #include "render.h"
+#ifdef __APPLE__
+#include "../Layers/xrRender/temporal_history.h"
+#endif
 
 namespace ShaderBus
 {
@@ -17,6 +20,9 @@ public:
 	struct
 	{
 		Fmatrix xform;
+#ifdef __APPLE__
+        xr_temporal::Transforms<Fmatrix> temporalWorld;
+#endif
 		IRenderVisual* visual;
 		IRender_ObjectSpecific* pROS;
 		BOOL pROS_Allowed;

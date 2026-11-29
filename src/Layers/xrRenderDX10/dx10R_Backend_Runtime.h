@@ -4,6 +4,7 @@
 
 #include "StateManager/dx10StateManager.h"
 #include "StateManager/dx10ShaderResourceStateCache.h"
+#include <bit>
 
 #include "../../xrCore/profiler.h"
 
@@ -62,6 +63,12 @@ ICF void CBackend::set_Format(SDeclaration* _decl)
 
 ICF void CBackend::set_PS(ID3DPixelShader* _ps, LPCSTR _n)
 {
+#if defined(__APPLE__) && !defined(_EDITOR)
+	msc_ps_ = nullptr;
+#endif
+#if defined(DEBUG) || (defined(__APPLE__) && !defined(_EDITOR))
+	ps_name = _n;
+#endif
 	if (ps != _ps)
 	{
 		PGO(Msg("PGO:Pshader:%x",_ps));
@@ -73,9 +80,6 @@ ICF void CBackend::set_PS(ID3DPixelShader* _ps, LPCSTR _n)
 		HW.pContext->PSSetShader(ps);
 #endif
 
-#ifdef DEBUG
-		ps_name			= _n;
-#endif
 	}
 }
 
@@ -158,6 +162,12 @@ ICF	bool CBackend::is_TessEnabled()
 
 ICF void CBackend::set_VS(ID3DVertexShader* _vs, LPCSTR _n)
 {
+#if defined(__APPLE__) && !defined(_EDITOR)
+	msc_vs_ = nullptr;
+#endif
+#if defined(DEBUG) || (defined(__APPLE__) && !defined(_EDITOR))
+	vs_name = _n;
+#endif
 	if (vs != _vs)
 	{
 		PGO(Msg("PGO:Vshader:%x",_vs));
@@ -169,9 +179,6 @@ ICF void CBackend::set_VS(ID3DVertexShader* _vs, LPCSTR _n)
 		HW.pContext->VSSetShader(vs);
 #endif
 
-#ifdef DEBUG
-		vs_name			= _n;
-#endif
 	}
 }
 
@@ -216,7 +223,7 @@ ICF void CBackend::set_Indices(ID3DIndexBuffer* _ib)
 
 IC D3D_PRIMITIVE_TOPOLOGY TranslateTopology(D3DPRIMITIVETYPE T)
 {
-	static D3D_PRIMITIVE_TOPOLOGY translateTable[] =
+	static constexpr D3D_PRIMITIVE_TOPOLOGY translateTable[] =
 	{
 		D3D_PRIMITIVE_TOPOLOGY_UNDEFINED, //	None
 		D3D_PRIMITIVE_TOPOLOGY_POINTLIST, //	D3DPT_POINTLIST = 1,
@@ -260,7 +267,7 @@ IC u32 GetIndexCount(D3DPRIMITIVETYPE T, u32 iPrimitiveCount)
 
 IC void CBackend::ApplyPrimitieTopology(D3D_PRIMITIVE_TOPOLOGY Topology)
 {
-	if (m_PrimitiveTopology != Topology)
+	if (m_PrimitiveTopology != Topology) [[unlikely]]
 	{
 		m_PrimitiveTopology = Topology;
 		HW.pContext->IASetPrimitiveTopology(m_PrimitiveTopology);
@@ -279,6 +286,16 @@ IC void CBackend::Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT T
 	HW.pContext->Dispatch(ThreadGroupCountX,ThreadGroupCountY,ThreadGroupCountZ);
 }
 #endif
+
+IC void CBackend::ApplyDrawState(D3DPRIMITIVETYPE T)
+{
+	ApplyPrimitieTopology(TranslateTopology(T));
+	SRVSManager.Apply();
+	ApplyRTandZB();
+	ApplyVertexLayout();
+	StateManager.Apply();
+	constants.flush();
+}
 
 IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, u32 startI, u32 PC)
 {
@@ -324,7 +341,24 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 baseV, u32 startV, u32 countV, 
 	constants.flush();
 	//	Msg("DrawIndexed: Start");
 	//	Msg("iIndexCount=%d, startI=%d, baseV=%d", iIndexCount, startI, baseV);
+#if defined(__APPLE__) && !defined(_EDITOR)
+	const bool dump = xr_draw_dump::pending && xr_draw_dump::Begin({vs_name, ps_name, Topology, true,
+		iIndexCount, startI, static_cast<INT>(baseV), 0, 0, decl, msc_vs_._get(), msc_ps_._get()});
+	// DXMT checks the topology and names the ones it can't draw.
+	const char* const skip = gs ? "geometry shader" : hs || ds ? "tessellation" : nullptr;
+	if (skip)
+		msc_pass_.Skip(msc_vs_._get(), msc_ps_._get(), skip);
+	const bool msc = !skip &&
+		msc_pass_.Render(msc_vs_._get(), msc_ps_._get(), decl, vb_stride, pRT, pZB,
+			iIndexCount, startI, static_cast<INT>(baseV));
+	msc_pass_.CountDraw(msc);
+	if (!msc)
+#endif
 	HW.pContext->DrawIndexed(iIndexCount, startI, baseV);
+#if defined(__APPLE__) && !defined(_EDITOR)
+	if (dump)
+		xr_draw_dump::End(msc);
+#endif
 	//	Msg("DrawIndexed: End\n");
 
 	PGO(Msg("PGO:DIP:%dv/%df",countV,PC));
@@ -357,7 +391,24 @@ IC void CBackend::Render(D3DPRIMITIVETYPE T, u32 startV, u32 PC)
 	//	Msg("Draw: Start");
 	//	Msg("iVertexCount=%d, startV=%d", iVertexCount, startV);
 	//CHK_DX				(HW.pDevice->DrawPrimitive(T, startV, PC));
+#if defined(__APPLE__) && !defined(_EDITOR)
+	const bool dump = xr_draw_dump::pending && xr_draw_dump::Begin({vs_name, ps_name, Topology, false,
+		iVertexCount, startV, 0, 0, 0, decl, msc_vs_._get(), msc_ps_._get()});
+	// DXMT checks the topology and names the ones it can't draw.
+	const char* const skip = gs ? "geometry shader" : hs || ds ? "tessellation" : nullptr;
+	if (skip)
+		msc_pass_.Skip(msc_vs_._get(), msc_ps_._get(), skip);
+	const bool msc = !skip &&
+		msc_pass_.RenderNonIndexed(msc_vs_._get(), msc_ps_._get(), decl, vb_stride, pRT, pZB,
+			iVertexCount, startV);
+	msc_pass_.CountDraw(msc);
+	if (!msc)
+#endif
 	HW.pContext->Draw(iVertexCount, startV);
+#if defined(__APPLE__) && !defined(_EDITOR)
+	if (dump)
+		xr_draw_dump::End(msc);
+#endif
 	//	Msg("Draw: End\n");
 	PGO(Msg("PGO:DIP:%dv/%df",3*PC,PC));
 }
@@ -459,6 +510,8 @@ ICF void CBackend::set_CullMode(u32 _mode)
 
 IC void CBackend::ApplyVertexLayout()
 {
+	if (!m_pInputSignature)
+		return;
 	PROF_EVENT("CBackend::ApplyVertexLayout");
 	VERIFY(vs);
 	VERIFY(decl);
@@ -468,7 +521,7 @@ IC void CBackend::ApplyVertexLayout()
 
 	it = decl->vs_to_layout.find(m_pInputSignature);
 
-	if (it == decl->vs_to_layout.end())
+	if (it == decl->vs_to_layout.end()) [[unlikely]]
 	{
 		ID3DInputLayout* pLayout;
 
@@ -493,43 +546,45 @@ IC void CBackend::ApplyVertexLayout()
 
 ICF void CBackend::set_VS(ref_vs& _vs)
 {
-	m_pInputSignature = _vs->signature->signature;
-	set_VS(_vs->vs, _vs->cName.c_str());
+	m_pInputSignature = (_vs && _vs->signature) ? _vs->signature->signature : nullptr;
+	set_VS(_vs ? _vs->vs : nullptr, _vs ? _vs->cName.c_str() : nullptr);
+#if defined(__APPLE__) && !defined(_EDITOR)
+	msc_vs_ = _vs;
+#endif
 }
 
 ICF void CBackend::set_VS(SVS* _vs)
 {
-	m_pInputSignature = _vs->signature->signature;
-	set_VS(_vs->vs, _vs->cName.c_str());
+	m_pInputSignature = (_vs && _vs->signature) ? _vs->signature->signature : nullptr;
+	set_VS(_vs ? _vs->vs : nullptr, _vs ? _vs->cName.c_str() : nullptr);
+#if defined(__APPLE__) && !defined(_EDITOR)
+	msc_vs_ = _vs;
+#endif
 }
 
 IC bool CBackend::CBuffersNeedUpdate(ref_cbuffer buf1[MaxCBuffers], ref_cbuffer buf2[MaxCBuffers], u32& uiMin,
                                      u32& uiMax)
 {
-	bool bRes = false;
-	int i = 0;
-	while ((i < MaxCBuffers) && (buf1[i] == buf2[i]))
-		++i;
-
-	uiMin = i;
-
-	for (; i < MaxCBuffers; ++i)
+	u32 dirtyMask = 0;
+	for (u32 i = 0; i < MaxCBuffers; ++i)
 	{
 		if (buf1[i] != buf2[i])
-		{
-			bRes = true;
-			uiMax = i;
-		}
+			dirtyMask |= (1u << i);
 	}
 
-	return bRes;
+	if (!dirtyMask)
+		return false;
+
+	uiMin = std::countr_zero(dirtyMask);
+	uiMax = 31u - std::countl_zero(dirtyMask);
+	return true;
 }
 
 IC void CBackend::set_Constants(R_constant_table* C)
 {
 	PROF_EVENT("CBackend::set_Constants");
 	// caching
-	if (ctable == C) return;
+	if (ctable == C) [[likely]] return;
 	ctable = C;
 	xforms.unmap();
 	hemi.unmap();
@@ -539,7 +594,7 @@ IC void CBackend::set_Constants(R_constant_table* C)
 	LOD.unmap		();
 #endif
 	StateManager.UnmapConstants();
-	if (0 == C) return;
+	if (0 == C) [[unlikely]] return;
 
 	PGO(Msg("PGO:c-table"));
 
@@ -757,7 +812,7 @@ IC void CBackend::set_Constants(R_constant_table* C)
 
 ICF void CBackend::ApplyRTandZB()
 {
-	if (m_bChangedRTorZB)
+	if (m_bChangedRTorZB) [[unlikely]]
 	{
 		m_bChangedRTorZB = false;
 		HW.pContext->OMSetRenderTargets(sizeof(pRT) / sizeof(pRT[0]), pRT, pZB);

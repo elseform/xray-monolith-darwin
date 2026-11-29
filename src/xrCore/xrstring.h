@@ -21,6 +21,7 @@ public:
 	xr_string(xr_string&& other) noexcept = default;
 
 	xr_string(LPCSTR Str);
+	xr_string(LPSTR Str) : xr_string((LPCSTR)Str) {}
 	xr_string(LPCSTR Str, u32 Size);
 	xr_string(Super&& other);
 
@@ -32,6 +33,9 @@ public:
 
 	template <size_t ArrayLenght>
 	xr_string(char* (&InArray)[ArrayLenght]);
+
+	template <typename T, typename = std::enable_if_t<std::is_convertible_v<const T&, char*>>>
+	xr_string(const T& val) : Super((char*)val) {}
 
 	xr_vector<xr_string> Split(char splitCh) const;
 	xr_vector<xr_string> Split(u32 NumberOfSplits, ...) const;
@@ -127,7 +131,10 @@ struct XRCORE_API str_value_hash
 
 class IWriter;
 
-class XRCORE_API str_container : public intrusive_base_impl<DeletionPolicy::Immediate, CounterPolicy::NonAtomic, false>
+// Deferred release: the global container must outlive every shared_str. A racing double
+// release can drive its count to zero while g_pStringContainer still owns it; see
+// on_deferred_release().
+class XRCORE_API str_container : public intrusive_base_impl<DeletionPolicy::Deferred, CounterPolicy::Atomic, false>
 {
 private:
 	struct pool_block {
@@ -142,6 +149,7 @@ private:
 	static constexpr const u32 buffer_size = 1 << 19; // 524288 slots
 	xr_vector<xr_forward_list<str_value>> buffer;
 	xrSRWLock rwlock;
+	std::atomic<bool> owner_released{false};
 
 	// Force create only on heap
 private:
@@ -152,6 +160,11 @@ public:
 	str_container(str_container_constructor_key);
 	static str_container* create();
 	~str_container();
+
+	// Called when the count reaches zero. Deletes only after the owner released it at shutdown;
+	// a premature zero is logged once and re-biased so the live container is never freed.
+	void on_deferred_release();
+	void mark_owner_released() { owner_released.store(true, std::memory_order_release); }
 
 	intrusive_ptr<str_value> dock(str_c value);
 	void erase(str_c value);
@@ -293,7 +306,7 @@ IC int xr_strcmp(const shared_str& a, const shared_str& b)
 
 IC void xr_strlwr(xr_string& src)
 {
-	for (xr_string::iterator it = src.begin(); it != src.end(); ++it) *it = xr_string::value_type(tolower(*it));
+	for (xr_string::iterator it = src.begin(); it != src.end(); ++it) *it = xr_string::value_type(tolower((unsigned char)*it));
 }
 
 IC void xr_strlwr(shared_str& src)

@@ -1,0 +1,47 @@
+Texture2D<float> s_depth;
+Texture2D<float4> s_motion;
+Texture2D<float4> s_prepared;
+uniform float4 temporal_jitter;
+
+struct temporal_output_aux_out
+{
+	float depth : SV_Target0;
+	float2 motion : SV_Target1;
+	float2 flags : SV_Target2;
+};
+
+// Second half of P5, sharing temporal_hud_aux.ps's footprint and class rule (the
+// backend binds at most four targets per draw): the nearest same-class sample
+// supplies depth, canonical prepared motion and HUD/exclusion flags together.
+// Motion is a UV displacement and is not rescaled for the output extent.
+temporal_output_aux_out main(float4 hpos : SV_Position, float2 uv : TEXCOORD0)
+{
+	uint w, h;
+	s_depth.GetDimensions(w, h);
+	int2 limit = int2(w, h) - 1;
+	int2 center = clamp(int2(uv * float2(w, h)), int2(0, 0), limit);
+	bool hud = s_motion.Load(int3(center, 0)).z > 0.5;
+	float2 source_uv = uv + temporal_jitter.xy;
+	int2 base = int2(floor(source_uv * float2(w, h) - 0.5));
+	int2 selected = center;
+	float nearest = 2.0;
+	float nearest_distance = 1e10;
+	[unroll] for (int y = 0; y < 2; ++y)
+	[unroll] for (int x = 0; x < 2; ++x)
+	{
+		int2 p = clamp(base + int2(x, y), int2(0, 0), limit);
+		if ((s_motion.Load(int3(p, 0)).z > 0.5) != hud) continue;
+		float depth = s_depth.Load(int3(p, 0));
+		float2 delta = float2(p) + 0.5 - source_uv * float2(w, h);
+		float distance = dot(delta, delta);
+		if (depth < nearest || (depth == nearest && distance < nearest_distance))
+		{ nearest = depth; selected = p; nearest_distance = distance; }
+	}
+	// No same-class sample: use the unshifted center for every output.
+	temporal_output_aux_out result;
+	result.depth = s_depth.Load(int3(selected, 0));
+	result.motion = s_prepared.Load(int3(selected, 0)).xy;
+	float4 stored = s_motion.Load(int3(selected, 0));
+	result.flags = float2(stored.z > 0.5 ? 1.0 : 0.0, stored.w > 0.5 ? 1.0 : 0.0);
+	return result;
+}

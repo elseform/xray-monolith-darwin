@@ -1,0 +1,34 @@
+#include "common.h"
+
+Texture2D s_distort;
+
+// P9 LateOptics: apply output-aligned distortion refraction before late optics
+// and post-pyramids so anomalies refract the world without distorting reticles or HUD.
+float4 main(p_screen I) : SV_Target
+{
+	gbuffer_data gbd = gbuffer_load_data(I.tc0, I.hpos, 0);
+	float depth = gbd.P.z;
+
+	float4 distort = s_distort.Load(int3(I.hpos.xy, 0));
+	float2 offset = (distort.xy - (127.0h / 255.0h)) * def_distort;
+	float2 center = I.tc0 + offset;
+
+	gbuffer_data gbdx = gbuffer_load_data_offset(I.tc0, center, I.hpos, 0);
+	if ((gbdx.P.z + 0.001f) < depth)
+		center = I.tc0;
+
+	float3 img = s_image.SampleLevel(smp_rtlinear, center, 0).rgb;
+
+	if (distort.z > 0.001f)
+	{
+		float2 px = 1.5f * screen_res.zw;
+		float3 blurred = 0.25f * (
+			s_image.SampleLevel(smp_rtlinear, center + float2( px.x,  px.y), 0).rgb +
+			s_image.SampleLevel(smp_rtlinear, center + float2(-px.x,  px.y), 0).rgb +
+			s_image.SampleLevel(smp_rtlinear, center + float2( px.x, -px.y), 0).rgb +
+			s_image.SampleLevel(smp_rtlinear, center + float2(-px.x, -px.y), 0).rgb);
+		img = lerp(img, blurred, saturate(distort.z));
+	}
+
+	return float4(img, 1.0f);
+}

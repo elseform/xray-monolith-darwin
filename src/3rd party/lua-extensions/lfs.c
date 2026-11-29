@@ -60,6 +60,10 @@
 #include "lauxlib.h"
 #include "lualib.h"
 #include "lfs.h"
+#ifdef __APPLE__
+#include "xr_save_path.h"
+#include "xrCore/darwin/mod_lfs.h"
+#endif
 
 /* Define 'strerror' for systems that do not implement it */
 #ifdef NO_STRERROR
@@ -83,6 +87,10 @@ typedef struct dir_data {
 	char pattern[MAX_DIR_LENGTH+1];
 #else
 	DIR *dir;
+#ifdef __APPLE__
+	int save_names;
+	void *merged_dir;
+#endif
 #endif
 } dir_data;
 
@@ -110,9 +118,37 @@ typedef struct dir_data {
 /*
 ** This function changes the working (current) directory
 */
+/* Keep logical CP1251 save names consistent with engine and Lua IO paths. */
+static const char *lfs_path_mode (lua_State *L, int idx, const char *mode) {
+	const char *p = luaL_checkstring (L, idx);
+#ifdef __APPLE__
+	const size_t capacity = strlen(p) * 3 + 4096;
+	char *q = (char *)lua_newuserdata(L, capacity);
+	if (!xr_save_native_path(q, capacity, p))
+		luaL_error(L, "cannot encode path: %s", strerror(errno));
+	if (mode && xr_mod_translate_path(q, capacity, q, mode) < 0)
+		luaL_error(L, "cannot resolve path: %s", strerror(errno));
+	return q;
+#else
+	(void)mode;
+	return p;
+#endif
+}
+
+static const char *lfs_path (lua_State *L, int idx) {
+	return lfs_path_mode(L, idx, "r");
+}
+
 static int change_dir (lua_State *L) {
-	const char *path = luaL_checkstring(L, 1);
-	if (chdir(path)) {
+	const char *path = lfs_path_mode (L, 1, NULL);
+	int result;
+#ifdef __APPLE__
+	result = xr_mod_change_dir(path);
+	result = result == 0 ? chdir(path) : (result < 0 ? -1 : 0);
+#else
+	result = chdir(path);
+#endif
+	if (result) {
 		lua_pushnil (L);
 		lua_pushfstring (L,"Unable to change working directory to '%s'\n%s\n",
 				path, chdir_error);
@@ -130,7 +166,12 @@ static int change_dir (lua_State *L) {
 */
 static int get_dir (lua_State *L) {
   char *path;
-  if ((path = getcwd(NULL, 0)) == NULL) {
+  #ifdef __APPLE__
+  path = xr_mod_current_dir();
+#else
+  path = getcwd(NULL, 0);
+#endif
+  if (path == NULL) {
     lua_pushnil(L);
     lua_pushstring(L, getcwd_error);
     return 2;
@@ -254,7 +295,20 @@ static int lfs_lock_dir(lua_State *L) {
   size_t pathl;
   char *ln;
   const char *lockfile = "/lockfile.lfs";
+#ifdef __APPLE__
+  struct stat info;
+  const char *physical_dir = lfs_path(L, 1);
+  const char *path;
+  if (stat(physical_dir, &info) != 0 || !S_ISDIR(info.st_mode)) {
+    lua_pushnil(L); lua_pushliteral(L, "cannot lock directory"); return 2;
+  }
+  lua_pushfstring(L, "%s/lockfile.lfs", luaL_checkstring(L, 1));
+  path = lfs_path_mode(L, -1, "a");
+  lockfile = ""; /* the complete logical lock-file path was resolved above */
+#else
   const char *path = luaL_checklstring(L, 1, &pathl);
+#endif
+  pathl = strlen(path);
   lock = (lfs_Lock*)lua_newuserdata(L, sizeof(lfs_Lock));
   ln = (char*)malloc(pathl + strlen(lockfile) + 1);
   if(!ln) { 
@@ -364,7 +418,7 @@ static int file_unlock (lua_State *L) {
 
 
 static int make_dir (lua_State *L) {
-	const char *path = luaL_checkstring (L, 1);
+	const char *path = lfs_path_mode (L, 1, "r+");
 	int fail;
 #ifdef _WIN32
 	int oldmask = umask (0);
@@ -389,7 +443,7 @@ static int make_dir (lua_State *L) {
 ** @param #1 Directory path.
 */
 static int remove_dir (lua_State *L) {
-	const char *path = luaL_checkstring (L, 1);
+	const char *path = lfs_path_mode (L, 1, "r+");
 	int fail;
 
 	fail = rmdir (path);
@@ -414,6 +468,16 @@ static int dir_iter (lua_State *L) {
 #endif
 	dir_data *d = (dir_data *)luaL_checkudata (L, 1, DIR_METATABLE);
 	luaL_argcheck (L, !d->closed, 1, "closed directory");
+#ifdef __APPLE__
+	if (d->merged_dir) {
+		const char *name = xr_mod_dir_next(d->merged_dir);
+		if (name) { lua_pushstring(L, name); return 1; }
+		xr_mod_dir_close(d->merged_dir);
+		d->merged_dir = NULL;
+		d->closed = 1;
+		return 0;
+	}
+#endif
 #ifdef _WIN32
 	if (d->hFile == 0L) { /* first entry */
 		if ((d->hFile = _findfirst (d->pattern, &c_file)) == -1L) {
@@ -436,10 +500,18 @@ static int dir_iter (lua_State *L) {
 		}
 	}
 #else
-	if ((entry = readdir (d->dir)) != NULL) {
+	while ((entry = readdir (d->dir)) != NULL) {
+#ifdef __APPLE__
+		if (d->save_names) {
+			char logical_name[1024];
+			if (!xr_save_logical_name(logical_name, sizeof(logical_name), entry->d_name)) continue;
+			lua_pushstring(L, logical_name);
+		} else
+#endif
 		lua_pushstring (L, entry->d_name);
 		return 1;
-	} else {
+	}
+	{
 		/* no more entries => close directory */
 		closedir (d->dir);
 		d->closed = 1;
@@ -454,6 +526,13 @@ static int dir_iter (lua_State *L) {
 */
 static int dir_close (lua_State *L) {
 	dir_data *d = (dir_data *)lua_touserdata (L, 1);
+#ifdef __APPLE__
+	if (d->merged_dir) {
+		xr_mod_dir_close(d->merged_dir);
+		d->merged_dir = NULL;
+		d->closed = 1;
+	}
+#endif
 #ifdef _WIN32
 	if (!d->closed && d->hFile) {
 		_findclose (d->hFile);
@@ -473,7 +552,7 @@ static int dir_close (lua_State *L) {
 ** Factory of directory iterators
 */
 static int dir_iter_factory (lua_State *L) {
-	const char *path = luaL_checkstring (L, 1);
+	const char *path = lfs_path_mode (L, 1, NULL);
 	dir_data *d;
 	lua_pushcfunction (L, dir_iter);
 	d = (dir_data *) lua_newuserdata (L, sizeof(dir_data));
@@ -489,6 +568,16 @@ static int dir_iter_factory (lua_State *L) {
 #else
 	luaL_getmetatable (L, DIR_METATABLE);
 	lua_setmetatable (L, -2);
+#ifdef __APPLE__
+	d->save_names = xr_save_path_suffix(luaL_checkstring(L, 1)) != NULL;
+	d->merged_dir = NULL;
+	d->dir = NULL;
+	{
+		int merged = xr_mod_dir_open(path, &d->merged_dir);
+		if (merged < 0) luaL_error(L, "cannot open %s: %s", path, strerror(errno));
+		if (merged > 0) return 2;
+	}
+#endif
 	d->dir = opendir (path);
 	if (d->dir == NULL)
 		luaL_error (L, "cannot open %s: %s", path, strerror (errno));
@@ -588,10 +677,11 @@ static const char *mode2string (mode_t mode) {
 ** Set access time and modification values for file
 */
 static int file_utime (lua_State *L) {
-	const char *file = luaL_checkstring (L, 1);
+	const int arguments = lua_gettop(L);
+	const char *file = lfs_path_mode (L, 1, "r+");
 	struct utimbuf utb, *buf;
 
-	if (lua_gettop (L) == 1) /* set to current date/time */
+	if (arguments == 1) /* set to current date/time */
 		buf = NULL;
 	else {
 		utb.actime = (time_t)luaL_optnumber (L, 2, 0);
@@ -701,7 +791,7 @@ struct _stat_members members[] = {
 static int _file_info_ (lua_State *L, int (*st)(const char*, STAT_STRUCT*)) {
 	int i;
 	STAT_STRUCT info;
-	const char *file = luaL_checkstring (L, 1);
+	const char *file = lfs_path (L, 1);
 
 	if (st(file, &info)) {
 		lua_pushnil (L);
@@ -726,6 +816,8 @@ static int _file_info_ (lua_State *L, int (*st)(const char*, STAT_STRUCT*)) {
 	} else if (!lua_istable (L, 2))
 		/* creates a table if none is given */
 		lua_newtable (L);
+	else
+		lua_pushvalue(L, 2); /* path conversion may have pushed temporary storage */
 	/* stores all members in table on top of the stack */
 	for (i = 0; members[i].name; i++) {
 		lua_pushstring (L, members[i].name);

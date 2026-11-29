@@ -10,6 +10,8 @@
 
 #include "UIBtnHint.h"
 #include "UICursor.h"
+#include "../ai_space.h"
+#include "../../xrServerEntities/script_engine.h"
 
 bool is_in2(const Frect& b1, const Frect& b2);
 
@@ -67,8 +69,23 @@ void CUIStatic::CreateShader(const char* tex, const char* sh)
 	m_UIStaticItem.CreateShader(tex, sh);
 }
 
+bool CUIStatic::ValidTextureName(LPCSTR tex_name)
+{
+	if (tex_name)
+		return true;
+
+	// Lua passed nil or a non-string; the unchecked const char* conversion
+	// would otherwise send a null name into the texture lookup.
+	Msg("! CUIStatic [%s]: InitTexture called without a texture name", WindowName().size() ? WindowName().c_str() : "");
+	ai().script_engine().print_stack();
+	return false;
+}
+
 void CUIStatic::InitTextureEx(LPCSTR tex_name, LPCSTR sh_name)
 {
+	if (!ValidTextureName(tex_name))
+		return;
+
 	LPCSTR res_shname = UIRender->UpdateShaderName(tex_name, sh_name);
 	CUITextureMaster::InitTexture(tex_name, &m_UIStaticItem, res_shname);
 

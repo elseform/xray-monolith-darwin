@@ -27,7 +27,9 @@
 
 #pragma warning(push)
 #pragma warning(disable:4995)
+#ifndef __APPLE__
 #include <objbase.h>
+#endif
 #pragma warning(pop)
 
 #ifdef _EDITOR

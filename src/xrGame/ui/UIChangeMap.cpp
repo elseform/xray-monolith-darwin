@@ -14,7 +14,7 @@
 #include "../UIGameCustom.h"
 #include "../UIDialogHolder.h"
 
-xr_token game_types [];
+extern xr_token game_types[]; // defined in xrServer_Object_Base.cpp
 
 CUIChangeMap::CUIChangeMap()
 {

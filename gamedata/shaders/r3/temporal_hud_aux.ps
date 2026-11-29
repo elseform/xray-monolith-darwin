@@ -1,0 +1,75 @@
+Texture2D<float> s_depth;
+Texture2D<float4> s_motion;
+Texture2D<float4> s_position;
+Texture2D<float4> s_heat;
+uniform float4 temporal_jitter;
+
+struct temporal_hud_aux_out
+{
+	float4 position : SV_Target0;
+	float4 heat : SV_Target1;
+	float4 post_position : SV_Target2;
+	float depth : SV_Depth;
+};
+
+// Fresh current-frame auxiliaries. Position, heat and depth keep one foreground
+// sample for late HUD tests. Post effects read post_position: the same-class
+// sample closest to the output pixel centre, so foreground does not grow onto
+// sky. Never blend foreground position with background heat/depth, and never
+// retain a second history across a cut, resize, skipped frame, or scope switch.
+temporal_hud_aux_out main(float4 hpos : SV_Position, float2 uv : TEXCOORD0)
+{
+	uint w, h;
+	s_depth.GetDimensions(w, h);
+	int2 limit = int2(w, h) - 1;
+	int2 center = clamp(int2(uv * float2(w, h)), int2(0, 0), limit);
+	bool hud = s_motion.Load(int3(center, 0)).z > 0.5;
+	// HUD and world G-buffer projections share the frame jitter.
+	float2 source_uv = uv + temporal_jitter.xy;
+	int2 base = int2(floor(source_uv * float2(w, h) - 0.5));
+	int2 selected = center;
+	int2 post_selected = center;
+	int2 post_world_selected = center;
+	float nearest = 2.0;
+	float nearest_distance = 1e10;
+	float post_distance = 1e10;
+	float post_world_distance = 1e10;
+	float farthest = -1.0;
+	bool found = false;
+	bool found_post_world = false;
+	[unroll] for (int y = 0; y < 2; ++y)
+	[unroll] for (int x = 0; x < 2; ++x)
+	{
+		int2 p = clamp(base + int2(x, y), int2(0, 0), limit);
+		// Preserve the unjittered center's surface class: near HUD housing must
+		// not dilate into the world aperture, nor may world depth erode the HUD.
+		bool sample_hud = s_motion.Load(int3(p, 0)).z > 0.5;
+		float2 delta = float2(p) + 0.5 - source_uv * float2(w, h);
+		float distance = dot(delta, delta);
+		if (!sample_hud && distance < post_world_distance)
+		{ post_world_selected = p; post_world_distance = distance; found_post_world = true; }
+		if (sample_hud != hud) continue;
+		float depth = s_depth.Load(int3(p, 0));
+		farthest = max(farthest, depth);
+		if (distance < post_distance)
+		{ post_selected = p; post_distance = distance; }
+		if (depth < nearest || (depth == nearest && distance < nearest_distance))
+		{ nearest = depth; selected = p; nearest_distance = distance; found = true; }
+	}
+	// A shifted footprint can contain only the opposite class. Keep a valid
+	// center depth with its matching position/heat instead of the sentinel.
+	if (!found) nearest = farthest = s_depth.Load(int3(center, 0));
+	temporal_hud_aux_out result;
+	result.position = s_position.Load(int3(selected, 0));
+	result.heat = s_heat.Load(int3(selected, 0));
+	// On a mixed HUD/world 2x2 rim footprint, prefer the closest world sample
+	// so DOF blurs antialiased rim pixels into the background rather than
+	// leaving bright unblurred sky/world dots on the HUD shell.
+	result.post_position = s_position.Load(int3(found_post_world ? post_world_selected : post_selected, 0));
+	// The depth only tests late HUD draws. The footprint brackets the output pixel
+	// center, so its farthest same-class depth is not in front of a surface plane
+	// there: coplanar no-zwrite screens (detector LCDs) pass LessEqual, where the
+	// nearest depth cut them along the slope. Occluders may lose one render pixel.
+	result.depth = farthest;
+	return result;
+}

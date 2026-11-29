@@ -8,7 +8,7 @@
 
 namespace ALife
 {
-	enum EHitType;
+	enum EHitType : int;
 };
 
 namespace DetailPathManager
@@ -280,7 +280,7 @@ public:
 	void update_last_material();
 	u16 injurious_material_idx();
 	CPHMovementControl(CObject* parent);
-	~CPHMovementControl(void);
+	virtual ~CPHMovementControl(void);
 
 	CPHCharacter* character() { return m_character; };
 	void NetRelcase(CObject* O);

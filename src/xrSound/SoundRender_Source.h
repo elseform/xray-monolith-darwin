@@ -29,7 +29,7 @@ private:
 	bool LoadWave(LPCSTR name);
 public:
 	CSoundRender_Source();
-	~CSoundRender_Source();
+	virtual ~CSoundRender_Source();
 
 	void load(LPCSTR name);
 	void unload();

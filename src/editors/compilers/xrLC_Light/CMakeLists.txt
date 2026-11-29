@@ -1,0 +1,6 @@
+file(GLOB sources CONFIGURE_DEPENDS "*.cpp")
+add_library(xrLC_Light STATIC EXCLUDE_FROM_ALL ${sources})
+xray_compiler_target(xrLC_Light)
+target_include_directories(xrLC_Light BEFORE PRIVATE "${CMAKE_BINARY_DIR}/src/Layers/xrRenderDX10/darwin/shim")
+target_include_directories(xrLC_Light PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_precompile_headers(xrLC_Light PRIVATE stdafx.h)

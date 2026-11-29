@@ -49,6 +49,7 @@ public:
 	virtual CWound* ConditionHit(SHit* pHDS);
 	virtual void UpdateCondition();
 	void UpdateBoosters();
+	void ClearAllBoosters();
 	float GetBoosterValue(LPCSTR name, bool type);
 
 	virtual void ChangeAlcohol(const float value);

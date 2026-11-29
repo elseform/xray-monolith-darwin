@@ -4,6 +4,8 @@
 
 class CMonsterCorpseCoverEvaluator : public CCoverEvaluatorBase
 {
+public:
+	virtual ~CMonsterCorpseCoverEvaluator() = default;
 protected:
 	typedef CCoverEvaluatorBase inherited;
 

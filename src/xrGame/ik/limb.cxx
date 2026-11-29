@@ -984,7 +984,7 @@ float roundup(float x)
 void dump_file(char* file, int euler_type, float min[], float max[],
                Matrix c, Matrix s, Matrix o)
 {
-	FILE* fp = fopen(file, "w");
+	FILE* fp = fopen(xr_native_path(file), "w");
 
 	fprintf(fp, "%d\n", euler_type);
 	fprintf(fp, "%f %f %f \n", roundup(min[2]), roundup(min[1]), roundup(min[0]));

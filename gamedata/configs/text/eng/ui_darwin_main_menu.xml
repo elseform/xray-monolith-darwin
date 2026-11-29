@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="windows-1251"?>
+<string_table>
+	<string id="ui_darwin_exit_game">
+		<text>Exit game</text>
+	</string>
+	<string id="ui_darwin_exit_game_message">
+		<text>Are you sure you want to exit the game?</text>
+	</string>
+</string_table>

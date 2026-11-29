@@ -86,6 +86,9 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 
 	bool bUseAsDepth = (usage == D3DUSAGE_RENDERTARGET) ? false : true;
 
+	if (dx10FMT == DXGI_FORMAT_UNKNOWN)
+		return;
+
 	// Validate render-target usage
 	//_hr = HW.pD3D->CheckDeviceFormat(
 	//HW.DevAdapter,
@@ -124,10 +127,12 @@ void CRT::create(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
 	else
 	{
 		desc.BindFlags = (bUseAsDepth ? D3D_BIND_DEPTH_STENCIL : (D3D_BIND_SHADER_RESOURCE | D3D_BIND_RENDER_TARGET));
+#ifndef _EDITOR
 		if (RImplementation.o.dx10_msaa_opt)
 		{
 			desc.SampleDesc.Quality = UINT(D3D_STANDARD_MULTISAMPLE_PATTERN);
 		}
+#endif
 	}
 
 #ifdef USE_DX11
@@ -207,6 +212,16 @@ void CRT::destroy()
 	_RELEASE(pSurface);
 #ifdef USE_DX11
 	_RELEASE(pUAView);
+#endif
+}
+
+void u_copy_rt(ref_rt& dst, ref_rt& src)
+{
+    // Preserve upstream target/history identities; the source remains intact.
+#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+    xr_draw_dump::CopyResource(dst->pSurface, src->pSurface);
+#else
+    HW.pContext->CopyResource(dst->pSurface, src->pSurface);
 #endif
 }
 

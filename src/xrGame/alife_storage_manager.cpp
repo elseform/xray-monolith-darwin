@@ -52,6 +52,10 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 	strncpy_s(save_name, sizeof(save_name), save_name_no_check,
 	          sizeof(save_name) - 5 - xr_strlen(SAVE_EXTENSION) - xr_strlen(game_saves_path));
 
+#ifdef __APPLE__
+	string_path previous_last_saved;
+	xr_strcpy(previous_last_saved, g_last_saved_game);
+#endif
 	xr_strcpy(g_last_saved_game, save_name);
 
 	string_path save;
@@ -98,13 +102,34 @@ void CALifeStorageManager::save(LPCSTR save_name_no_check, bool update_name)
 	string_path temp;
 	FS.update_path(temp, "$game_saves$", m_save_name);
 	IWriter* writer = FS.w_open(temp);
+#ifdef __APPLE__
+	if (!writer || !writer->valid())
+	{
+		Msg("! Game %s could not be saved to file '%s': open failed", m_save_name, temp);
+		xr_free(dest_data);
+		FS.w_close(writer);
+		xr_strcpy(m_save_name, save);
+		xr_strcpy(g_last_saved_game, previous_last_saved);
+		return;
+	}
+#endif
 	writer->w_u32(u32(-1));
 	writer->w_u32(ALIFE_VERSION);
 
 	writer->w_u32(source_count);
 	writer->w(dest_data, dest_count);
 	xr_free(dest_data);
+#ifdef __APPLE__
+	if (!FS.w_commit(writer))
+	{
+		Msg("! Game %s could not be saved to file '%s': write or close failed", m_save_name, temp);
+		xr_strcpy(m_save_name, save);
+		xr_strcpy(g_last_saved_game, previous_last_saved);
+		return;
+	}
+#else
 	FS.w_close(writer);
+#endif
 #ifdef DEBUG
 	Msg							("* Game %s is successfully saved to file '%s' (%d bytes compressed to %d)",m_save_name,temp,source_count,dest_count + 4);
 #else // DEBUG

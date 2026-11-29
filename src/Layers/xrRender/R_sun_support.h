@@ -317,7 +317,7 @@ public:
 			t1.sub(points[P.points[0]], points[P.points[1]]);
 			t2.sub(points[P.points[0]], points[P.points[2]]);
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 			P.planeN.crossproduct(t1, t2);
 
 			len = P.planeN.magnitude();

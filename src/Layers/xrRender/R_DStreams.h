@@ -2,6 +2,9 @@
 #define r_DStreamsH
 #pragma once
 
+#include <span>
+#include <cstring>
+
 enum
 {
 	LOCKFLAGS_FLUSH = D3DLOCK_DISCARD,
@@ -34,6 +37,47 @@ public:
 
 	void* Lock(u32 vl_Count, u32 Stride, u32& vOffset);
 	void Unlock(u32 Count, u32 Stride);
+
+	template <typename T>
+	IC std::span<T> LockSpan(u32 count, u32 stride, u32& vOffset)
+	{
+		return std::span<T>(static_cast<T*>(Lock(count, stride, vOffset)), count);
+	}
+
+	template <typename T>
+	IC std::span<T> LockSpan(u32 count, u32& vOffset)
+	{
+		return std::span<T>(static_cast<T*>(Lock(count, sizeof(T), vOffset)), count);
+	}
+
+	template <typename T>
+	IC void Unlock(std::span<T> locked, u32 stride)
+	{
+		Unlock(static_cast<u32>(locked.size()), stride);
+	}
+
+	template <typename T>
+	IC void Unlock(std::span<T> locked)
+	{
+		Unlock(static_cast<u32>(locked.size()), sizeof(T));
+	}
+
+	template <typename T>
+	IC u32 Upload(std::span<const T> data, u32 stride)
+	{
+		u32 vOffset = 0;
+		T* dest = static_cast<T*>(Lock(static_cast<u32>(data.size()), stride, vOffset));
+		std::memcpy(dest, data.data(), data.size_bytes());
+		Unlock(static_cast<u32>(data.size()), stride);
+		return vOffset;
+	}
+
+	template <typename T>
+	IC u32 Upload(std::span<const T> data)
+	{
+		return Upload<T>(data, sizeof(T));
+	}
+
 	u32 GetSize() { return mSize; }
 
 	_VertexStream();
@@ -70,6 +114,25 @@ public:
 
 	u16* Lock(u32 Count, u32& vOffset);
 	void Unlock(u32 RealCount);
+
+	IC std::span<u16> LockSpan(u32 count, u32& iOffset)
+	{
+		return std::span<u16>(Lock(count, iOffset), count);
+	}
+
+	IC void Unlock(std::span<u16> locked)
+	{
+		Unlock(static_cast<u32>(locked.size()));
+	}
+
+	IC u32 Upload(std::span<const u16> indices)
+	{
+		u32 iOffset = 0;
+		u16* dest = Lock(static_cast<u32>(indices.size()), iOffset);
+		std::memcpy(dest, indices.data(), indices.size_bytes());
+		Unlock(static_cast<u32>(indices.size()));
+		return iOffset;
+	}
 
 	_IndexStream() { _clear(); };
 	~_IndexStream() { Destroy(); };

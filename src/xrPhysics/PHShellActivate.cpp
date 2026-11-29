@@ -281,6 +281,9 @@ void CPHShell::Deactivate()
 	m_flags.set(flActive,FALSE);
 	m_traced_geoms.clear();
 	CPHObject::UnsetRayMotions();
+#ifdef __APPLE__
+	Island().Unmerge();
+#endif
 }
 
 

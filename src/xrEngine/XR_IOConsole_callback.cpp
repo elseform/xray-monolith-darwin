@@ -130,29 +130,42 @@ void CConsole::Find_cmd_back() // DIK_TAB+shift
 
 void CConsole::Prev_cmd() // DIK_UP + Ctrl
 {
+	update_tips();
 	prev_cmd_history_idx();
 	SelectCommand();
 }
 
 void CConsole::Next_cmd() // DIK_DOWN + Ctrl
 {
+	update_tips();
 	next_cmd_history_idx();
-	SelectCommand();
+	if (m_cmd_history_idx == -1)
+	{
+		ec().set_edit("");
+		update_tips();
+	}
+	else
+	{
+		SelectCommand();
+	}
 }
 
 void CConsole::Prev_tip() // DIK_UP
 {
+	update_tips();
 	if (m_cmd_history_idx != -1 || xr_strlen(ec().str_edit()) == 0 || m_tips.empty())
 	{
 		prev_cmd_history_idx();
 		SelectCommand();
 		return;
 	}
+	m_disable_tips = false;
 	prev_selected_tip();
 }
 
 void CConsole::Next_tip() // DIK_DOWN
 {
+	update_tips();
 	if (m_cmd_history_idx != -1 || xr_strlen(ec().str_edit()) == 0 || m_tips.empty())
 	{
 		next_cmd_history_idx();
@@ -160,6 +173,7 @@ void CConsole::Next_tip() // DIK_DOWN
 		if (m_cmd_history_idx == -1)
 		{
 			ec().set_edit("");
+			update_tips();
 		}
 		else
 		{
@@ -167,17 +181,24 @@ void CConsole::Next_tip() // DIK_DOWN
 		}
 		return;
 	}
+	m_disable_tips = false;
 	next_selected_tip();
 }
 
 void CConsole::Begin_tips()
 {
+	update_tips();
+	if (m_tips.empty()) return;
+	m_disable_tips = false;
 	m_select_tip = 0;
 	m_start_tip = 0;
 }
 
 void CConsole::End_tips()
 {
+	update_tips();
+	if (m_tips.empty()) return;
+	m_disable_tips = false;
 	m_select_tip = m_tips.size() - 1;
 	m_start_tip = m_select_tip - VIEW_TIPS_COUNT + 1;
 	check_next_selected_tip();
@@ -185,19 +206,26 @@ void CConsole::End_tips()
 
 void CConsole::PageUp_tips()
 {
+	update_tips();
+	if (m_tips.empty()) return;
+	m_disable_tips = false;
 	m_select_tip -= VIEW_TIPS_COUNT;
 	check_prev_selected_tip();
 }
 
 void CConsole::PageDown_tips()
 {
+	update_tips();
+	if (m_tips.empty()) return;
+	m_disable_tips = false;
 	m_select_tip += VIEW_TIPS_COUNT;
 	check_next_selected_tip();
 }
 
 void CConsole::Execute_cmd() // DIK_RETURN, DIK_NUMPADENTER
 {
-	if (0 <= m_select_tip && m_select_tip < (int)m_tips.size())
+	update_tips();
+	if (!m_disable_tips && 0 <= m_select_tip && m_select_tip < (int)m_tips.size())
 	{
 		shared_str const& str = m_tips[m_select_tip].text;
 		if (m_tips_mode == 1)
@@ -219,6 +247,7 @@ void CConsole::Execute_cmd() // DIK_RETURN, DIK_NUMPADENTER
 		ExecuteCommand(ec().str_edit());
 	}
 	m_disable_tips = false;
+	update_tips();
 }
 
 void CConsole::Show_cmd()
@@ -233,8 +262,10 @@ void CConsole::Hide_cmd()
 
 void CConsole::Hide_cmd_esc()
 {
-	if (0 <= m_select_tip && m_select_tip < (int)m_tips.size())
+	update_tips();
+	if (!m_disable_tips && !m_tips.empty())
 	{
+		reset_selected_tip();
 		m_disable_tips = true;
 		return;
 	}

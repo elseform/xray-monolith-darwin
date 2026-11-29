@@ -1,0 +1,5 @@
+if(${XRAY_AVX})
+  message(STATUS "          AVX: On")
+else()
+  message(STATUS "          AVX: Off")
+endif()

@@ -156,6 +156,9 @@ void CUISleepStatic::Update()
 
 void CUISleepStatic::InitTextureEx(LPCSTR tex_name, LPCSTR sh_name)
 {
+	if (!ValidTextureName(tex_name))
+		return;
+
 	inherited::InitTextureEx(tex_name, sh_name);
 
 	LPCSTR res_shname = UIRender->UpdateShaderName(tex_name, sh_name);

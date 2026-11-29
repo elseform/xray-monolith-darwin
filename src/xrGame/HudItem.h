@@ -246,7 +246,6 @@ public:
 
 	virtual bool CheckCompatibility(CHudItem*) { return true; }
 protected:
-
 	shared_str hud_sect;
 
 	//êàäðû ìîìåíòà ïåðåñ÷åòà XFORM è FirePos

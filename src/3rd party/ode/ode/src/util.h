@@ -40,10 +40,16 @@ void dxProcessIslands (dxWorld *world, dReal stepsize, dstepper_fn_t stepper);
 inline bool		dValid	(const float x)
 {
 	// check for: Signaling NaN, Quiet NaN, Negative infinity ( –INF), Positive infinity (+INF), Negative denormalized, Positive denormalized
+#ifdef __APPLE__
+    // Same classes as _fpclass above: NaN, infinities and denormals are invalid.
+    if (!__builtin_isfinite(x) || (x != 0.f && !__builtin_isnormal(x)))
+        return false;
+#else
 	int			cls			= _fpclass		(double(x));
 	if (cls&(_FPCLASS_SNAN+_FPCLASS_QNAN+_FPCLASS_NINF+_FPCLASS_PINF+_FPCLASS_ND+_FPCLASS_PD))	
 		return	false;	
 
+#endif
 	/*	*****other cases are*****
 	_FPCLASS_NN Negative normalized non-zero 
 	_FPCLASS_NZ Negative zero ( – 0) 

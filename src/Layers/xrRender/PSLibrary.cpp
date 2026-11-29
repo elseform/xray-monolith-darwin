@@ -10,7 +10,7 @@
 
 #ifdef _EDITOR
 #	include "ParticleEffectActions.h"
-#include "../ECore/Editor/ui_main.h"
+#include "ui_main.h"
 #endif
 
 #define _game_data_			"$game_data$"
@@ -24,14 +24,22 @@ bool pgd_find_pred(const PS::CPGDef* a, LPCSTR b) { return xr_strcmp(a->m_Name, 
 void CPSLibrary::OnCreate()
 {
 #ifdef _EDITOR
-    if(pCreateEAction)
-    {
-        Load2();
-    }else
+	if (pCreateEAction)
+	{
+		Load2();
+		if (m_PEDs.empty() && m_PGDs.empty())
+		{
+			string_path fn;
+			FS.update_path(fn, _game_data_, "particles.xr");
+			Load(fn);
+		}
+		Msg("Particle library: %u effects, %u groups", (u32)m_PEDs.size(), (u32)m_PGDs.size());
+	}
+	else
 #endif
 	{
 		string_path fn;
-		FS.update_path(fn,_game_data_, "particles.xr");
+		FS.update_path(fn, _game_data_, "particles.xr");
 		Load(fn);
 	}
 }
@@ -376,6 +384,7 @@ shared_str const& CPSLibrary::particles_group_id(CPGDef const& particles_group) 
 
 //------------------------------------------------------------------------------
 
+#ifndef _EDITOR
 bool CPSLibrary::Save()
 {
 	string_path fn;
@@ -442,5 +451,6 @@ bool CPSLibrary::Save(const char* nm)
 
 	return F.save_to(nm);
 }
+#endif
 
 //------------------------------------------------------------------------------

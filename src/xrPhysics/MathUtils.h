@@ -426,10 +426,7 @@ struct SInertVal
 	}
 
 private:
-	SInertVal& operator =(SInertVal& v)
-	{
-		R_ASSERT(false);
-	}
+	SInertVal& operator =(SInertVal& v) = delete;
 };
 
 IC float DET(const Fmatrix& a)

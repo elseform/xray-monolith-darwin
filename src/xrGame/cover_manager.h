@@ -41,7 +41,8 @@ public:
 
 protected:
 	CPointQuadTree* m_covers;
-	xr_vector<bool> m_temp;
+	// Each parallel iteration owns one byte. vector<bool> shares packed words.
+	xr_vector<u8> m_temp;
 	mutable PointVector m_nearest;
 
 private:

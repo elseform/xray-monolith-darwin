@@ -10,20 +10,26 @@
 // (0x0550) that xrEngine stdafx.h defines.
 
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#endif
 #include "MonitorList.h"
 
+#ifndef __APPLE__
 #pragma comment(lib, "cfgmgr32.lib")
 #include <cfgmgr32.h>
 #include <initguid.h>
 #include <devpkey.h>
+#endif
 
 
 ENGINE_API xr_token* vid_monitor_token = nullptr;
 ENGINE_API xr_string  vid_monitor_name  = "Auto";
-ENGINE_API volatile long g_monitor_list_dirty = 0;
+ENGINE_API volatile LONG g_monitor_list_dirty = 0;
 
 static xr_vector<HMONITOR> s_monitor_handles;
 
+#ifndef __APPLE__
 typedef enum _DISPLAYCONFIG_VIDEO_OUTPUT_TECHNOLOGY_LOCAL
 {
     DCVOT_OTHER             = -1,
@@ -380,6 +386,56 @@ void fill_vid_monitor_list()
 
     Msg("* vid_monitor: enumerated %u monitor(s)", N);
 }
+
+#else
+void fill_vid_monitor_list()
+{
+    if (vid_monitor_token != nullptr)
+        return;
+
+    // Screens come from the platform layer; a handle is the 1-based index.
+    xr_vector<xr_string> labels;
+    for (int i = 0, n = xr_monitor_count(); i < n; ++i)
+    {
+        xr_monitor_info info;
+        if (!xr_monitor_get(i, &info))
+            continue;
+        labels.push_back(info.name[0] ? xr_string(info.name) : xr_string("Display"));
+    }
+    if (labels.empty())
+        Msg("! vid_monitor: no screens reported, list will be Auto-only");
+
+    xr_map<xr_string, u32> label_count;
+    for (const auto& l : labels)
+        label_count[l]++;
+
+    u32 N = labels.size();
+    vid_monitor_token = xr_alloc<xr_token>(N + 2);
+    vid_monitor_token[0].name = xr_strdup("Auto");
+    vid_monitor_token[0].id   = 0;
+    s_monitor_handles.push_back(NULL);
+
+    xr_map<xr_string, u32> label_seen;
+    for (u32 i = 0; i < N; ++i)
+    {
+        xr_string final_label = labels[i];
+        if (label_count[labels[i]] > 1)
+        {
+            char suffix[16] = {};
+            xr_sprintf(suffix, sizeof(suffix), " (%u)", ++label_seen[labels[i]]);
+            final_label += suffix;
+        }
+        vid_monitor_token[i + 1].name = xr_strdup(final_label.c_str());
+        vid_monitor_token[i + 1].id   = static_cast<int>(i + 1);
+        s_monitor_handles.push_back((HMONITOR)(uintptr_t)(i + 1));
+    }
+    vid_monitor_token[N + 1].name = nullptr;
+    vid_monitor_token[N + 1].id   = -1;
+
+    Msg("* vid_monitor: enumerated %u monitor(s)", N);
+}
+
+#endif // __APPLE__
 
 void free_vid_monitor_list()
 {

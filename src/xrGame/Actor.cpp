@@ -549,8 +549,26 @@ struct playing_pred
 	}
 };
 
+#ifdef __APPLE__
+void luaprofile_note_actor_combat(); // native port: combat context of Lua profile frames
+#endif
+
 void CActor::Hit(SHit* pHDS)
 {
+#ifdef __APPLE__
+	switch (pHDS->hit_type)
+	{
+	case ALife::eHitTypeWound:
+	case ALife::eHitTypeWound_2:
+	case ALife::eHitTypeFireWound:
+	case ALife::eHitTypeStrike:
+	case ALife::eHitTypeExplosion:
+		luaprofile_note_actor_combat(); // physical damage only, not radiation or anomaly burns
+		break;
+	default:
+		break;
+	}
+#endif
 	bool b_initiated = pHDS->aim_bullet; // physics strike by poltergeist
 
 	pHDS->aim_bullet = false;

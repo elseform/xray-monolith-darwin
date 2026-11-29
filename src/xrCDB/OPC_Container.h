@@ -38,7 +38,7 @@ public:
 	inline_ Container& Add(udword entry)
 	{
 		// Resize if needed
-		if (mCurNbEntries == mMaxNbEntries) Resize();
+		if (mCurNbEntries == mMaxNbEntries) [[unlikely]] Resize();
 
 		// Add _new_ entry
 		mEntries[mCurNbEntries++] = entry;
@@ -48,7 +48,7 @@ public:
 	inline_ Container& Add(const udword* entries, udword nb)
 	{
 		// Resize if needed
-		if (mCurNbEntries + nb > mMaxNbEntries) Resize(nb);
+		if (mCurNbEntries + nb > mMaxNbEntries) [[unlikely]] Resize(nb);
 
 		// Add _new_ entry
 		CopyMemory(&mEntries[mCurNbEntries], entries, nb*sizeof(udword));
@@ -72,7 +72,7 @@ public:
 	inline_ Container& Add(float entry)
 	{
 		// Resize if needed
-		if (mCurNbEntries == mMaxNbEntries) Resize();
+		if (mCurNbEntries == mMaxNbEntries) [[unlikely]] Resize();
 
 		// Add _new_ entry
 		mEntries[mCurNbEntries++] = IR(entry);
@@ -82,7 +82,7 @@ public:
 	inline_ Container& Add(const float* entries, udword nb)
 	{
 		// Resize if needed
-		if (mCurNbEntries + nb > mMaxNbEntries) Resize(nb);
+		if (mCurNbEntries + nb > mMaxNbEntries) [[unlikely]] Resize(nb);
 
 		// Add _new_ entry
 		CopyMemory(&mEntries[mCurNbEntries], entries, nb*sizeof(float));

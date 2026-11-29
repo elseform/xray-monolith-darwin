@@ -71,10 +71,12 @@ extern void destroy_lua_wpn_params();
 void clean_game_globals()
 {
 	destroy_lua_wpn_params();
+	// destroy object factory: its script items hold references into the Lua state, so they must
+	// be released before the ai space closes that state (a freed state is still readable on
+	// Windows, but not on macOS)
+	xr_delete(g_object_factory);
 	// destroy ai space
 	xr_delete(g_ai_space);
-	// destroy object factory
-	xr_delete(g_object_factory);
 	// destroy monster squad global var
 	xr_delete(g_monster_squad);
 

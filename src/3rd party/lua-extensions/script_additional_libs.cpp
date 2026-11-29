@@ -4,6 +4,24 @@
 #include <random>
 #include "../../build_config_defines.h"
 
+#ifdef __APPLE__
+// MSVC's _itoa: for radix other than 10 the value is formatted as unsigned.
+static char* _itoa(int value, char* buffer, int radix)
+{
+    unsigned int v = (radix == 10 && value < 0) ? 0u - (unsigned int)value : (unsigned int)value;
+    char tmp[40];
+    int n = 0;
+    do { tmp[n++] = "0123456789abcdefghijklmnopqrstuvwxyz"[v % radix]; v /= radix; } while (v);
+    char* out = buffer;
+    if (radix == 10 && value < 0) *out++ = '-';
+    while (n) *out++ = tmp[--n];
+    *out = 0;
+    return buffer;
+}
+typedef unsigned char BYTE;
+typedef unsigned long DWORD;
+#endif
+
 /******************** BIT ********************/
 int ROL(int a, int n)
 {
@@ -130,41 +148,35 @@ int open_bit(lua_State *L)
 int str_trim(lua_State *L)
 {
     const char *front;
-    const char *end;
     size_t      size;
     front = luaL_checklstring(L, 1, &size);
-    end = &front[size - 1];
-    for (; size && isspace(*front); size--, front++)
+    for (; size && isspace(static_cast<unsigned char>(*front)); size--, front++)
         ;
-    for (; size && isspace(*end); size--, end--)
+    for (; size && isspace(static_cast<unsigned char>(front[size - 1])); size--)
         ;
-    lua_pushlstring(L, front, (size_t) (end - front) + 1);
+    lua_pushlstring(L, front, size);
     return 1;
 }
 
 int str_trim_l(lua_State *L)
 {
     const char *front;
-    const char *end;
     size_t      size;
     front = luaL_checklstring(L, 1, &size);
-    end = &front[size - 1];
-    for (; size && isspace(*front); size--, front++)
+    for (; size && isspace(static_cast<unsigned char>(*front)); size--, front++)
         ;
-    lua_pushlstring(L, front, (size_t) (end - front) + 1);
+    lua_pushlstring(L, front, size);
     return 1;
 }
 
 int str_trim_r(lua_State *L)
 {
     const char *front;
-    const char *end;
     size_t      size;
     front = luaL_checklstring(L, 1, &size);
-    end = &front[size - 1];
-    for (; size && isspace(*end); size--, end--)
+    for (; size && isspace(static_cast<unsigned char>(front[size - 1])); size--)
         ;
-    lua_pushlstring(L, front, (size_t) (end - front) + 1);
+    lua_pushlstring(L, front, size);
     return 1;
 }
 
@@ -198,11 +210,11 @@ int open_string(lua_State *L)
 /******************** MATH ********************/
 std::random_device ndrng;
 std::mt19937 intgen;
-std::uniform_real<float> float_random_01;
+std::uniform_real_distribution<float> float_random_01;
 
 int gen_random_in_range(int a1, int a2)
 {	//unsigned?
-    std::uniform_int<> dist(a1, a2);
+    std::uniform_int_distribution<> dist(a1, a2);
     return dist(intgen);
 }
 

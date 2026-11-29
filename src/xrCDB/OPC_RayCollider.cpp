@@ -125,7 +125,7 @@ using namespace Opcode;
 		VertexPointers VP;	(mObjCallback)(prim, VP, mUserData);								\
 																								\
 		/* Perform ray-tri overlap test and return */											\
-		if(RayTriOverlap(*VP.Vertex[0], *VP.Vertex[1], *VP.Vertex[2]))							\
+		if(RayTriOverlap(*VP.Vertex[0], *VP.Vertex[1], *VP.Vertex[2])) [[unlikely]]							\
 		{																						\
 			/* Intersection point is valid if: */												\
 			/* - distance is positive (else it can just be a face behind the orig point) */		\
@@ -133,7 +133,7 @@ using namespace Opcode;
 			if(!IS_NEGATIVE_FLOAT(mStabbedFace.mDistance))										\
 			{																					\
 				mNbIntersections++;																\
-				if(IR(mStabbedFace.mDistance)<IR(mMaxDist))										\
+				if(bit_cast_u32(mStabbedFace.mDistance)<bit_cast_u32(mMaxDist))				\
 				{																				\
 					HANDLE_CONTACT(prim)														\
 				}																				\
@@ -144,7 +144,7 @@ using namespace Opcode;
 		const IndexedTriangle* Tri = &mFaces[prim];												\
 																								\
 		/* Perform ray-tri overlap test and return */											\
-		if(RayTriOverlap(mVerts[Tri->mVRef[0]], mVerts[Tri->mVRef[1]], mVerts[Tri->mVRef[2]]))	\
+		if(RayTriOverlap(mVerts[Tri->mVRef[0]], mVerts[Tri->mVRef[1]], mVerts[Tri->mVRef[2]])) [[unlikely]]	\
 		{																						\
 			/* Intersection point is valid if: */												\
 			/* - distance is positive (else it can just be a face behind the orig point) */		\
@@ -152,7 +152,7 @@ using namespace Opcode;
 			if(!IS_NEGATIVE_FLOAT(mStabbedFace.mDistance))										\
 			{																					\
 				mNbIntersections++;																\
-				if(IR(mStabbedFace.mDistance)<IR(mMaxDist))										\
+				if(bit_cast_u32(mStabbedFace.mDistance)<bit_cast_u32(mMaxDist))				\
 				{																				\
 					HANDLE_CONTACT(prim)														\
 				}																				\
@@ -166,7 +166,7 @@ using namespace Opcode;
 		VertexPointers VP;	(mObjCallback)(prim, VP, mUserData);								\
 																								\
 		/* Perform ray-tri overlap test and return */											\
-		if(RayTriOverlap(*VP.Vertex[0], *VP.Vertex[1], *VP.Vertex[2]))							\
+		if(RayTriOverlap(*VP.Vertex[0], *VP.Vertex[1], *VP.Vertex[2])) [[unlikely]]							\
 		{																						\
 			/* Intersection point is valid if: */												\
 			/* - distance is positive (else it can just be a face behind the orig point) */		\
@@ -181,7 +181,7 @@ using namespace Opcode;
 		const IndexedTriangle* Tri = &mFaces[prim];												\
 																								\
 		/* Perform ray-tri overlap test and return */											\
-		if(RayTriOverlap(mVerts[Tri->mVRef[0]], mVerts[Tri->mVRef[1]], mVerts[Tri->mVRef[2]]))	\
+		if(RayTriOverlap(mVerts[Tri->mVRef[0]], mVerts[Tri->mVRef[1]], mVerts[Tri->mVRef[2]])) [[unlikely]]	\
 		{																						\
 			/* Intersection point is valid if: */												\
 			/* - distance is positive (else it can just be a face behind the orig point) */		\
@@ -234,14 +234,14 @@ RayCollider::~RayCollider()
 const char* RayCollider::ValidateSettings()
 {
 #ifdef OPC_USE_CALLBACKS
-	if(!mObjCallback)											return "Object callback must be defined! Call: SetCallback().";
+	if(!mObjCallback) [[unlikely]]								return "Object callback must be defined! Call: SetCallback().";
 #else
-	if (!mFaces || !mVerts) return "Object pointers must be defined! Call: SetPointers().";
+	if (!mFaces || !mVerts) [[unlikely]] return "Object pointers must be defined! Call: SetPointers().";
 #endif
-	if (mMaxDist < 0.0f) return "Higher distance bound must be positive!";
-	if (TemporalCoherenceEnabled() && !FirstContactEnabled()) return "Temporal coherence only works with "
+	if (mMaxDist < 0.0f) [[unlikely]] return "Higher distance bound must be positive!";
+	if (TemporalCoherenceEnabled() && !FirstContactEnabled()) [[unlikely]] return "Temporal coherence only works with "
 		"First contact"" mode!";
-	if (mClosestHit && FirstContactEnabled()) return "Closest hit doesn't work with ""First contact"" mode!";
+	if (mClosestHit && FirstContactEnabled()) [[unlikely]] return "Closest hit doesn't work with ""First contact"" mode!";
 	return null;
 }
 
@@ -262,7 +262,7 @@ const char* RayCollider::ValidateSettings()
 bool RayCollider::Collide(const Ray& world_ray, OPCODE_Model* model, const Matrix4x4* world, udword* cache)
 {
 	// Checkings
-	if (!model) return false;
+	if (!model) [[unlikely]] return false;
 
 	// Simple double-dispatch
 	if (!model->HasLeafNodes())
@@ -319,7 +319,7 @@ BOOL RayCollider::InitQuery(const Ray& world_ray, const Matrix4x4* world, udword
 	}
 
 	// Precompute data
-	if (IR(mMaxDist) != IEEE_MAX_FLOAT)
+	if (bit_cast_u32(mMaxDist) != IEEE_MAX_FLOAT)
 	{
 		// For Segment-AABB overlap
 		mData = 0.5f * mDir * mMaxDist;
@@ -405,17 +405,17 @@ BOOL RayCollider::InitQuery(const Ray& world_ray, const Matrix4x4* world, udword
 bool RayCollider::Collide(const Ray& world_ray, const AABBCollisionTree* tree, const Matrix4x4* world, udword* cache)
 {
 	// Checkings
-	if (!tree) return false;
+	if (!tree) [[unlikely]] return false;
 #ifdef OPC_USE_CALLBACKS
-	if(!mObjCallback)			return false;
+	if(!mObjCallback) [[unlikely]]			return false;
 #else
-	if (!mFaces || !mVerts) return false;
+	if (!mFaces || !mVerts) [[unlikely]] return false;
 #endif
 	// Init collision query
 	if (InitQuery(world_ray, world, cache)) return true;
 
 	// Perform stabbing query
-	if (IR(mMaxDist) != IEEE_MAX_FLOAT) _Stab(tree->GetNodes());
+	if (bit_cast_u32(mMaxDist) != IEEE_MAX_FLOAT) _Stab(tree->GetNodes());
 	else _UnboundedStab(tree->GetNodes());
 
 	// Update cache if needed
@@ -437,18 +437,18 @@ bool RayCollider::Collide(const Ray& world_ray, const AABBCollisionTree* tree, c
 bool RayCollider::Collide(const Ray& world_ray, const AABBNoLeafTree* tree, const Matrix4x4* world, udword* cache)
 {
 	// Checkings
-	if (!tree) return false;
+	if (!tree) [[unlikely]] return false;
 #ifdef OPC_USE_CALLBACKS
-	if(!mObjCallback)			return false;
+	if(!mObjCallback) [[unlikely]]			return false;
 #else
-	if (!mFaces || !mVerts) return false;
+	if (!mFaces || !mVerts) [[unlikely]] return false;
 #endif
 
 	// Init collision query
 	if (InitQuery(world_ray, world, cache)) return true;
 
 	// Perform stabbing query
-	if (IR(mMaxDist) != IEEE_MAX_FLOAT) _Stab(tree->GetNodes());
+	if (bit_cast_u32(mMaxDist) != IEEE_MAX_FLOAT) _Stab(tree->GetNodes());
 	else _UnboundedStab(tree->GetNodes());
 
 	// Update cache if needed
@@ -470,11 +470,11 @@ bool RayCollider::Collide(const Ray& world_ray, const AABBNoLeafTree* tree, cons
 bool RayCollider::Collide(const Ray& world_ray, const AABBQuantizedTree* tree, const Matrix4x4* world, udword* cache)
 {
 	// Checkings
-	if (!tree) return false;
+	if (!tree) [[unlikely]] return false;
 #ifdef OPC_USE_CALLBACKS
-	if(!mObjCallback)			return false;
+	if(!mObjCallback) [[unlikely]]			return false;
 #else
-	if (!mFaces || !mVerts) return false;
+	if (!mFaces || !mVerts) [[unlikely]] return false;
 #endif
 
 	// Init collision query
@@ -485,7 +485,7 @@ bool RayCollider::Collide(const Ray& world_ray, const AABBQuantizedTree* tree, c
 	mExtentsCoeff = tree->mExtentsCoeff;
 
 	// Perform stabbing query
-	if (IR(mMaxDist) != IEEE_MAX_FLOAT) _Stab(tree->GetNodes());
+	if (bit_cast_u32(mMaxDist) != IEEE_MAX_FLOAT) _Stab(tree->GetNodes());
 	else _UnboundedStab(tree->GetNodes());
 
 	// Update cache if needed
@@ -508,11 +508,11 @@ bool RayCollider::Collide(const Ray& world_ray, const AABBQuantizedNoLeafTree* t
                           udword* cache)
 {
 	// Checkings
-	if (!tree) return false;
+	if (!tree) [[unlikely]] return false;
 #ifdef OPC_USE_CALLBACKS
-	if(!mObjCallback)			return false;
+	if(!mObjCallback) [[unlikely]]			return false;
 #else
-	if (!mFaces || !mVerts) return false;
+	if (!mFaces || !mVerts) [[unlikely]] return false;
 #endif
 
 	// Init collision query
@@ -523,7 +523,7 @@ bool RayCollider::Collide(const Ray& world_ray, const AABBQuantizedNoLeafTree* t
 	mExtentsCoeff = tree->mExtentsCoeff;
 
 	// Perform stabbing query
-	if (IR(mMaxDist) != IEEE_MAX_FLOAT) _Stab(tree->GetNodes());
+	if (bit_cast_u32(mMaxDist) != IEEE_MAX_FLOAT) _Stab(tree->GetNodes());
 	else _UnboundedStab(tree->GetNodes());
 
 	// Update cache if needed
@@ -550,14 +550,14 @@ bool RayCollider::Collide(const Ray& world_ray, const AABBTree* tree, Container&
 	ASSERT(!(FirstContactEnabled() && TemporalCoherenceEnabled()));
 
 	// Checkings
-	if (!tree) return false;
+	if (!tree) [[unlikely]] return false;
 
 	// Init collision query
 	// Basically this is only called to initialize precomputed data
 	if (InitQuery(world_ray)) return true;
 
 	// Perform stabbing query
-	if (IR(mMaxDist) != IEEE_MAX_FLOAT) _Stab(tree, box_indices);
+	if (bit_cast_u32(mMaxDist) != IEEE_MAX_FLOAT) _Stab(tree, box_indices);
 	else _UnboundedStab(tree, box_indices);
 
 	return true;
@@ -584,7 +584,7 @@ void RayCollider::_Stab(const AABBCollisionNode* node)
 	{
 		_Stab(node->GetPos());
 
-		if (ContactFound()) return;
+		if (ContactFound()) [[unlikely]] return;
 
 		_Stab(node->GetNeg());
 	}
@@ -617,7 +617,7 @@ void RayCollider::_Stab(const AABBQuantizedNode* node)
 	{
 		_Stab(node->GetPos());
 
-		if (ContactFound()) return;
+		if (ContactFound()) [[unlikely]] return;
 
 		_Stab(node->GetNeg());
 	}
@@ -641,7 +641,7 @@ void RayCollider::_Stab(const AABBNoLeafNode* node)
 	}
 	else _Stab(node->GetPos());
 
-	if (ContactFound()) return;
+	if (ContactFound()) [[unlikely]] return;
 
 	if (node->HasLeaf2())
 	{
@@ -675,7 +675,7 @@ void RayCollider::_Stab(const AABBQuantizedNoLeafNode* node)
 	}
 	else _Stab(node->GetPos());
 
-	if (ContactFound()) return;
+	if (ContactFound()) [[unlikely]] return;
 
 	if (node->HasLeaf2())
 	{
@@ -730,7 +730,7 @@ void RayCollider::_UnboundedStab(const AABBCollisionNode* node)
 	{
 		_UnboundedStab(node->GetPos());
 
-		if (ContactFound()) return;
+		if (ContactFound()) [[unlikely]] return;
 
 		_UnboundedStab(node->GetNeg());
 	}
@@ -762,7 +762,7 @@ void RayCollider::_UnboundedStab(const AABBQuantizedNode* node)
 	{
 		_UnboundedStab(node->GetPos());
 
-		if (ContactFound()) return;
+		if (ContactFound()) [[unlikely]] return;
 
 		_UnboundedStab(node->GetNeg());
 	}
@@ -785,7 +785,7 @@ void RayCollider::_UnboundedStab(const AABBNoLeafNode* node)
 	}
 	else _UnboundedStab(node->GetPos());
 
-	if (ContactFound()) return;
+	if (ContactFound()) [[unlikely]] return;
 
 	if (node->HasLeaf2())
 	{
@@ -818,7 +818,7 @@ void RayCollider::_UnboundedStab(const AABBQuantizedNoLeafNode* node)
 	}
 	else _UnboundedStab(node->GetPos());
 
-	if (ContactFound()) return;
+	if (ContactFound()) [[unlikely]] return;
 
 	if (node->HasLeaf2())
 	{

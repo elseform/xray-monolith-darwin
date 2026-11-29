@@ -107,6 +107,8 @@ void CAI_Stalker::on_ownership_reject(CObject* O, bool just_before_destroy)
 	if (!inventory().DropItem(game_object, just_before_destroy, just_before_destroy))
 		return;
 
+	m_pPhysics_support->on_child_detached(O);
+
 	if (O->getDestroy())
 		return;
 

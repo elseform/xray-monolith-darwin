@@ -3,7 +3,9 @@
 #pragma once
 
 #ifdef _EDITOR
+#ifndef XR_EDITOR_NEW
 #include "..\editors\ECore\stdafx.h"
+#endif
 #else
 
 #ifndef NDEBUG

@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "../xrRender/post_process_view.h"
 
 #include "../../xrEngine/igame_persistent.h"
 #include "../../xrEngine/environment.h"
@@ -69,9 +70,13 @@ void CRenderTarget::phase_bloom()
 {
 	PIX_EVENT_C(phase_bloom, dx10_marker_post);
 	u32 Offset;
+	PostProcessView post(*this);
 
 	// Targets
 	u_setrt(rt_Bloom_1,NULL,NULL,NULL); // No need for ZBuffer at all
+	// stub_notransform_build/filter divide pixel coordinates by screen_res, so the
+	// viewport must stay at screen_res while vertices span (0..BLOOM_size_X/Y).
+	set_viewport_size(HW.pContext, float(get_post_width()), float(get_post_height()));
 	//RImplementation.rmNormal();
 
 	// Clear	- don't clear - it's stupid here :)
@@ -82,8 +87,8 @@ void CRenderTarget::phase_bloom()
 
 	// Transfer into Bloom1
 	{
-		float _w = float(Device.dwWidth);
-		float _h = float(Device.dwHeight);
+		float _w = float(dwSceneWidth);
+		float _h = float(dwSceneHeight);
 		float _2w = _w / 2;
 		float tw = BLOOM_size_X;
 		float _2h = _h / 2;
@@ -135,10 +140,11 @@ void CRenderTarget::phase_bloom()
 		float s = ps_r2_ls_bloom_threshold; // scale
 		f_bloom_factor = .9f * f_bloom_factor + .1f * ps_r2_ls_bloom_speed * Device.fTimeDelta; // speed
 		if (!RImplementation.o.dx10_msaa)
-			RCache.set_Element(s_bloom->E[0]);
+			post.set_element(&*s_bloom->E[0]);
 		else
-			RCache.set_Element(s_bloom_msaa->E[0]);
-		RCache.set_c("b_params", s, s, s, f_bloom_factor);
+			post.set_element(&*s_bloom_msaa->E[0]);
+		static const shared_str str_b_params("b_params");
+		RCache.set_c(str_b_params, s, s, s, f_bloom_factor);
 		RCache.set_Geometry(g_bloom_build);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
@@ -147,7 +153,10 @@ void CRenderTarget::phase_bloom()
 	phase_luminance();
 
 	if (RImplementation.o.ssfx_bloom)
+	{
+		set_viewport_size(HW.pContext, float(get_post_width()), float(get_post_height()));
 		return;
+	}
 
 	if (ps_r2_ls_flags.test(R2FLAG_FASTBLOOM))
 	{
@@ -276,8 +285,9 @@ void CRenderTarget::phase_bloom()
 			CalcGauss_wave(w0, w1, kernel, kernel / 3.f, ps_r2_ls_bloom_kernel_scale);
 			u_setrt(rt_Bloom_2,NULL,NULL,NULL); // No need for ZBuffer at all
 			RCache.set_Element(s_bloom->E[1]);
-			RCache.set_ca("weight", 0, w0);
-			RCache.set_ca("weight", 1, w1);
+			static const shared_str str_weight("weight");
+			RCache.set_ca(str_weight, 0, w0);
+			RCache.set_ca(str_weight, 1, w1);
 			RCache.set_Geometry(g_bloom_filter);
 			RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 		}
@@ -352,12 +362,13 @@ void CRenderTarget::phase_bloom()
 
 			// Perform filtering
 			Fvector4 w0, w1;
-			float kernel = ps_r2_ls_bloom_kernel_g * float(Device.dwHeight) / float(Device.dwWidth);
+			float kernel = ps_r2_ls_bloom_kernel_g * float(dwSceneHeight) / float(dwSceneWidth);
 			CalcGauss_wave(w0, w1, kernel, kernel / 3.f, ps_r2_ls_bloom_kernel_scale);
 			u_setrt(rt_Bloom_1,NULL,NULL,NULL); // No need for ZBuffer at all
 			RCache.set_Element(s_bloom->E[2]);
-			RCache.set_ca("weight", 0, w0);
-			RCache.set_ca("weight", 1, w1);
+			static const shared_str str_weight("weight");
+			RCache.set_ca(str_weight, 0, w0);
+			RCache.set_ca(str_weight, 1, w1);
 			RCache.set_Geometry(g_bloom_filter);
 			RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 		}
@@ -377,23 +388,29 @@ void CRenderTarget::phase_bloom()
 	// re-enable z-buffer
 	//CHK_DX		(HW.pDevice->SetRenderState	( D3DRS_ZENABLE,	TRUE				));
 	RCache.set_Z(TRUE);
+	set_viewport_size(HW.pContext, float(get_post_width()), float(get_post_height()));
 }
 
 
 void CRenderTarget::phase_ssfx_bloom()
 {
+    PostProcessView post(*this);
 	PIX_EVENT_C(phase_ssfx_bloom, dx10_marker_post);
 
 	//Constants
 	u32 Offset = 0;
 	u32 C = color_rgba(0, 0, 0, 0);
 
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+#ifdef __APPLE__
+	const bool prev_scene_res = temporal.sceneScreenRes;
+	temporal.sceneScreenRes = true;
+#endif
+	float w = float(get_scene_width());
+	float h = float(get_scene_height());
 
 	// BLOOM BUILD ////////////////////////////////////////////////////
 	// Half resolution is the max size for everything
-	set_viewport_size(HW.pContext, w / 2.0f, h / 2.0f);
+	set_viewport_size(HW.pContext, float(rt_ssfx_bloom1->dwWidth), float(rt_ssfx_bloom1->dwHeight));
 
 	u_setrt(rt_ssfx_bloom1, 0, 0, NULL);
 	RCache.set_CullMode(CULL_NONE);
@@ -408,14 +425,14 @@ void CRenderTarget::phase_ssfx_bloom()
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
-	RCache.set_Element(s_ssfx_bloom->E[0]);
+	post.set_element(&*s_ssfx_bloom->E[0]);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 	// BLOOM LENS /////////////////////////////////////////////////////
 	if (ps_r2_mask_control.x > 0)
 	{
-		set_viewport_size(HW.pContext, w / 4.0f, h / 4.0f);
+		set_viewport_size(HW.pContext, float(rt_ssfx_bloom_tmp4->dwWidth), float(rt_ssfx_bloom_tmp4->dwHeight));
 
 		u_setrt(rt_ssfx_bloom_tmp4, 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
@@ -430,7 +447,7 @@ void CRenderTarget::phase_ssfx_bloom()
 		RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 		// Draw COLOR
-		RCache.set_Element(s_ssfx_bloom_lens->E[0]);
+		post.set_element(&*s_ssfx_bloom_lens->E[0]);
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
@@ -452,8 +469,9 @@ void CRenderTarget::phase_ssfx_bloom()
 			RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 			// Draw COLOR
-			RCache.set_Element(s_ssfx_bloom_lens->E[1 + lensblur]);
-			RCache.set_c("blur_setup", w / 4, h / 4, 0, 2.0f + (3.0f * lensblur));
+			static const shared_str str_blur_setup("blur_setup");
+			post.set_element(&*s_ssfx_bloom_lens->E[1 + lensblur]);
+			RCache.set_c(str_blur_setup, w / 4, h / 4, 0, 2.0f + (3.0f * lensblur));
 			RCache.set_Geometry(g_combine);
 			RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 		}
@@ -466,12 +484,15 @@ void CRenderTarget::phase_ssfx_bloom()
 		&rt_ssfx_bloom_tmp16, &rt_ssfx_bloom_tmp32, &rt_ssfx_bloom_tmp64
 	};
 
+	static const shared_str str_blur_setup("blur_setup");
+	static const shared_str str_mask_control("mask_control");
+
 	// BLOOM DOWNSAMPLE ///////////////////////////////////////////////
 	for (int downsample = 0; downsample < 6; downsample++)
 	{
 		SampleScale = 1 << (downsample + 1);
 
-		set_viewport_size(HW.pContext, w / SampleScale, h / SampleScale);
+		set_viewport_size(HW.pContext, float((*rt_Down[downsample])->dwWidth), float((*rt_Down[downsample])->dwHeight));
 
 		u_setrt(*rt_Down[downsample], 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
@@ -486,8 +507,8 @@ void CRenderTarget::phase_ssfx_bloom()
 		RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 		// Draw COLOR
-		RCache.set_Element(s_ssfx_bloom_downsample->E[downsample]);
-		RCache.set_c("blur_setup", w / SampleScale, h / SampleScale, 0, ps_ssfx_bloom_2.x);
+		post.set_element(&*s_ssfx_bloom_downsample->E[downsample]);
+		RCache.set_c(str_blur_setup, w / SampleScale, h / SampleScale, 0, ps_ssfx_bloom_2.x);
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
@@ -502,7 +523,7 @@ void CRenderTarget::phase_ssfx_bloom()
 	{
 		SampleScale = 1 << (5 - upsample);
 
-		set_viewport_size(HW.pContext, w / SampleScale, h / SampleScale);
+		set_viewport_size(HW.pContext, float((*rt_Up[upsample])->dwWidth), float((*rt_Up[upsample])->dwHeight));
 
 		u_setrt(*rt_Up[upsample], 0, 0, NULL);
 		RCache.set_CullMode(CULL_NONE);
@@ -517,8 +538,8 @@ void CRenderTarget::phase_ssfx_bloom()
 		RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 		// Draw COLOR
-		RCache.set_Element(s_ssfx_bloom_upsample->E[upsample]);
-		RCache.set_c("blur_setup", w / SampleScale, h / SampleScale, 0, ps_ssfx_bloom_2.x);
+		post.set_element(&*s_ssfx_bloom_upsample->E[upsample]);
+		RCache.set_c(str_blur_setup, w / SampleScale, h / SampleScale, 0, ps_ssfx_bloom_2.x);
 		RCache.set_Geometry(g_combine);
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
@@ -539,12 +560,15 @@ void CRenderTarget::phase_ssfx_bloom()
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
 	// Draw COLOR
-	RCache.set_Element(s_ssfx_bloom->E[1]);
-	RCache.set_c("mask_control", ps_r2_mask_control.x, ps_r2_mask_control.y, ps_r2_mask_control.z, ps_r2_mask_control.w);
+	post.set_element(&*s_ssfx_bloom->E[1]);
+	RCache.set_c(str_mask_control, ps_r2_mask_control.x, ps_r2_mask_control.y, ps_r2_mask_control.z, ps_r2_mask_control.w);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 
+#ifdef __APPLE__
+	temporal.sceneScreenRes = prev_scene_res;
+#endif
 	// Restore Viewport
-	set_viewport_size(HW.pContext, Device.dwWidth, Device.dwHeight);
+	set_viewport_size(HW.pContext, float(get_post_width()), float(get_post_height()));
 }

@@ -4,9 +4,14 @@
 #include "stdafx.h"
 #pragma hdrstop
 
+#ifdef _WIN32
 #include <io.h>
-#include <fcntl.h>
 #include <sys\stat.h>
+#else
+#include <unistd.h>
+#include <sys/stat.h>
+#endif
+#include <fcntl.h>
 
 #define MODULE
 

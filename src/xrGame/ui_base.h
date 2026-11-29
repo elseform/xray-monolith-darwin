@@ -20,9 +20,9 @@ public:
 struct CFontManager : public pureDeviceReset
 {
 	CFontManager();
-	~CFontManager();
+	virtual ~CFontManager();
 
-	typedef xr_vector<CGameFont**> FONTS_VEC;
+	typedef xr_vector<CGameFont*> FONTS_VEC;
 	typedef FONTS_VEC::iterator FONTS_VEC_IT;
 	FONTS_VEC m_all_fonts;
 	void Render();
@@ -41,6 +41,7 @@ struct CFontManager : public pureDeviceReset
 	CGameFont* pFontLetterica25;
 	CGameFont* pFontStat;
 
+	CGameFont* InitializeCustomFont(LPCSTR section, u32 flags = 0);
 	void InitializeFonts();
 	void InitializeFont(CGameFont*& F, LPCSTR section, u32 flags = 0);
 	LPCSTR GetFontTexName(LPCSTR section);

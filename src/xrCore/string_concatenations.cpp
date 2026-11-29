@@ -72,6 +72,7 @@ namespace xray
 				}
 			} // namespace strconcat_error
 
+#ifdef _WIN32
 			int stack_overflow_exception_filter(int exception_code)
 			{
 				if (exception_code == EXCEPTION_STACK_OVERFLOW)
@@ -98,6 +99,11 @@ namespace xray
 					_resetstkoflw();
 				}
 			}
+#else
+			void check_stack_overflow(u32 stack_increment)
+			{
+			}
+#endif
 
 			void string_tupples::error_process() const
 			{

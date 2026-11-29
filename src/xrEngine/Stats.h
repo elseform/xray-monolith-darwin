@@ -111,7 +111,7 @@ public:
 	CRegistrator<pureStats> seqStats;
 public:
 	CStats();
-	~CStats();
+	virtual ~CStats();
 
 	IC CGameFont* Font() { return pFont; }
 

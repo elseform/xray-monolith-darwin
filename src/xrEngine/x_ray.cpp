@@ -6,6 +6,19 @@
 // AlexMX - Alexander Maksimchuk
 //-----------------------------------------------------------------------------
 #include "stdafx.h"
+#include "shared_user_config.h"
+#ifdef __APPLE__
+#include "darwin/user_config_seed.h"
+extern "C" void xr_set_pipeline_profile() __attribute__((weak_import));
+#include "darwin/xr_save_load_request.h"
+#include "darwin/launcher/xr_support_report.h"
+#include "darwin/xr_startup_progress.h"
+#include "xr_window_platform.h"
+#ifdef __APPLE__
+#include "darwin/xr_scene_scaler.h"
+#include "darwin/xr_imgui_darwin.h"
+#endif
+#endif
 #include "igame_level.h"
 #include "igame_persistent.h"
 
@@ -21,13 +34,22 @@
 #include "resource.h"
 #include "LightAnimLibrary.h"
 #include "../xrcdb/ispatial.h"
+#ifndef __APPLE__ // the Win32 text console is dedicated-server only
 #include "Text_Console.h"
-#include <process.h>
+#endif
 #include <locale.h>
+#ifdef __APPLE__
+#include <CoreFoundation/CoreFoundation.h>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
+#else
+#include <process.h>
 
 #include <unicode\unistr.h>
 #include <unicode\ucnv.h>
 #include <discord\discord.h>
+#endif
 #include "../xrCore/profiler.h"
 
 #include "xrSash.h"
@@ -45,23 +67,31 @@ ENGINE_API CInifile* pGameIni = NULL;
 BOOL g_bIntroFinished = FALSE;
 extern void Intro(void* fn);
 extern void Intro_DSHOW(void* fn);
+#ifndef __APPLE__ // DirectShow intro, not part of the native build
 extern int PASCAL IntroDSHOW_wnd(HINSTANCE hInstC, HINSTANCE hInstP, LPSTR lpCmdLine, int nCmdShow);
+#endif
 //int max_load_stage = 0;
 
 // computing build id
 XRCORE_API LPCSTR build_date;
 XRCORE_API u32 build_id;
 
-#ifdef MASTER_GOLD
+#if defined(MASTER_GOLD) || defined(__APPLE__)
 # define NO_MULTI_INSTANCES
-#endif // #ifdef MASTER_GOLD
+#endif // #if defined(MASTER_GOLD) || defined(__APPLE__)
 
 
 //Discord
+#ifdef __APPLE__
+// Discord presence is not part of the native build: the globals stay because the
+// game code fills them, but nothing reads them and use_discord is never set.
+bool use_discord = false;
+#else
 discord::Core* discord_core{};
 discord::Activity discordPresence{};
 static int64_t StartTime;
 bool use_discord = true;
+#endif
 #pragma comment(lib, "discord_game_sdk.lib")
 rpc_info discord_gameinfo;
 rpc_strings discord_strings;
@@ -157,7 +187,9 @@ struct _SoundProcessor : public pureFrame
 //////////////////////////////////////////////////////////////////////////
 // global variables
 ENGINE_API CApplication* pApp = NULL;
+#ifndef __APPLE__
 static HWND logoWindow = NULL;
+#endif
 
 int doLauncher();
 void doBenchmark(LPCSTR name);
@@ -252,13 +284,25 @@ PROTECT_API void InitConsole()
 #endif
 	Console->Initialize();
 
-	xr_strcpy(Console->ConfigFile, "user.ltx");
+	xr_strcpy(Console->ConfigFile, xr_config::default_filename);
 	if (Core.ParamsData.test(ECoreParams::ltx))
 	{
 		string64 c_name;
 		sscanf(strstr(Core.Params, "-ltx ") + 5, "%[^ ] ", c_name);
 		xr_strcpy(Console->ConfigFile, c_name);
 	}
+#ifdef __APPLE__
+	else
+	{
+		string_path appdata;
+		FS.update_path(appdata, "$app_data_root$", "");
+		std::error_code error;
+		if (xr_config::seed_native_config(xr_native_path(appdata).s, error))
+			Msg("* Created darwin-user.ltx with Darwin defaults");
+		else if (error)
+			Msg("! Cannot create darwin-user.ltx: %s", error.message().c_str());
+	}
+#endif
 
 	////SECUROM_MARKER_SECURITY_OFF(5)
 }
@@ -356,6 +400,34 @@ void CheckPrivilegySlowdown()
 #endif // DEBUG
 }
 
+#ifdef __APPLE__
+// Windows-1251 to UTF-8 for the Discord strings the game code prepares. The result
+// lives in a static buffer, as in the Windows version.
+LPCSTR xr_ToUTF8(LPCSTR input, int max_length)
+{
+	static xr_string g;
+	CFStringRef source = CFStringCreateWithCString(kCFAllocatorDefault, input, kCFStringEncodingWindowsCyrillic);
+	if (!source)
+	{
+		Msg("[Discord RPC] Failed to convert string!");
+		return input;
+	}
+	char buffer[1024];
+	const Boolean ok = CFStringGetCString(source, buffer, sizeof(buffer), kCFStringEncodingUTF8);
+	CFRelease(source);
+	if (!ok)
+	{
+		Msg("[Discord RPC] Failed to convert string!");
+		return input;
+	}
+	g.assign(buffer, _min((size_t)xr_strlen(buffer), (size_t)max_length));
+	return g.data();
+}
+
+void updateDiscordPresence() {}
+void Init_Discord() {}
+void clearDiscordPresence() {}
+#else
 LPCSTR xr_ToUTF8(LPCSTR input, int max_length)
 {
 	UErrorCode errorCode = U_ZERO_ERROR;
@@ -586,6 +658,8 @@ void clearDiscordPresence()
 		discord_core->ActivityManager().ClearActivity([](discord::Result result) {});
 }
 
+#endif // __APPLE__
+
 void Startup()
 {
 #ifndef DEDICATED_SERVER
@@ -634,6 +708,13 @@ void Startup()
 	ResetStartupMonitor();
 #endif
 
+#ifdef __APPLE__
+    xr_save::dispatch_startup_load([](const std::string& server, const char* client) {
+        // KERNEL:start releases both xr_strdup payloads in CApplication::OnEvent.
+        Engine.Event.Defer("KERNEL:start", u64(xr_strdup(server.c_str())), u64(xr_strdup(client)));
+    });
+#endif
+
 	// ...command line for auto start
 	{
 		LPCSTR pStartup = strstr(Core.Params, "-start ");
@@ -655,8 +736,10 @@ void Startup()
 	g_SpatialSpaceLights = xr_new<ISpatial_DB>();
 
 	// Destroy LOGO
+#ifndef __APPLE__
 	DestroyWindow(logoWindow);
 	logoWindow = NULL;
+#endif
 
 	//Discord Rich Presence - Rezy
 	Init_Discord();
@@ -665,14 +748,20 @@ void Startup()
 	use_reshade = init_reshade();
 	if (use_reshade)
 		Msg("[ReShade]: Loaded compatibility addon");
+#ifndef __APPLE__ // ReShade does not exist on Darwin
 	else
 		Msg("[ReShade]: ReShade not installed or version too old - didn't load compatibility addon");
+#endif
 
 	// Main cycle
 	Msg("* [x-ray]: Starting Main Loop");
 	//Memory.mem_usage();
 
 	Device.Run();
+	{
+		void frametime_flush_at_exit(); // native port: write a capture that was still recording
+		frametime_flush_at_exit();
+	}
 
 	// Discord
 	clearDiscordPresence();
@@ -682,10 +771,11 @@ void Startup()
 		unregister_reshade();
 
 	// Destroy APP
+	// The game persistent's particles unregister from the spatial databases, so it goes first.
+	DEL_INSTANCE(g_pGamePersistent);
 	xr_delete(g_SpatialSpacePhysic);
 	xr_delete(g_SpatialSpace);
 	xr_delete(g_SpatialSpaceLights);
-	DEL_INSTANCE(g_pGamePersistent);
 
 	xr_delete(pApp);
 	pApp = NULL;
@@ -715,6 +805,7 @@ void Startup()
 	destroyEngine();
 }
 
+#ifndef __APPLE__
 static INT_PTR CALLBACK logDlgProc(HWND hw, UINT msg, WPARAM wp, LPARAM lp)
 {
 	switch (msg)
@@ -743,6 +834,8 @@ extern "C"
 	// https://gpuopen.com/amdpowerxpressrequesthighperformance/
 	_declspec(dllexport) DWORD AmdPowerXpressRequestHighPerformance = 0x00000001; // PowerXpress or Hybrid Graphics
 }
+
+#endif // __APPLE__
 
 /*
 void test_rtc ()
@@ -811,6 +904,14 @@ IntroDSHOW_wnd (g_hInstance,g_hPrevInstance,"GameData\\Stalker_Intro.avi",g_nCmd
 g_bIntroFinished = TRUE ;
 }
 */
+#ifdef __APPLE__
+// Windows toggles the screen saver and the accessibility key filters while the game
+// runs. macOS has no equivalent per-process switch; display sleep is held by the
+// window layer while playing.
+struct damn_keys_filter
+{
+};
+#else
 #define dwStickyKeysStructSize sizeof( STICKYKEYS )
 #define dwFilterKeysStructSize sizeof( FILTERKEYS )
 #define dwToggleKeysStructSize sizeof( TOGGLEKEYS )
@@ -918,6 +1019,8 @@ struct damn_keys_filter
 #undef dwFilterKeysStructSize
 #undef dwToggleKeysStructSize
 
+#endif // __APPLE__
+
 #include "xr_ioc_cmd.h"
 
 //typedef void DUMMY_STUFF (const void*,const u32&,void*);
@@ -979,6 +1082,7 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 	Debug._initialize(false);
 #endif // DEDICATED_SERVER
 
+#ifndef __APPLE__
 	if (!IsDebuggerPresent())
 	{
 		HMODULE const kernel32 = LoadLibrary("kernel32.dll");
@@ -1004,12 +1108,44 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 #endif
 		}
 	}
+#endif // __APPLE__
 
 	// foo();
 #ifndef DEDICATED_SERVER
 
 	// Check for another instance
-#ifdef NO_MULTI_INSTANCES
+#ifdef __APPLE__
+	// A lock file in the game folder replaces the named mutex; the lock is held for
+	// the life of the process and released by the system when it exits or crashes.
+	int presence_lock_fd = -1;
+	{
+		string_path lock_path = "";
+		LPCSTR fsltx = strstr(GetCommandLine(), "-fsltx ");
+		if (fsltx)
+		{
+			string_path fsgame_arg = "";
+			sscanf(fsltx + 7, "%[^ ] ", fsgame_arg);
+			xr_strcpy(lock_path, fsgame_arg);
+			char* slash = strrchr(lock_path, '/');
+			if (slash)
+				*slash = '\0';
+			else
+				lock_path[0] = '\0';
+		}
+		if (!lock_path[0])
+			xr_strcpy(lock_path, ".");
+		xr_strcat(lock_path, "/.stalker-anomaly.lock");
+
+		presence_lock_fd = open(lock_path, O_CREAT | O_RDWR, 0644);
+		if (presence_lock_fd < 0)
+			return 2;
+		if (flock(presence_lock_fd, LOCK_EX | LOCK_NB) != 0)
+		{
+			close(presence_lock_fd);
+			return 1;
+		}
+	}
+#elif defined(NO_MULTI_INSTANCES)
 #define STALKER_PRESENCE_MUTEX "Local\\STALKER-COP"
 	char exePath[MAX_PATH] = {};
 	DWORD bytes = GetModuleFileNameA(NULL, exePath, MAX_PATH);
@@ -1047,6 +1183,7 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 #endif // DEDICATED_SERVER
 
 	// Title window
+#ifndef __APPLE__
     logoWindow = CreateDialog(GetModuleHandle(NULL), MAKEINTRESOURCE(IDD_STARTUP), 0, logDlgProc);
    
 	HWND logoPicture = GetDlgItem(logoWindow, IDC_STATIC_LOGO);
@@ -1085,11 +1222,13 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 	
 	UpdateWindow(logoWindow);
 
+#endif // __APPLE__
+
 	// AVI
 	g_bIntroFinished = TRUE;
 
-	g_sLaunchOnExit_app[0] = NULL;
-	g_sLaunchOnExit_params[0] = NULL;
+	g_sLaunchOnExit_app[0] = '\0';
+	g_sLaunchOnExit_params[0] = '\0';
 
 	LPCSTR fsgame_ltx_name = "-fsltx ";
 	string_path fsgame = "";
@@ -1105,11 +1244,16 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 
 	compute_build_id();
 	Core._initialize("xray", NULL, TRUE, fsgame[0] ? fsgame : NULL);
+#ifdef __APPLE__
+    if (xr_set_pipeline_profile) xr_set_pipeline_profile();
+    if (xr_support::session_log_opened) xr_support::session_log_opened(xr_native_path(xrLogger::GetLogPath()));
+#endif
 	renderdoc_initialize();
 
 	InitSettings();
 	Msg(XRAY_MONOLITH_VERSION);
 
+	if (Core.isDebug())
 	{
 		FS_FileSet fset;
 		FS.file_list(fset, "$game_data$", FS_ListFiles, "*");
@@ -1220,6 +1364,9 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 		// check for need to execute something external
 		if (/*xr_strlen(g_sLaunchOnExit_params) && */xr_strlen(g_sLaunchOnExit_app))
 		{
+#ifdef __APPLE__
+			xr_launch_on_exit(g_sLaunchOnExit_app, g_sLaunchOnExit_params, g_sLaunchWorkingFolder);
+#else
 			//CreateProcess need to return results to next two structures
 			STARTUPINFO si;
 			PROCESS_INFORMATION pi;
@@ -1230,9 +1377,12 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 			char const* temp_wf = (xr_strlen(g_sLaunchWorkingFolder) > 0) ? g_sLaunchWorkingFolder : NULL;
 			CreateProcess(g_sLaunchOnExit_app, g_sLaunchOnExit_params, NULL, NULL, FALSE, 0, NULL,
 			              temp_wf, &si, &pi);
+#endif // __APPLE__
 		}
 #ifndef DEDICATED_SERVER
-#ifdef NO_MULTI_INSTANCES
+#ifdef __APPLE__
+		close(presence_lock_fd);
+#elif defined(NO_MULTI_INSTANCES)
 		// Delete application presence mutex
 		CloseHandle(hCheckPresenceMutex);
 #endif
@@ -1243,6 +1393,7 @@ int APIENTRY WinMain_impl(HINSTANCE hInstance,
 	return 0;
 }
 
+#ifndef __APPLE__
 int stack_overflow_exception_filter(int exception_code)
 {
 	if (exception_code == EXCEPTION_STACK_OVERFLOW)
@@ -1257,6 +1408,8 @@ int stack_overflow_exception_filter(int exception_code)
 		return EXCEPTION_CONTINUE_SEARCH;
 }
 
+#endif // __APPLE__
+
 //extern BOOL DllMainOpenAL32(HANDLE module, DWORD reason, LPVOID reserved);
 extern BOOL DllMainXrCore(HANDLE hinstDLL, DWORD ul_reason_for_call, LPVOID lpvReserved);
 extern BOOL DllMainXrPhysics(HANDLE hModule, DWORD ul_reason_for_call, LPVOID lpReserved);
@@ -1268,6 +1421,29 @@ extern BOOL DllMainXrPhysics(HANDLE hModule, DWORD ul_reason_for_call, LPVOID lp
 //extern BOOL DllMainXrRenderR3(HANDLE hModule, DWORD  ul_reason_for_call, LPVOID lpReserved);
 //extern BOOL DllMainXrRenderR4(HANDLE hModule, DWORD  ul_reason_for_call, LPVOID lpReserved);
 
+#ifdef __APPLE__
+// Entry point called by main() in main_darwin.cpp. The platform layer (NSApplication)
+// is started by xr_platform_init() before this runs. Dropped from the Windows
+// WinMain: the LuaJIT low-memory pool (GC64 needs none), per-monitor DPI awareness
+// (the layer works in backing pixels), and the SEH stack-overflow wrapper (a stack
+// overflow ends the process with the system's crash report).
+int xr_native_main(int argc, char** argv)
+{
+	xr_set_command_line(argc, argv);
+
+	DllMainXrCore(NULL, DLL_PROCESS_ATTACH, NULL);
+	DllMainXrPhysics(NULL, DLL_PROCESS_ATTACH, NULL);
+
+	DllMainXrCore(NULL, DLL_THREAD_ATTACH, NULL);
+
+	const int result = WinMain_impl(NULL, NULL, (char*)GetCommandLine(), 0);
+
+	DllMainXrPhysics(NULL, DLL_PROCESS_DETACH, NULL);
+	DllMainXrCore(NULL, DLL_PROCESS_DETACH, NULL);
+
+	return result;
+}
+#else
 int APIENTRY WinMain(HINSTANCE hInstance,
                      HINSTANCE hPrevInstance,
                      char* lpCmdLine,
@@ -1329,6 +1505,8 @@ int APIENTRY WinMain(HINSTANCE hInstance,
 	return (0);
 }
 
+#endif // __APPLE__
+
 LPCSTR _GetFontTexName(LPCSTR section) { return GetFontTextureName(section); }
 
 void _InitializeFont(CGameFont*& F, LPCSTR section, u32 flags)
@@ -1336,13 +1514,13 @@ void _InitializeFont(CGameFont*& F, LPCSTR section, u32 flags)
 	LPCSTR font_tex_name = _GetFontTexName(section);
 	R_ASSERT(font_tex_name);
 
-	LPCSTR sh_name = pSettings->r_string(section, "shader");
+	LPCSTR sh_name = READ_IF_EXISTS(pSettings, r_string, section, "shader", "font");
 	if (!F)
 	{
-		F = xr_new<CGameFont>(sh_name, font_tex_name, flags);
+		F = xr_new<CGameFont>(sh_name, font_tex_name, flags, section);
 	}
 	else
-		F->Initialize(sh_name, font_tex_name);
+		F->Initialize(sh_name, font_tex_name, section);
 
 	if (pSettings->line_exist(section, "size"))
 	{
@@ -1530,11 +1708,19 @@ ENGINE_API int psLoadingScreenEarly = 0;
 extern ENGINE_API BOOL g_bootComplete = FALSE;
 //-AVO
 
+// native port: level-load timings for the frame-time recorder (device.cpp).
+void frametime_note_load_begin();
+void frametime_note_load_end();
+
 void CApplication::LoadBegin()
 {
 	ll_dwReference++;
 	if (1 == ll_dwReference)
 	{
+#ifdef __APPLE__
+		xr_startup_trace("outer loading begin");
+#endif
+		frametime_note_load_begin();
 		g_appLoaded = FALSE;
 
 		//AVO:
@@ -1558,6 +1744,10 @@ void CApplication::LoadEnd()
 	ll_dwReference--;
 	if (0 == ll_dwReference)
 	{
+#ifdef __APPLE__
+		xr_startup_trace("outer loading end (precache/overlay may remain)");
+#endif
+		frametime_note_load_end();
 		Msg("* phase time: %d ms", phase_timer.GetElapsed_ms());
 		Msg("* phase cmem: %lld K", Memory.mem_usage() / 1024);
 		Console->Execute("stat_memory");
@@ -1621,6 +1811,11 @@ void CApplication::LoadStage()
 		max_load_stage = 17;
 	else
 		max_load_stage = 14;
+#ifdef __APPLE__
+	string128 stage;
+	xr_sprintf(stage, "loading draw stage=%d/%d frame=%u", load_stage, max_load_stage, Device.dwFrame);
+	xr_startup_trace(stage);
+#endif
 	LoadDraw();
 }
 
@@ -1878,6 +2073,7 @@ void CApplication::LoadAllArchives()
 	}
 }
 
+#ifndef __APPLE__
 //launcher stuff----------------------------
 extern "C" {
 typedef int __cdecl LauncherFunc(int);
@@ -1908,6 +2104,8 @@ void FreeLauncher()
 		pLauncher = NULL;
 	};
 }
+
+#endif // __APPLE__
 
 int doLauncher()
 {
@@ -1970,7 +2168,7 @@ void doBenchmark(LPCSTR name)
 
 		Engine.External.Initialize();
 
-		xr_strcpy(Console->ConfigFile, "user.ltx");
+		xr_strcpy(Console->ConfigFile, xr_config::default_filename);
 		if (Core.ParamsData.test(ECoreParams::ltx))
 		{
 			string64 c_name;
@@ -2105,3 +2303,49 @@ float f = 1/(exp((float(idx)-kk)*0.5f)+1.0f);
 return color_argb_f (f,1.0f,1.0f,1.0f);
 }
 */
+
+#ifdef __APPLE__
+static xr_vector<xr_string> g_pending_console_commands;
+
+XrDarwinDisplayOptions xr_imgui_display_options()
+{
+	XrDarwinDisplayOptions result;
+	if (!Console)
+		return result;
+	const auto status = [](const char* command) -> std::string
+	{
+		const char* value = Console->GetString(command);
+		return value ? value : "";
+	};
+	result.screen_mode = status("rs_screenmode");
+	result.screen_resolution = status("vid_mode");
+	result.upscale_mode = status("d_upscale_mode");
+	result.temporal_preset = status("d_temporal_preset");
+	float* reactive = result.temporal_reactive;
+	sscanf(status("d_temporal_reactive").c_str(), "(%f, %f, %f, %f)", &reactive[0], &reactive[1], &reactive[2],
+		&reactive[3]);
+	result.mip_bias = float(atof(status("r__tf_mipbias").c_str()));
+	result.vsync = Console->GetBool("rs_v_sync");
+	result.level_loaded = g_pGameLevel != nullptr;
+	const xr_token* token = Console->GetXRToken("vid_mode");
+	for (; token && token->name; ++token)
+		result.screen_resolutions.emplace_back(token->name);
+	return result;
+}
+
+void xr_console_execute(const char* command)
+{
+	if (command && command[0])
+		g_pending_console_commands.emplace_back(command);
+}
+
+void xr_console_flush_pending()
+{
+	if (g_pending_console_commands.empty() || !Console)
+		return;
+	xr_vector<xr_string> commands;
+	commands.swap(g_pending_console_commands);
+	for (const xr_string& command : commands)
+		Console->Execute(command.c_str());
+}
+#endif

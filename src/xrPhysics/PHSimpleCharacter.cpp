@@ -4,7 +4,7 @@
 #include "ExtendedGeom.h"
 #include "../xrEngine/cl_intersect.h"
 #include "../xrEngine/xr_object_list.h"
-#include "tri-colliderKNoOPC\__aabb_tri.h"
+#include "tri-colliderKNoOPC/__aabb_tri.h"
 #include "PHSimpleCharacter.h"
 #include "PHContactBodyEffector.h"
 //#include "ui/uistatic.h"

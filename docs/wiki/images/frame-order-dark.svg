@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 880" width="840" height="880" role="img" aria-label="MetalFX Temporal 12-phase frame order: SceneWorld, WorldHoldouts and TemporalPrepare run at scene size; TemporalUpscale reconstructs at output size; OutputAuxiliaries, TemporalSharpen, WorldComposite, WorldMotionBlur and LateOptics run at output size; PostPyramids splits into scene-sized blur and output-sized bloom/HDR pyramids; PresentationEffects and UIAndPresent draw at output size before DXMT presents to CAMetalLayer.">
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#8c9ae6"/></marker></defs>
+
+<rect x="8" y="12" width="824" height="114" rx="10" fill="#222b33"/>
+<text x="44" y="69" transform="rotate(-90 44 69)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">SCENE</text>
+
+<rect x="84" y="30" width="218" height="76" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="193" y="53" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">1. SceneWorld</text>
+<text x="193" y="72" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">G-buffer, lighting, AO/IL, sky,</text>
+<text x="193" y="88" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">combine_1, SSR, water, rain</text>
+<polyline points="302,68 339,68" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="339" y="30" width="218" height="76" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="448" y="53" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">2. WorldHoldouts</text>
+<text x="448" y="72" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">Transparents, particles, volumetrics,</text>
+<text x="448" y="88" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">sunshafts, reactive mask, fog/distort holdouts</text>
+<polyline points="557,68 594,68" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="594" y="30" width="218" height="76" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="703" y="53" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">3. TemporalPrepare</text>
+<text x="703" y="72" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">D32F depth, unjittered</text>
+<text x="703" y="88" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">current-to-prev UV motion</text>
+
+<polyline points="703,106 703,154" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="84" y="154" width="728" height="56" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="448" y="177" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">4. TemporalUpscale (MetalFX Temporal)</text>
+<text x="448" y="196" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Scene → Output · Reconstructs OutputSceneColor at output size (optional reactive mask)</text>
+
+<rect x="8" y="238" width="824" height="214" rx="10" fill="#222b33"/>
+<text x="44" y="345" transform="rotate(-90 44 345)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">OUTPUT</text>
+<polyline points="193,210 193,258" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="84" y="258" width="218" height="68" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="193" y="280" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">5. OutputAuxiliaries</text>
+<text x="193" y="298" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">Resample depth, motion,</text>
+<text x="193" y="313" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">position, heat and flags</text>
+<polyline points="302,292 339,292" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="339" y="258" width="218" height="68" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="448" y="280" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">6. TemporalSharpen</text>
+<text x="448" y="298" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">Optional RCAS pass</text>
+<text x="448" y="313" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">(d_temporal_sharpness)</text>
+<polyline points="557,292 594,292" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="594" y="258" width="218" height="68" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="703" y="280" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">7. WorldComposite</text>
+<text x="703" y="298" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">Depth-aware SSFX fog</text>
+<text x="703" y="313" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">holdout composite</text>
+
+<polyline points="703,326 703,345 193,345 193,364" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="84" y="364" width="218" height="68" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="193" y="386" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">8. WorldMotionBlur</text>
+<text x="193" y="404" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">WorldMotion +</text>
+<text x="193" y="419" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">SSFX motion blur</text>
+<polyline points="302,398 339,398" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="339" y="364" width="473" height="68" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="575.5" y="386" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">9. LateOptics</text>
+<text x="575.5" y="404" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">Distortion composite, 3DSS/PiP/fake scopes, PDA,</text>
+<text x="575.5" y="419" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">afterupscaling HUD, ScopeExclusion mask</text>
+
+<rect x="8" y="480" width="824" height="94" rx="10" fill="#222b33"/>
+<text x="44" y="527" transform="rotate(-90 44 527)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">PYRAMIDS</text>
+
+<polyline points="575.5,432 575.5,466 256,466 256,498" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="575.5,432 575.5,466 640,466 640,498" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="84" y="498" width="344" height="58" rx="7" fill="#2b3742" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="256" y="521" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">10a. PostPyramids · Scene size</text>
+<text x="256" y="540" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">phase_blur (DOF/NVG/heat) &amp; SSFX bloom</text>
+
+<rect x="468" y="498" width="344" height="58" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="640" y="521" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">10b. PostPyramids · Output size</text>
+<text x="640" y="540" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" fill="#afbdc7">Fallback bloom &amp; HDR10 bloom/flare pyramids</text>
+
+<rect x="8" y="602" width="824" height="266" rx="10" fill="#222b33"/>
+<text x="44" y="735" transform="rotate(-90 44 735)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">PRESENT</text>
+
+<polyline points="256,556 256,620" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<polyline points="640,556 640,620" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="84" y="620" width="728" height="64" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="448" y="642" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">11. PresentationEffects (Output size)</text>
+<text x="448" y="659" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">DOF &amp; heat vision (ScopeExclusion), LUT, gas mask, NVG &amp; bloom mask;</text>
+<text x="448" y="674" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">combine_2 grading → FinalSceneColor, HDR10 composites, flares, phase_pp</text>
+<polyline points="448,684 448,712" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="84" y="712" width="728" height="52" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="448" y="734" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="600" fill="#e5ebef">12. UIAndPresent (Output size)</text>
+<text x="448" y="752" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11.5" fill="#afbdc7">Flat HUD, menus and UI into backbuffer; optional Framegen snapshots before/after UI</text>
+<polyline points="448,764 448,792" fill="none" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+
+<rect x="84" y="792" width="728" height="56" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="448" y="815" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">DXMT presenter → CAMetalLayer</text>
+<text x="448" y="834" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Gamma ramp, sRGB or PQ, HDR metadata, EDR; optional Framegen cadence</text>
+</svg>

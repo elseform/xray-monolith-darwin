@@ -144,6 +144,7 @@ namespace PS
 		void __stdcall  	OnActionsClick		(ButtonValue* sender, bool& bDataModified, bool& bSafe);
         bool __stdcall  	OnAfterActionNameEdit(PropValue* sender, shared_str& edit_val);
 		void				FillProp		   	(LPCSTR pref, ::PropItemVec& items, ::ListItem* owner);
+		void				OnDrawUI();
 		void				Copy				(const CPEDef& src);
 		BOOL				Equal				(const CPEDef* pe);
 		void 				Render				(const Fmatrix& parent);

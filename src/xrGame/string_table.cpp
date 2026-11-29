@@ -7,9 +7,14 @@
 #include "MainMenu.h"
 #include "UIGameCustom.h"
 #include <regex>
+#ifdef __APPLE__
+#include <cctype>
+#include <cstring>
+#endif
 
 STRING_TABLE_DATA* CStringTable::pData = NULL;
 BOOL CStringTable::m_bWriteErrorsToLog = FALSE;
+bool CStringTable::m_languageUIReloadPending = false;
 
 CStringTable::CStringTable()
 {
@@ -34,6 +39,39 @@ STRING_TABLE_DATA* CStringTable::getPData()
 }
 
 extern void refresh_npc_names();
+
+#ifdef __APPLE__
+namespace
+{
+bool contains_ascii_icase(LPCSTR haystack, LPCSTR needle)
+{
+	if (!haystack || !needle || !*needle)
+		return false;
+	const size_t nlen = std::strlen(needle);
+	for (LPCSTR p = haystack; *p; ++p)
+	{
+		size_t i = 0;
+		while (i < nlen && p[i] &&
+			std::tolower(static_cast<unsigned char>(p[i])) ==
+				std::tolower(static_cast<unsigned char>(needle[i])))
+			++i;
+		if (i == nlen)
+			return true;
+	}
+	return false;
+}
+
+void replace_darwin_windows_string(STRING_TABLE_MAP& table, LPCSTR target_id, LPCSTR replacement_id)
+{
+	auto target = table.find(target_id);
+	auto replacement = table.find(replacement_id);
+	if (target == table.end() || replacement == table.end())
+		return;
+	if (contains_ascii_icase(target->second.c_str(), "windows"))
+		target->second = replacement->second;
+}
+}
+#endif
 
 // demonized: use english text if locale text string is missing
 BOOL use_english_text_for_missing_translations = TRUE;
@@ -84,6 +122,10 @@ void CStringTable::Init()
 #ifdef DEBUG
 	Msg("StringTable: loaded %d files", fset.size());
 #endif // #ifdef DEBUG
+#ifdef __APPLE__
+	replace_darwin_windows_string(pData->m_StringTable, "ui_mm_quit2windows", "ui_darwin_exit_game");
+	replace_darwin_windows_string(pData->m_StringTable, "ui_mm_quit_windows_message", "ui_darwin_exit_game_message");
+#endif
 	//---
 	ReparseKeyBindings();
 
@@ -154,6 +196,17 @@ void CStringTable::ReloadLanguage()
 	//reload language
 	Destroy();
 	Init();
+
+	// Options callbacks still reference the current menu and HUD after this call.
+	// Recreate their UI only after the callback has returned to frame processing.
+	m_languageUIReloadPending = true;
+}
+
+void CStringTable::UpdateLanguageUI()
+{
+	if (!m_languageUIReloadPending)
+		return;
+	m_languageUIReloadPending = false;
 
 	//reload language in menu
 	if (MainMenu()->IsActive())

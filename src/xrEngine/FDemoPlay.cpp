@@ -5,6 +5,7 @@
 #include "stdafx.h"
 #include "igame_level.h"
 #include "fdemoplay.h"
+#include "fDemoRecord.h"
 #include "xr_ioconsole.h"
 #include "motion.h"
 #include "Render.h"
@@ -65,6 +66,9 @@ CDemoPlay::CDemoPlay(const char* name, float ms, u32 cycles, float life_time) : 
 		FS.r_close(fs);
 		Log("~ Total key-frames: ", m_count);
 	}
+	DemoSidecar side;
+	if (demo_read_sidecar(name, side) && side.has_seconds)
+		fSpeed = side.seconds;
 	stat_started = FALSE;
 	Device.PreCache(50, true, false);
 }
@@ -94,6 +98,9 @@ void CDemoPlay::stat_Start()
 }
 
 extern string512 g_sBenchmarkName;
+#ifdef __APPLE__
+void darwin_benchmark_finish();
+#endif
 
 void CDemoPlay::stat_Stop()
 {
@@ -184,6 +191,9 @@ void CDemoPlay::stat_Stop()
 			res.w_float("per_frame_stats", id, 1.f / stat_table[it]);
 		}
 
+#ifdef __APPLE__
+		darwin_benchmark_finish(); // native port: the CSV covers playback only
+#endif
 		Console->Execute("quit");
 	}
 }

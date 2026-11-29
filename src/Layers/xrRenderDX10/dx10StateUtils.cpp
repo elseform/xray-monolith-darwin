@@ -171,72 +171,103 @@ namespace dx10StateUtils
 		}
 	}
 
+	namespace
+	{
+		constexpr D3D_RASTERIZER_DESC kDefaultRasterizerDesc = {
+			.FillMode = D3D_FILL_SOLID,
+			.CullMode = D3D_CULL_BACK,
+			.FrontCounterClockwise = FALSE,
+			.DepthBias = 0,
+			.DepthBiasClamp = 0.0f,
+			.SlopeScaledDepthBias = 0.0f,
+			.DepthClipEnable = TRUE,
+			.ScissorEnable = FALSE,
+			.MultisampleEnable = FALSE,
+			.AntialiasedLineEnable = FALSE
+		};
+
+		constexpr D3D_DEPTH_STENCIL_DESC kDefaultDepthStencilDesc = {
+			.DepthEnable = TRUE,
+			.DepthWriteMask = D3D_DEPTH_WRITE_MASK_ALL,
+			.DepthFunc = D3D_COMPARISON_LESS,
+			.StencilEnable = TRUE,
+			.StencilReadMask = 0xFF,
+			.StencilWriteMask = 0xFF,
+			.FrontFace = {
+				.StencilFailOp = D3D_STENCIL_OP_KEEP,
+				.StencilDepthFailOp = D3D_STENCIL_OP_KEEP,
+				.StencilPassOp = D3D_STENCIL_OP_KEEP,
+				.StencilFunc = D3D_COMPARISON_ALWAYS
+			},
+			.BackFace = {
+				.StencilFailOp = D3D_STENCIL_OP_KEEP,
+				.StencilDepthFailOp = D3D_STENCIL_OP_KEEP,
+				.StencilPassOp = D3D_STENCIL_OP_KEEP,
+				.StencilFunc = D3D_COMPARISON_ALWAYS
+			}
+		};
+
+#ifdef USE_DX11
+		constexpr D3D11_RENDER_TARGET_BLEND_DESC kDefaultRTBlendDesc = {
+			.BlendEnable = FALSE,
+			.SrcBlend = D3D_BLEND_ONE,
+			.DestBlend = D3D_BLEND_ZERO,
+			.BlendOp = D3D_BLEND_OP_ADD,
+			.SrcBlendAlpha = D3D_BLEND_ONE,
+			.DestBlendAlpha = D3D_BLEND_ZERO,
+			.BlendOpAlpha = D3D_BLEND_OP_ADD,
+			.RenderTargetWriteMask = D3D_COLOR_WRITE_ENABLE_ALL
+		};
+
+		constexpr D3D_BLEND_DESC kDefaultBlendDesc = {
+			.AlphaToCoverageEnable = FALSE,
+			.IndependentBlendEnable = FALSE,
+			.RenderTarget = {
+				kDefaultRTBlendDesc, kDefaultRTBlendDesc, kDefaultRTBlendDesc, kDefaultRTBlendDesc,
+				kDefaultRTBlendDesc, kDefaultRTBlendDesc, kDefaultRTBlendDesc, kDefaultRTBlendDesc
+			}
+		};
+#endif
+
+		constexpr D3D_SAMPLER_DESC kDefaultSamplerDesc = {
+			.Filter = D3D_FILTER_MIN_MAG_MIP_LINEAR,
+			.AddressU = D3D_TEXTURE_ADDRESS_CLAMP,
+			.AddressV = D3D_TEXTURE_ADDRESS_CLAMP,
+			.AddressW = D3D_TEXTURE_ADDRESS_CLAMP,
+			.MipLODBias = 0.0f,
+			.MaxAnisotropy = 1,
+			.ComparisonFunc = D3D_COMPARISON_NEVER,
+			.BorderColor = { 1.0f, 1.0f, 1.0f, 1.0f },
+			.MinLOD = -FLT_MAX,
+			.MaxLOD = FLT_MAX
+		};
+	}
+
 	void ResetDescription(D3D_RASTERIZER_DESC& desc)
 	{
-		ZeroMemory(&desc, sizeof(desc));
-		desc.FillMode = D3D_FILL_SOLID;
-		desc.CullMode = D3D_CULL_BACK;
-		desc.FrontCounterClockwise = FALSE;
-		desc.DepthBias = 0;
-		desc.DepthBiasClamp = 0.0f;
-		desc.SlopeScaledDepthBias = 0.0f;
-		desc.DepthClipEnable = TRUE;
-		desc.ScissorEnable = FALSE;
+		desc = kDefaultRasterizerDesc;
+#ifndef _EDITOR
 		if (RImplementation.o.dx10_msaa)
 			desc.MultisampleEnable = TRUE;
-		else
-			desc.MultisampleEnable = FALSE;
-		desc.AntialiasedLineEnable = FALSE;
+#endif
 	}
 
 	void ResetDescription(D3D_DEPTH_STENCIL_DESC& desc)
 	{
-		ZeroMemory(&desc, sizeof(desc));
-		desc.DepthEnable = TRUE;
-		desc.DepthWriteMask = D3D_DEPTH_WRITE_MASK_ALL;
-		desc.DepthFunc = D3D_COMPARISON_LESS;
-		desc.StencilEnable = TRUE;
-		if (!RImplementation.o.dx10_msaa)
-		{
-			desc.StencilReadMask = 0xFF;
-			desc.StencilWriteMask = 0xFF;
-		}
-		else
+		desc = kDefaultDepthStencilDesc;
+#ifndef _EDITOR
+		if (RImplementation.o.dx10_msaa)
 		{
 			desc.StencilReadMask = 0x7F;
 			desc.StencilWriteMask = 0x7F;
 		}
-
-		desc.FrontFace.StencilFailOp = D3D_STENCIL_OP_KEEP;
-		desc.FrontFace.StencilDepthFailOp = D3D_STENCIL_OP_KEEP;
-		desc.FrontFace.StencilPassOp = D3D_STENCIL_OP_KEEP;
-		desc.FrontFace.StencilFunc = D3D_COMPARISON_ALWAYS;
-
-		desc.BackFace.StencilFailOp = D3D_STENCIL_OP_KEEP;
-		desc.BackFace.StencilDepthFailOp = D3D_STENCIL_OP_KEEP;
-		desc.BackFace.StencilPassOp = D3D_STENCIL_OP_KEEP;
-		desc.BackFace.StencilFunc = D3D_COMPARISON_ALWAYS;
+#endif
 	}
 
 #ifdef USE_DX11
 	void ResetDescription(D3D_BLEND_DESC& desc)
 	{
-		ZeroMemory(&desc, sizeof(desc));
-
-		desc.AlphaToCoverageEnable = FALSE;
-		desc.IndependentBlendEnable = FALSE;
-
-		for (int i = 0; i < 8; ++i)
-		{
-			desc.RenderTarget[i].SrcBlend = D3D_BLEND_ONE;
-			desc.RenderTarget[i].DestBlend = D3D_BLEND_ZERO;
-			desc.RenderTarget[i].BlendOp = D3D_BLEND_OP_ADD;
-			desc.RenderTarget[i].SrcBlendAlpha = D3D_BLEND_ONE;
-			desc.RenderTarget[i].DestBlendAlpha = D3D_BLEND_ZERO;
-			desc.RenderTarget[i].BlendOpAlpha = D3D_BLEND_OP_ADD;
-			desc.RenderTarget[i].BlendEnable = FALSE;
-			desc.RenderTarget[i].RenderTargetWriteMask = D3D_COLOR_WRITE_ENABLE_ALL;
-		}
+		desc = kDefaultBlendDesc;
 	}
 #else
 	void ResetDescription(D3D_BLEND_DESC& desc)
@@ -261,21 +292,7 @@ namespace dx10StateUtils
 
 	void ResetDescription(D3D_SAMPLER_DESC& desc)
 	{
-		ZeroMemory(&desc, sizeof(desc));
-
-		desc.Filter = D3D_FILTER_MIN_MAG_MIP_LINEAR;
-		desc.AddressU = D3D_TEXTURE_ADDRESS_CLAMP;
-		desc.AddressV = D3D_TEXTURE_ADDRESS_CLAMP;
-		desc.AddressW = D3D_TEXTURE_ADDRESS_CLAMP;
-		desc.MipLODBias = 0;
-		desc.MaxAnisotropy = 1;
-		desc.ComparisonFunc = D3D_COMPARISON_NEVER;
-		desc.BorderColor[0] = 1.0f;
-		desc.BorderColor[1] = 1.0f;
-		desc.BorderColor[2] = 1.0f;
-		desc.BorderColor[3] = 1.0f;
-		desc.MinLOD = -FLT_MAX;
-		desc.MaxLOD = FLT_MAX;
+		desc = kDefaultSamplerDesc;
 	}
 
 	bool operator==(const D3D_RASTERIZER_DESC& desc1, const D3D_RASTERIZER_DESC& desc2)

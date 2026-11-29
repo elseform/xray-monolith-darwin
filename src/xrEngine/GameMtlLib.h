@@ -31,6 +31,7 @@
 //----------------------------------------------------
 
 #define GAMEMTL_SUBITEM_COUNT 20
+#define GAMEMTL_STEPSOUND_SUBITEM_COUNT 24
 
 #define GAMEMTL_NONE_ID u32(-1)
 #define GAMEMTL_NONE_IDX u16(-1)
@@ -58,11 +59,10 @@
 #endif
 #endif
 
-#ifdef GM_NON_GAME
+#if defined(GM_NON_GAME) && !defined(_EDITOR)
 #define SoundVec shared_str
 #define PSVec shared_str
 #define ShaderVec shared_str
-// #define ShaderVec shared_str
 #else
 DEFINE_VECTOR(ref_sound, SoundVec, SoundIt);
 DEFINE_VECTOR(shared_str, PSVec, PSIt);
@@ -74,6 +74,8 @@ DEFINE_VECTOR(shared_str, PSVec, PSIt);
 struct MTL_EXPORT_API SGameMtl
 {
 	friend class CGameMtlLibrary;
+	friend class XrGameMaterialLibraryEditors;
+	friend class SGameMtlEditor;
 protected:
 	int ID; // auto number
 public:
@@ -158,17 +160,30 @@ public:
 
 DEFINE_VECTOR(SGameMtl*, GameMtlVec, GameMtlIt);
 
+class XrGameMaterialLibraryEditors;
+class SGameMtlPairEditor;
+class SGameMtlEditor;
+
 struct MTL_EXPORT_API SGameMtlPair
 {
 	friend class CGameMtlLibrary;
+	friend class XrGameMaterialLibraryEditors;
+	friend class SGameMtlPairEditor;
 	CGameMtlLibrary* m_Owner;
-private:
+protected:
 	int mtl0;
 	int mtl1;
-protected:
 	int ID; // auto number
 	int ID_parent;
 public:
+	struct EditorProperties
+	{
+		shared_str BreakingSounds;
+		shared_str StepSounds;
+		shared_str CollideSounds;
+		shared_str CollideParticles;
+		shared_str CollideMarks;
+	};
 	enum
 	{
 		// flFlotation = (1<<0),
@@ -198,18 +213,15 @@ public:
 	void CreateMarksImpl(IWallMarkArray* marks, LPCSTR str);
 
 
-#ifdef GM_NON_GAME
+#if defined(GM_NON_GAME) && !defined(_EDITOR)
 #define ShaderVec shared_str
     ShaderVec CollideMarks;
 #else // GM_NON_GAME
 	FactoryPtr<IWallMarkArray> m_pCollideMarks;
 #endif // GM_NON_GAME
+	// Keep the runtime prefix identical in game and editor translation units.
+	EditorProperties* EditorProp = nullptr;
 #ifdef _EDITOR
-    PropValue* propBreakingSounds;
-    PropValue* propStepSounds;
-    PropValue* propCollideSounds;
-    PropValue* propCollideParticles;
-    PropValue* propCollideMarks;
     void __stdcall OnFlagChange (PropValue* sender);
     void __stdcall OnParentClick (ButtonValue* sender, bool& bModif, bool& bSafe);
     void __stdcall OnCommandClick(ButtonValue* sender, bool& bModif, bool& bSafe);
@@ -258,6 +270,7 @@ DEFINE_VECTOR(SGameMtlPair*, GameMtlPairVec, GameMtlPairIt);
 
 class MTL_EXPORT_API CGameMtlLibrary
 {
+protected:
 	int material_index;
 	int material_pair_index;
 	BENCH_SEC_SCRAMBLEMEMBER1
@@ -265,13 +278,16 @@ class MTL_EXPORT_API CGameMtlLibrary
 	GameMtlVec materials;
 	GameMtlPairVec material_pairs;
 
-#ifndef _EDITOR
-	// game part
+	// Retain the runtime members in editors: xrEngine also uses this type.
 	u32 material_count;
 	GameMtlPairVec material_pairs_rt;
-#endif
 public:
 	CGameMtlLibrary();
+#ifdef _EDITOR
+	// Do not bind PGMLib to the game singleton when constructing an editor library.
+	struct EditorTag {};
+	explicit CGameMtlLibrary(EditorTag);
+#endif
 
 	~CGameMtlLibrary()
 	{

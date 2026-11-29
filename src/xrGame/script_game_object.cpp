@@ -704,20 +704,9 @@ void CScriptGameObject::set_bone_visible(u16 bone_id, bool bVisibility, bool bRe
 
 	if (bVisibility != !!k->LL_GetBoneVisible(bone_id))
 	{
+		// Visibility is cosmetic (e.g. harvested mutant parts). Rebuilding the
+		// shell here resets a settled ragdoll and can launch it out of the ground.
 		k->LL_SetBoneVisible(bone_id, bVisibility, bRecursive);
-
-		CPhysicsShellHolder* holder = object().cast_physics_shell_holder();
-		if (!holder) return;
-
-		CCharacterPhysicsSupport* phys = holder->character_physics_support();
-
-		if (phys)
-			phys->RecreateSkeleton();
-		else if (holder->m_pPhysicsShell && holder->m_pPhysicsShell->isActive())
-		{
-			holder->deactivate_physics_shell();
-			holder->activate_physic_shell();
-		}
 	}
 }
 

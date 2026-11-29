@@ -14,7 +14,7 @@ namespace dx10TextureUtils
 		{D3DFMT_UNKNOWN, DXGI_FORMAT_UNKNOWN},
 		//D3DFMT_R8G8B8 Not available 
 		{D3DFMT_A8R8G8B8, DXGI_FORMAT_R8G8B8A8_UNORM}, // Not available 
-		//D3DFMT_X8R8G8B8 Not available 
+		{D3DFMT_X8R8G8B8, DXGI_FORMAT_R8G8B8A8_UNORM}, 
 		//	TODO: DX10: Remove. Need only for nullrt
 		//{ D3DFMT_R5G6B5,		DXGI_FORMAT_B5G6R5_UNORM },		// Not available 
 		{D3DFMT_R5G6B5, DXGI_FORMAT_R8G8B8A8_UNORM}, // Not available 
@@ -35,7 +35,7 @@ namespace dx10TextureUtils
 		//D3DFMT_P8 Not available 
 		{D3DFMT_L8, DXGI_FORMAT_R8_UNORM},
 		// Note: Use .r swizzle in shader to duplicate red to other components to get D3D9 behavior. 
-		//D3DFMT_A8L8 Not available 
+		{D3DFMT_A8L8, DXGI_FORMAT_R8G8_UNORM}, // two-channel 8-bit R4 temporal flags
 		//D3DFMT_A4L4 Not available 
 		{D3DFMT_V8U8, DXGI_FORMAT_R8G8_SNORM},
 		//D3DFMT_L6V5U5 Not available 

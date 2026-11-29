@@ -5,6 +5,8 @@
 #include "stdafx.h"
 #pragma hdrstop
 
+#include "../../xrEngine/Engine.h"
+
 #ifndef _EDITOR
 #	include "../../xrEngine/render.h"
 #endif // #ifndef _EDITOR

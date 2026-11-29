@@ -48,6 +48,7 @@ enum EPropType
 struct xr_token;
 class PropValue;
 class PropItem;
+class TProperties;
 DEFINE_VECTOR(PropItem*, PropItemVec, PropItemIt);
 
 //------------------------------------------------------------------------------
@@ -107,8 +108,8 @@ public:
 public:
 	CustomValue(T* val)
 	{
-		OnBeforeEditEvent = 0;
-		OnAfterEditEvent = 0;
+		OnBeforeEditEvent.clear();
+		OnAfterEditEvent.clear();
 		set_value(value, val);
 		set_value(init_value, *val);
 	};
@@ -356,7 +357,7 @@ public:
 	ButtonValue(const shared_str& val, u32 flags)
 	{
 		m_Flags.assign(flags);
-		OnBtnClickEvent = 0;
+		OnBtnClickEvent.clear();
 		btn_num = -1;
 		xr_string v;
 		int cnt = _GetItemCount(val.c_str());
@@ -463,8 +464,8 @@ public:
 public:
 	CTextValue(LPSTR val, int _lim): value(val), init_value(val), lim(_lim)
 	{
-		OnBeforeEditEvent = 0;
-		OnAfterEditEvent = 0;
+		OnBeforeEditEvent.clear();
+		OnAfterEditEvent.clear();
 	};
 
 	virtual xr_string GetDrawText(TOnDrawTextEvent OnDrawText)
@@ -572,8 +573,8 @@ public:
 public:
 	NumericValue(T* val): CustomValue<T>(val)
 	{
-		value = val;
-		init_value = *value;
+		this->value = val;
+		this->init_value = *this->value;
 		dec = 0;
 	};
 
@@ -596,7 +597,7 @@ public:
 	{
 		xr_string draw_val;
 		if (!OnDrawText.empty()) OnDrawText(this, draw_val);
-		else draw_sprintf(draw_val, *value, dec);
+		else draw_sprintf(draw_val, *this->value, dec);
 		return draw_val;
 	}
 };
@@ -734,10 +735,6 @@ typedef FlagValue<Flags8> Flag8Value;
 typedef FlagValue<Flags16> Flag16Value;
 typedef FlagValue<Flags32> Flag32Value;
 //------------------------------------------------------------------------------
-template <class T>
-bool operator ==(_flags<T> const& A, _flags<T> const& B) { return A.flags == B.flags; }
-
-//------------------------------------------------------------------------------
 
 class TokenValueCustom
 {
@@ -822,7 +819,7 @@ public:
 	{
 		u32 draw_val = GetValue();
 		for (u32 i = 0; i < cnt; i++) if (items[i].ID == draw_val) return items[i].str;
-		return 0;
+		return xr_string();
 	}
 };
 

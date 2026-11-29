@@ -5,8 +5,6 @@
 
 #if defined(USE_DX11)
 #include <backends/imgui_impl_dx11.h>
-#elif defined(USE_DX10)
-#include <backends/imgui_impl_dx10.h>
 #else
 #include <backends/imgui_impl_dx9.h>
 #endif
@@ -18,7 +16,7 @@ void dxImGuiRender::Copy(IImGuiRender& _in)
 
 void dxImGuiRender::SetState(ImDrawData* data)
 {
-#if defined(USE_DX11) || defined(USE_DX10)
+#if defined(USE_DX11)
     D3D_VIEWPORT VP = { 0, 0, data->DisplaySize.x, data->DisplaySize.y, 0, 1.f };
 #if defined(USE_DX11)
     HW.pContext->RSSetViewports(1, &VP);
@@ -57,8 +55,6 @@ void dxImGuiRender::Frame()
 {
 #if defined(USE_DX11)
     ImGui_ImplDX11_NewFrame();
-#elif defined(USE_DX10)
-    ImGui_ImplDX10_NewFrame();
 #else
     ImGui_ImplDX9_NewFrame();
 #endif
@@ -68,8 +64,6 @@ void dxImGuiRender::Render(ImDrawData* data)
 {
 #if defined(USE_DX11)
     ImGui_ImplDX11_RenderDrawData(data);
-#elif defined(USE_DX10)
-    ImGui_ImplDX10_RenderDrawData(data);
 #else
     ImGui_ImplDX9_RenderDrawData(data);
 #endif
@@ -91,8 +85,6 @@ void dxImGuiRender::OnDeviceCreate(ImGuiContext* context)
 
 #if defined(USE_DX11)
     ImGui_ImplDX11_Init(HW.pDevice, HW.pContext);
-#elif defined(USE_DX10)
-    ImGui_ImplDX10_Init(HW.pDevice);
 #else
     ImGui_ImplDX9_Init(HW.pDevice);
 #endif
@@ -101,8 +93,6 @@ void dxImGuiRender::OnDeviceDestroy()
 {
 #if defined(USE_DX11)
     ImGui_ImplDX11_Shutdown();
-#elif defined(USE_DX10)
-    ImGui_ImplDX10_Shutdown();
 #else
     ImGui_ImplDX9_Shutdown();
 #endif
@@ -112,8 +102,6 @@ void dxImGuiRender::OnDeviceResetBegin()
 {
 #if defined(USE_DX11)
     ImGui_ImplDX11_InvalidateDeviceObjects();
-#elif defined(USE_DX10)
-    ImGui_ImplDX10_InvalidateDeviceObjects();
 #else
     ImGui_ImplDX9_InvalidateDeviceObjects();
 #endif
@@ -123,8 +111,6 @@ void dxImGuiRender::OnDeviceResetEnd()
 {
 #if defined(USE_DX11)
     ImGui_ImplDX11_CreateDeviceObjects();
-#elif defined(USE_DX10)
-    ImGui_ImplDX10_CreateDeviceObjects();
 #else
     ImGui_ImplDX9_CreateDeviceObjects();
 #endif

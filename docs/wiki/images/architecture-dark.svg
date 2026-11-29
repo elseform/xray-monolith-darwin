@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 756" width="760" height="756" role="img" aria-label="xray-monolith parts Darwin keeps, and the Windows parts it replaces with macOS ones">
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="#8c9ae6"/></marker></defs>
+<text x="221.0" y="26" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">xray-monolith on Windows</text>
+<text x="567.0" y="26" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Darwin on macOS</text>
+<rect x="96" y="42" width="16" height="12" rx="3" fill="#2b3742" stroke="#3c4b57"/>
+<text x="118" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Kept from xray-monolith</text>
+<rect x="306" y="42" width="16" height="12" rx="3" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="328" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Windows part, replaced</text>
+<rect x="516" y="42" width="16" height="12" rx="3" fill="#2f3753" stroke="#5567ba"/>
+<text x="538" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Darwin replacement or addition</text>
+<rect x="8" y="394" width="744" height="350" rx="10" fill="#222b33"/><text x="50" y="569.0" transform="rotate(-90 50 569.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">RENDER</text>
+<rect x="8" y="316" width="744" height="70" rx="10" fill="#222b33"/><text x="50" y="351.0" transform="rotate(-90 50 351.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">INPUT</text>
+<rect x="8" y="70" width="744" height="238" rx="10" fill="#222b33"/><text x="50" y="189.0" transform="rotate(-90 50 189.0)" text-anchor="middle" dominant-baseline="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1.5" fill="#8c9ae6">CORE</text>
+<rect x="96" y="82" width="250" height="46" rx="7" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="221.0" y="101.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#8d9ba6">LuaJIT 2.0.4 fork</text>
+<text x="221.0" y="118.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#8d9ba6">x64</text>
+<line x1="352" y1="105.0" x2="384" y2="105.0" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="390" y="82" width="354" height="46" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="567.0" y="101.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">LuaJIT 2.1</text>
+<text x="567.0" y="118.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">ARM64 JIT · GC64</text>
+<rect x="96" y="138" width="250" height="46" rx="7" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="221.0" y="157.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#8d9ba6">Win32 API · Microsoft PPL</text>
+<text x="221.0" y="174.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#8d9ba6">MSVC · x64</text>
+<line x1="352" y1="161.0" x2="384" y2="161.0" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="390" y="138" width="354" height="46" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="567.0" y="157.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">POSIX platform layer · oneTBB</text>
+<text x="567.0" y="174.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Apple Clang · ARM64</text>
+<rect x="96" y="194" width="250" height="46" rx="7" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="221.0" y="213.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#8d9ba6">SSE math, inline assembly</text>
+<text x="221.0" y="230.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#8d9ba6">Collision, skinning, particles</text>
+<line x1="352" y1="217.0" x2="384" y2="217.0" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="390" y="194" width="354" height="46" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="567.0" y="213.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">NEON kernels</text>
+<text x="567.0" y="230.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Same math, four lanes per instruction</text>
+<rect x="96" y="250" width="250" height="46" rx="7" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="221.0" y="269.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#8d9ba6">MO2 virtual file system</text>
+<text x="221.0" y="286.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#8d9ba6">Outside the game process</text>
+<line x1="352" y1="273.0" x2="384" y2="273.0" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="390" y="250" width="354" height="46" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="567.0" y="269.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Mod overlay in the engine</text>
+<text x="567.0" y="286.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Reads the MO2 profile itself</text>
+<rect x="96" y="328" width="250" height="46" rx="7" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="221.0" y="356.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#8d9ba6">Win32 window · DirectInput</text>
+<line x1="352" y1="351.0" x2="384" y2="351.0" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="390" y="328" width="354" height="46" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="567.0" y="347.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">AppKit window · GCMouse</text>
+<text x="567.0" y="364.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Raw mouse, Mac key names</text>
+<rect x="96.0" y="406" width="648.0" height="46" rx="7" fill="#2b3742" stroke="#3c4b57"/>
+<text x="420.0" y="425.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">R4 renderer</text>
+<text x="420.0" y="442.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Direct3D 11 · shaders/r3 sources from your mods</text>
+<rect x="96" y="462" width="250" height="46" rx="7" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="221.0" y="481.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#8d9ba6">d3dcompiler_47</text>
+<text x="221.0" y="498.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#8d9ba6">HLSL → DXBC</text>
+<line x1="352" y1="485.0" x2="384" y2="485.0" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="390" y="462" width="354" height="46" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="567.0" y="481.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">vkd3d-shader · DXC + Metal Shader Converter</text>
+<text x="567.0" y="498.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">HLSL → DXBC, and HLSL → Metal libraries</text>
+<rect x="96" y="518" width="250" height="46" rx="7" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="221.0" y="546.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#8d9ba6">D3DX11 texture loading</text>
+<line x1="352" y1="541.0" x2="384" y2="541.0" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="390" y="518" width="354" height="46" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="567.0" y="537.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Native DDS loader</text>
+<text x="567.0" y="554.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Shared or Private Metal storage</text>
+<rect x="96" y="574" width="250" height="46" rx="7" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="221.0" y="602.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#8d9ba6">Direct3D 11 · DXGI driver</text>
+<line x1="352" y1="597.0" x2="384" y2="597.0" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="390" y="574" width="354" height="46" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="567.0" y="593.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">DXMT · native Metal draws</text>
+<text x="567.0" y="610.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">One Metal encoder for both routes</text>
+<text x="221.0" y="657.0" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="11" letter-spacing="1" fill="#8d9ba6">NEW IN DARWIN</text>
+<rect x="390" y="630" width="354" height="46" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="567.0" y="649.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">MetalFX</text>
+<text x="567.0" y="666.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Upscaling · frame generation</text>
+<rect x="96" y="686" width="250" height="46" rx="7" fill="#1e262d" stroke="#3c4b57" stroke-dasharray="4 3"/>
+<text x="221.0" y="705.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" fill="#8d9ba6">Windows GPU driver</text>
+<text x="221.0" y="722.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#8d9ba6">DXGI swapchain</text>
+<line x1="352" y1="709.0" x2="384" y2="709.0" stroke="#8c9ae6" stroke-width="1.6" marker-end="url(#arrow)"/>
+<rect x="390" y="686" width="354" height="46" rx="7" fill="#2f3753" stroke="#5567ba"/>
+<text x="567.0" y="705.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="14" font-weight="600" fill="#e5ebef">Metal · CAMetalLayer</text>
+<text x="567.0" y="722.0" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="12" fill="#afbdc7">Apple Silicon GPU, AppKit fullscreen</text>
+</svg>

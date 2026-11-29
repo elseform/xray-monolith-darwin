@@ -25,6 +25,7 @@
 #include <luabind/luabind.hpp>
 #include <utility>
 #include <luabind/detail/find_best_match.hpp>
+#include <luabind/detail/fault_guard.hpp>
 
 using namespace luabind::detail;
 
@@ -729,7 +730,18 @@ int luabind::detail::class_rep::function_dispatcher(lua_State* L)
             }
             else
             {
-                return o.call(L, force_static_call != 0);
+                auto call = [&](lua_State* state) { return o.call(state, force_static_call != 0); };
+                bool faulted = false;
+                int results = guarded_dispatch(L, call, faulted);
+                if (!faulted)
+                    return results;
+
+                // Darwin: the call crashed and the fault guard recovered it. Report it
+                // like the catch below, but return nothing: repeating the call would
+                // crash again.
+                if (auto cb = get_error_callback_not_crash())
+                    cb(L);
+                return 0;
             }
         }
         catch (...)

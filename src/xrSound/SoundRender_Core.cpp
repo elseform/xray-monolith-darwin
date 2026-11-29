@@ -52,7 +52,11 @@ CSoundRender_Core::CSoundRender_Core()
 	fTimer_Value = Timer.GetElapsed_sec();
 	fTimer_Delta = 0.0f;
 	m_iPauseCounter = 1;
+#ifdef __APPLE__
+    pSysNotification = xr_new<CNotificationClient>(this);
+#else
 	pSysNotification = xr_new<CNotificationClient>();
+#endif
 }
 
 CSoundRender_Core::~CSoundRender_Core()
@@ -512,7 +516,6 @@ void CSoundRender_Core::object_relcase(CObject* obj)
 	}
 }
 
-#ifdef _EDITOR
 void CSoundRender_Core::set_user_env(CSound_environment* E)
 {
 	if ((0 == E) && !bUserEnvironment) return;
@@ -554,4 +557,3 @@ void CSoundRender_Core::set_environment	(u32 id, CSound_environment** dst_env)
 {
 	
 }
-#endif

@@ -5,6 +5,10 @@
 #include "stdafx.h"
 #include "occRasterizer.h"
 
+#if defined(__ARM_NEON) || defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+
 #if DEBUG
 #include "dxRenderDeviceRender.h"
 #include "xrRender_console.h"
@@ -27,13 +31,50 @@ IC void propagade_depth(LPVOID p_dest, LPVOID p_src, int dim)
 {
 	occD* dest = (occD*)p_dest;
 	occD* src = (occD*)p_src;
+	const int src_stride = dim * 2;
 
+#if defined(__ARM_NEON) || defined(__aarch64__)
+	for (int y = 0; y < dim; y++)
+	{
+		const occD* row0 = src + (y * 2 + 0) * src_stride;
+		const occD* row1 = src + (y * 2 + 1) * src_stride;
+		occD* dest_row = dest + y * dim;
+
+		int x = 0;
+		for (; x <= dim - 4; x += 4)
+		{
+			int32x4_t r0_0 = vld1q_s32((const int32_t*)(row0 + x * 2));
+			int32x4_t r0_1 = vld1q_s32((const int32_t*)(row0 + x * 2 + 4));
+			int32x4_t r1_0 = vld1q_s32((const int32_t*)(row1 + x * 2));
+			int32x4_t r1_1 = vld1q_s32((const int32_t*)(row1 + x * 2 + 4));
+
+			int32x4_t max_0 = vmaxq_s32(r0_0, r1_0);
+			int32x4_t max_1 = vmaxq_s32(r0_1, r1_1);
+			int32x4_t res = vpmaxq_s32(max_0, max_1);
+
+			vst1q_s32((int32_t*)(dest_row + x), res);
+		}
+
+		for (; x < dim; x++)
+		{
+			occD f1 = row0[x * 2 + 0];
+			occD f2 = row0[x * 2 + 1];
+			occD f3 = row1[x * 2 + 0];
+			occD f4 = row1[x * 2 + 1];
+			occD f = f1;
+			if (f2 > f) f = f2;
+			if (f3 > f) f = f3;
+			if (f4 > f) f = f4;
+			dest_row[x] = f;
+		}
+	}
+#else
 	for (int y = 0; y < dim; y++)
 	{
 		for (int x = 0; x < dim; x++)
 		{
-			occD* base0 = src + (y * 2 + 0) * (dim * 2) + (x * 2);
-			occD* base1 = src + (y * 2 + 1) * (dim * 2) + (x * 2);
+			occD* base0 = src + (y * 2 + 0) * src_stride + (x * 2);
+			occD* base1 = src + (y * 2 + 1) * src_stride + (x * 2);
 			occD f1 = base0[0];
 			occD f2 = base0[1];
 			occD f3 = base1[0];
@@ -45,6 +86,7 @@ IC void propagade_depth(LPVOID p_dest, LPVOID p_src, int dim)
 			dest[y * dim + x] = f;
 		}
 	}
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////

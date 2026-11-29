@@ -79,7 +79,7 @@ namespace ALife
 		eMeetActionTypeDummy = u32(-1),
 	};
 
-	enum ERelationType
+	enum ERelationType : int
 	{
 		eRelationTypeFriend = u32(0),
 		eRelationTypeNeutral,
@@ -89,7 +89,7 @@ namespace ALife
 		eRelationTypeDummy = u32(-1),
 	};
 
-	enum EHitType
+	enum EHitType : int
 	{
 		eHitTypeBurn = u32(0),
 		eHitTypeShock,

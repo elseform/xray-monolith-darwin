@@ -1,4 +1,13 @@
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "darwin/xr_scene_scaler.h"
+#include "darwin/xr_frame_generation.h"
+#include "darwin/xr_memory.h"
+#include "darwin/xr_display_modes.h"
+#endif
+#ifdef __APPLE__
+#include "xr_window_platform.h"
+#endif
 #include "../xrCDB/frustum.h"
 #include "xr_ioconsole.h"
 #include "xr_input.h"
@@ -17,14 +26,30 @@
 #pragma warning(default:4995)
 
 #include "x_ray.h"
+#ifndef __APPLE__
 #include "discord\discord.h"
+#endif
 #include "render.h"
 #include "renderdoc_integration.h"
 #include <chrono>
+#include <atomic>
+#include "FrameTimeLog.h"
+#ifdef __APPLE__
+#include "darwin/texture_load_stats.h"
+#include "darwin/frame_phase_stats.h"
+#include "darwin/xr_startup_progress.h"
+#endif
+#ifdef __APPLE__
+#include <sys/resource.h>
+#include <thread>
+#endif
 
 // must be defined before include of FS_impl.h
 #define INCLUDE_FROM_ENGINE
 #include "../xrCore/FS_impl.h"
+#ifdef __APPLE__
+#include "../xrCore/darwin/mod_runtime.h"
+#endif
 
 #ifdef INGAME_EDITOR
 # include "../include/editor/ide.hpp"
@@ -43,6 +68,40 @@
 
 #pragma comment( lib, "d3dx9.lib" )
 
+#ifdef __APPLE__
+// General 4x4 inverse (D3DXMatrixInverse). Fmatrix::invert is the affine 4x3 one and
+// cannot invert a projection. A singular matrix leaves the output untouched, as D3DX does.
+static void xr_invert_4x4(Fmatrix& out, const Fmatrix& in)
+{
+	const float* m = &in._11;
+	float inv[16];
+	inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
+	inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
+	inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
+	inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
+	inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
+	inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
+	inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
+	inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
+	inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] + m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
+	inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] - m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
+	inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] + m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
+	inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] - m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
+	inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] - m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
+	inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] + m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
+	inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
+	inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
+
+	const float det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+	if (det == 0.f)
+		return;
+	const float rcp = 1.f / det;
+	float* o = &out._11;
+	for (int i = 0; i < 16; ++i)
+		o[i] = inv[i] * rcp;
+}
+#endif
+
 ENGINE_API CRenderDevice Device;
 ENGINE_API CLoadScreenRenderer load_screen_renderer;
 ENGINE_API CRenderDevice* DevicePtr = nullptr;
@@ -59,8 +118,10 @@ BOOL mt_calc_bones = TRUE;
 BOOL psLua_ParallelGC = TRUE;
 BOOL psLua_ParallelGC_debug = FALSE;
 
+#ifndef __APPLE__
 extern discord::Core* discord_core;
 extern bool use_discord;
+#endif
 
 extern Fvector4 ps_ssfx_grass_interactive;
 
@@ -75,6 +136,12 @@ ENGINE_API float refresh_rate = 0;
 BOOL CRenderDevice::Begin()
 {
 	PROF_EVENT("Render: Begin");
+
+#ifdef __APPLE__
+	// Console commands queued by the F11 Darwin menu run here, before any frame work, because some of
+	// them reset the device (xr_scene_scaler.h).
+	xr_console_flush_pending();
+#endif
 
 #ifndef DEDICATED_SERVER
 	switch (m_pRender->GetDeviceState())
@@ -111,6 +178,8 @@ void CRenderDevice::Clear()
 }
 
 
+extern void CheckPrivilegySlowdown();
+
 void CRenderDevice::End(void)
 {
 	PROF_EVENT("Render: End");
@@ -144,6 +213,9 @@ void CRenderDevice::End(void)
 			m_pRender->ResourcesDestroyNecessaryTextures();
 
 			Msg("* [x-ray]: Handled Necessary Textures Destruction");
+#ifdef __APPLE__
+			xr_mod_stats_report("level loaded");
+#endif
 			Memory.mem_compact();
 			//Msg("* MEMORY USAGE: %lld K", Memory.mem_usage() / 1024);
 			//Msg("* End of synchronization A[%d] R[%d]", b_is_Active, b_is_Ready);
@@ -151,6 +223,8 @@ void CRenderDevice::End(void)
 #ifdef FIND_CHUNK_BENCHMARK_ENABLE
             g_find_chunk_counter.flush();
 #endif // FIND_CHUNK_BENCHMARK_ENABLE
+
+			CheckPrivilegySlowdown();
 		}
 	}
 
@@ -204,6 +278,102 @@ static HMONITOR g_StartupMonitor = NULL;
 
 #include "MonitorList.h"
 
+#ifdef __APPLE__
+// A monitor handle is the 1-based index into the platform layer's monitor list.
+static bool GetMonitorInfoByHandle(HMONITOR h, xr_monitor_info& info)
+{
+	const int index = (int)(uintptr_t)h - 1;
+	return index >= 0 && xr_monitor_get(index, &info);
+}
+
+static void InitMonitor()
+{
+	if (g_StartupMonitor)
+		return;
+
+	HMONITOR chosen = ResolveSelectedMonitor();
+	xr_monitor_info info;
+	if (chosen)
+	{
+		if (GetMonitorInfoByHandle(chosen, info))
+		{
+			g_StartupMonitor = chosen;
+			return;
+		}
+		Msg("! vid_monitor: resolved handle is invalid, using Auto");
+	}
+
+	// Auto: the primary screen
+	int primary = 0;
+	for (int i = 0, n = xr_monitor_count(); i < n; ++i)
+		if (xr_monitor_get(i, &info) && info.primary)
+			primary = i;
+	g_StartupMonitor = (HMONITOR)(uintptr_t)(primary + 1);
+}
+
+ENGINE_API void ResetStartupMonitor()
+{
+	g_StartupMonitor = NULL;
+}
+
+ENGINE_API void SetStartupMonitor(HMONITOR h)
+{
+	g_StartupMonitor = h;
+}
+
+ENGINE_API HMONITOR GetStartupMonitor()
+{
+	InitMonitor();
+	return g_StartupMonitor;
+}
+
+void GetMonitorResolution(u32& horizontal, u32& vertical)
+{
+	InitMonitor();
+
+	xr_monitor_info info;
+	if (GetMonitorInfoByHandle(g_StartupMonitor, info))
+	{
+		unsigned usable_w = 0, usable_h = 0;
+		xr_darwin_usable_size((unsigned)info.width, (unsigned)info.height,
+			info.safe_top > 0 ? (unsigned)info.safe_top : 0u, usable_w, usable_h);
+		horizontal = usable_w;
+		vertical = usable_h;
+	}
+	else
+	{
+		horizontal = 1920;
+		vertical = 1080;
+	}
+}
+
+void GetMonitorPosition(int& x, int& y)
+{
+	InitMonitor();
+
+	xr_monitor_info info;
+	if (GetMonitorInfoByHandle(g_StartupMonitor, info))
+	{
+		x = info.x;
+		y = info.y;
+	}
+	else
+	{
+		x = 0;
+		y = 0;
+	}
+}
+
+float GetMonitorRefresh()
+{
+	InitMonitor();
+
+	xr_monitor_info info;
+	if (GetMonitorInfoByHandle(g_StartupMonitor, info) && info.refresh_hz > 0.f)
+		return 1.f / info.refresh_hz;
+	return 1.f / 60.f;
+}
+#else
 static void InitMonitor()
 {
 	if (g_StartupMonitor)
@@ -297,6 +467,8 @@ float GetMonitorRefresh()
 		return 1.f / lpDevMode.dmDisplayFrequency;
 }
 
+#endif // __APPLE__
+
 extern int ps_framelimiter;
 extern u32 g_screenmode;
 
@@ -326,6 +498,312 @@ void mt_FreezeThread(void *ptr) {
 
 		Sleep(repeatcheck);
 	}
+}
+
+namespace
+{
+	// native port: frame-time recording, started only on request (Darwin menu or d_frametime) and written to
+	// <logs>/frametime_<epoch>.csv after d_frametime_length seconds or on Stop (see FrameTimeLog.h).
+	double frametime_clock_seconds()
+	{
+		return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	}
+
+	double frametime_cpu_seconds()
+	{
+#ifdef __APPLE__
+		rusage usage;
+		if (getrusage(RUSAGE_SELF, &usage) != 0)
+			return -1.0;
+		return double(usage.ru_utime.tv_sec) + double(usage.ru_utime.tv_usec) * 1e-6 +
+			double(usage.ru_stime.tv_sec) + double(usage.ru_stime.tv_usec) * 1e-6;
+#else
+		return -1.0;
+#endif
+	}
+
+	xr_frametime::Recorder::Sink frametime_file_sink(const std::string& path)
+	{
+		return [path](const std::string& csv)
+		{
+			FILE* file = std::fopen(xr_native_path(path.c_str()), "wb");
+			if (!file)
+			{
+				Msg("FRAMETIME: cannot open %s", path.c_str());
+				return false;
+			}
+            const bool written = std::fwrite(csv.data(), 1, csv.size(), file) == csv.size();
+            const bool closed = std::fclose(file) == 0;
+            const bool ok = written && closed;
+			Msg("FRAMETIME: wrote %s (%s)", path.c_str(), ok ? "ok" : "short write");
+			return ok;
+		};
+	}
+
+	xr_frametime::Recorder& frametime_recorder()
+	{
+		static xr_frametime::Recorder recorder(xr_frametime::Config{}, frametime_clock_seconds, frametime_cpu_seconds,
+			frametime_file_sink(std::string()));
+		return recorder;
+	}
+
+	void frametime_on_frame(bool world_ready)
+	{
+		xr_frametime::Recorder& recorder = frametime_recorder();
+#ifdef __APPLE__
+        // Texture-load work finished since the previous frame (loader stages run on worker
+        // threads; bind waits are render-thread time spent waiting for an in-flight load).
+        // Sampled every frame so a capture's first row holds one frame's work only.
+        static xr_texload::Snapshot previous = xr_texload::snapshot();
+        const xr_texload::Snapshot current = xr_texload::snapshot();
+        auto ms = [&](int stage) { return double(current.ns[stage] - previous.ns[stage]) / 1e6; };
+        char texload[256];
+        std::snprintf(texload, sizeof(texload), ",%llu,%.3f,%llu,%.3f,%.3f,%.3f,%.3f,%.3f",
+            (unsigned long long)(current.loads - previous.loads), ms(xr_texload::BindWait),
+            (unsigned long long)(current.bindWaits - previous.bindWaits), ms(xr_texload::Read), ms(xr_texload::Info),
+            ms(xr_texload::Parse), ms(xr_texload::Mips), ms(xr_texload::Create));
+        previous = current;
+        // Frame phases of the previous frame (native port): the same window as dt_ms.
+        static xr_framephase::Snapshot phase_previous = xr_framephase::snapshot();
+        const xr_framephase::Snapshot phase_current = xr_framephase::snapshot();
+        auto phase_ms = [&](int phase) { return double(phase_current.ns[phase] - phase_previous.ns[phase]) / 1e6; };
+        const size_t texload_len = std::strlen(texload);
+        std::snprintf(texload + texload_len, sizeof(texload) - texload_len, ",%.3f,%.3f,%.3f,%.3f",
+            phase_ms(xr_framephase::PreRender), phase_ms(xr_framephase::Render), phase_ms(xr_framephase::Game),
+            phase_ms(xr_framephase::Wait));
+        phase_previous = phase_current;
+#endif
+		if (recorder.state() == xr_frametime::Recorder::State::Disabled || recorder.finished())
+			return;
+		if (world_ready && recorder.state() == xr_frametime::Recorder::State::WaitingForWorld)
+		{
+			char context[160];
+			u32 scene_w = Device.dwWidth, scene_h = Device.dwHeight;
+			if (::Render && ::Render->getTarget())
+			{
+				scene_w = ::Render->getTarget()->get_scene_width();
+				scene_h = ::Render->getTarget()->get_scene_height();
+			}
+			const bool dbg = Core.Params && std::strstr(Core.Params, "-dbg") != nullptr;
+			std::snprintf(context, sizeof(context), "# output=%ux%u scene=%ux%u dbg=%d\n", Device.dwWidth, Device.dwHeight, scene_w, scene_h, dbg ? 1 : 0);
+#ifdef __APPLE__
+            recorder.set_context(std::string(context) + memlog_capture_context());
+#else
+            recorder.set_context(context);
+#endif
+		}
+#ifdef __APPLE__
+        recorder.on_frame(world_ready, Device.Paused() != FALSE, IsMainMenuActive(),
+            world_ready ? xr_memory_footprint_mb() : -1.0, Device.dwFrame, texload);
+#else
+        recorder.on_frame(world_ready, Device.Paused() != FALSE, IsMainMenuActive());
+#endif
+	}
+}
+
+// Called by CApplication::LoadBegin/LoadEnd for the outermost level load (native port load timings).
+void frametime_note_load_begin()
+{
+#ifdef __APPLE__
+    memlog_note_load("load_begin");
+#endif
+    frametime_recorder().on_load_begin();
+}
+
+void frametime_note_load_end()
+{
+    frametime_recorder().on_load_end();
+#ifdef __APPLE__
+    memlog_note_load("load_end");
+#endif
+}
+
+// Seconds a frame-time capture records (console d_frametime_length, saved with the user config).
+int g_frametime_length_s = 60;
+
+bool frametime_capture_active()
+{
+	return frametime_recorder().active();
+}
+
+bool frametime_start_capture(long long epoch, int length_s, std::string& message);
+
+// Start/Stop (Darwin menu button and d_frametime): starts a window now, without a warm-up, for
+// d_frametime_length seconds, or stops the active one. The message describes what happened.
+void frametime_toggle_capture(std::string& message)
+{
+	xr_frametime::Recorder& recorder = frametime_recorder();
+	if (recorder.active())
+	{
+		recorder.stop("stopped");
+		Msg("FRAMETIME: stopped");
+		message = "Frame-time capture stopped.";
+		return;
+	}
+	frametime_start_capture(std::time(nullptr), g_frametime_length_s, message);
+}
+
+// Starts a window of `length_s` seconds into frametime_<epoch>.csv; native port passes the epoch of a Lua profile
+// started on the same frame. False, changing nothing, while a window is being recorded.
+bool frametime_start_capture(long long epoch, int length_s, std::string& message)
+{
+	xr_frametime::Recorder& recorder = frametime_recorder();
+	xr_frametime::Config config;
+	string_path dir;
+	FS.update_path(dir, "$logs$", "");
+	config.path = std::string(dir) + "frametime_" + std::to_string(epoch) + ".csv";
+	config.warmup_s = 0.0;
+	config.duration_s = double(length_s);
+#ifdef __APPLE__
+    config.memory_column = true;
+    config.extra_columns = ",tex_loads,tex_wait_ms,tex_waits,tex_read_ms,tex_info_ms,tex_parse_ms,tex_mips_ms,tex_create_ms"
+                           ",phase_pre_ms,phase_render_ms,phase_game_ms,phase_wait_ms";
+#endif
+	if (!recorder.request(config, frametime_file_sink(config.path)))
+	{
+		message = "Frame-time capture is already recording.";
+		return false;
+	}
+	Msg("FRAMETIME: recording to %s for %d s", config.path.c_str(), length_s);
+	message = "Frame-time capture started: " + std::to_string(length_s) + " s, written to the logs folder.";
+	return true;
+}
+
+void frametime_stop_capture(const char* reason)
+{
+    frametime_recorder().stop(reason);
+}
+
+bool frametime_capture_written()
+{
+    return frametime_recorder().finished() && frametime_recorder().write_succeeded();
+}
+
+#ifdef __APPLE__
+// native port benchmark: DARWIN_BENCHMARK=<demo>[,loops] (with DARWIN_LOAD_SAVE) plays $game_saves$/<demo>.xrdemo
+// once the level has run unpaused for a few seconds, records frame times for the playback and quits
+// when it ends (CDemoPlay::stat_Stop with g_bBenchmark set). DARWIN_BENCHMARK_LUAPROFILE=1 records a Lua
+// profile with its paired frame-time capture instead; the memory log runs for the playback either way.
+extern int g_luaprofile_length_s;
+void luaprofile_toggle_capture(bool with_frametime, std::string& message);
+namespace
+{
+constexpr double benchmark_settle_s = 5.0;
+bool g_benchmark_started = false, g_benchmark_capturing = false, g_benchmark_exec_done = false;
+double g_benchmark_settle_from = -1.0;
+int g_benchmark_saved_lua_length = 0;
+unsigned g_benchmark_saved_mem_log = 0;
+
+const std::string& benchmark_arg()
+{
+    static const std::string value = std::getenv("DARWIN_BENCHMARK") ? std::getenv("DARWIN_BENCHMARK") : "";
+    return value;
+}
+
+void benchmark_on_frame(bool world_ready)
+{
+    if (g_benchmark_capturing || benchmark_arg().empty())
+        return;
+    if (g_benchmark_started)
+    {
+        // CDemoPlay precaches 50 frames, which the recorder treats as leaving the world: start after it.
+        if (world_ready)
+        {
+            std::string message;
+            g_benchmark_saved_mem_log = g_mem_log;
+            g_mem_log = 1;
+            const char* lua = std::getenv("DARWIN_BENCHMARK_LUAPROFILE");
+            if (lua && std::strcmp(lua, "1") == 0)
+            {
+                g_benchmark_saved_lua_length = g_luaprofile_length_s;
+                g_luaprofile_length_s = 3600;
+                luaprofile_toggle_capture(true, message);
+            }
+            else
+                frametime_start_capture(std::time(nullptr), 3600, message);
+            Msg("BENCHMARK: %s", message.c_str());
+            if (std::getenv("DARWIN_BENCHMARK_MSC_COVERAGE"))
+                Console->Execute("d_msc_coverage start");
+            g_benchmark_capturing = true;
+        }
+        return;
+    }
+    if (!world_ready || Device.Paused() || IsMainMenuActive())
+    {
+        g_benchmark_settle_from = -1.0;
+        return;
+    }
+    const double now = frametime_clock_seconds();
+    if (g_benchmark_settle_from < 0.0)
+        g_benchmark_settle_from = now;
+    if (now - g_benchmark_settle_from < benchmark_settle_s)
+        return;
+    // DARWIN_BENCHMARK_EXEC: newline-separated console commands run after the scripts applied their
+    // settings (weather, time, ssfx_*); the demo starts after another settle period.
+    if (!g_benchmark_exec_done)
+    {
+        g_benchmark_exec_done = true;
+        if (const char* exec = std::getenv("DARWIN_BENCHMARK_EXEC"); exec && *exec)
+        {
+            std::string commands = exec;
+            for (size_t from = 0; from < commands.size();)
+            {
+                size_t to = commands.find('\n', from);
+                if (to == std::string::npos)
+                    to = commands.size();
+                const std::string command = commands.substr(from, to - from);
+                if (!command.empty())
+                {
+                    Msg("BENCHMARK: exec %s", command.c_str());
+                    Console->Execute(command.c_str());
+                }
+                from = to + 1;
+            }
+            g_benchmark_settle_from = now;
+            return;
+        }
+    }
+    g_benchmark_started = true;
+    const std::string& arg = benchmark_arg();
+    string_path fn;
+    FS.update_path(fn, "$game_saves$", (arg.substr(0, arg.find(',')) + ".xrdemo").c_str());
+    if (!FS.exist(fn))
+    {
+        Msg("! BENCHMARK: demo '%s' not found", fn);
+        Console->Execute("quit");
+        return;
+    }
+    g_bBenchmark = true;
+    Msg("BENCHMARK: playing %s", arg.c_str());
+    Console->Execute(("demo_play " + arg).c_str());
+}
+}
+
+bool darwin_benchmark_requested()
+{
+    return !benchmark_arg().empty();
+}
+
+// Playback ended: close the frame-time window and put user settings back before the config is saved.
+void darwin_benchmark_finish()
+{
+    if (g_benchmark_capturing && std::getenv("DARWIN_BENCHMARK_MSC_COVERAGE"))
+        Console->Execute("d_msc_coverage stop");
+    frametime_stop_capture("benchmark");
+    g_mem_log = g_benchmark_saved_mem_log;
+    if (g_benchmark_saved_lua_length)
+        g_luaprofile_length_s = g_benchmark_saved_lua_length;
+}
+#endif
+
+// Called when the main loop has ended: a window still being recorded is written.
+void frametime_flush_at_exit()
+{
+    frametime_recorder().finish_now("quit");
+#ifdef __APPLE__
+	void luaprofile_flush_at_exit(); // native port
+	luaprofile_flush_at_exit();
+#endif
 }
 
 void CRenderDevice::on_idle()
@@ -368,6 +846,28 @@ void CRenderDevice::on_idle()
 		PROF_EVENT("Start xrSASH Benchmark");
 		g_SASH.StartBenchmark();
 	}
+
+	// g_bLoaded is also true in the main menu; a level must exist for the world to count as ready.
+	{
+		const bool world_ready = !Device.dwPrecacheFrame && g_bLoaded && g_pGameLevel != nullptr;
+#ifdef __APPLE__
+		// native port Lua profile first: a paired frame-time capture it starts then records this same frame as row 0.
+		void luaprofile_on_frame(bool world_ready);
+        memlog_on_frame();
+        luaprofile_on_frame(world_ready);
+        benchmark_on_frame(world_ready);
+#endif
+		frametime_on_frame(world_ready);
+	}
+#ifdef __APPLE__
+	const uint64_t phase_pre_start = xr_framephase::now_ns();
+	// Ordinary frame captures start after precache. Keep slow first-world frames
+	// visible too, using the existing counters rather than attributing their whole
+	// present interval to the PSOs that happened to finish during it.
+	const u32 startup_precache = dwPrecacheFrame;
+	const auto startup_phases = startup_precache ? xr_framephase::snapshot() : xr_framephase::Snapshot{};
+	const auto startup_textures = startup_precache ? xr_texload::snapshot() : xr_texload::Snapshot{};
+#endif
 
 	if (Device.ModelDefferClear)
 	{
@@ -435,9 +935,14 @@ void CRenderDevice::on_idle()
 	mFullTransformCam_prev = mFullTransformCam;
 
 	// Previous frame data -- 
-	mView_prev = mView_saved;
-	mProject_prev = mProject_saved;
-	mFullTransform_prev = mFullTransform_saved; // Unused?
+#ifdef __APPLE__
+    if (!m_SecondViewport.IsSVPFrame())
+#endif
+    {
+        mView_prev = mView_saved;
+        mProject_prev = mProject_saved;
+        mFullTransform_prev = mFullTransform_saved;
+    }
 
 	m_pRender->SetCacheXform_prev(mView_prev, mProject_prev);
 
@@ -469,12 +974,21 @@ void CRenderDevice::on_idle()
 
 	//RCache.set_xform_view ( mView );
 	//RCache.set_xform_project ( mProject );
+#ifdef __APPLE__
+	xr_invert_4x4(mInvFullTransform, mFullTransform);
+#else
 	D3DXMatrixInverse((D3DXMATRIX*)&mInvFullTransform, 0, (D3DXMATRIX*)&mFullTransform);
+#endif
 
 	vCameraPosition_saved = vCameraPosition;
-	mFullTransform_saved = mFullTransform;
-	mView_saved = mView;
-	mProject_saved = mProject;
+#ifdef __APPLE__
+    if (!m_SecondViewport.IsSVPFrame())
+#endif
+    {
+        mFullTransform_saved = mFullTransform;
+        mView_saved = mView;
+        mProject_saved = mProject;
+    }
 
 	STOP_PROFILE;
 
@@ -490,6 +1004,9 @@ void CRenderDevice::on_idle()
 	Device.LuaGCCount = 0;
 
 	secondary_tasks.run(&XRay::Engine::GameThread);
+#ifdef __APPLE__
+	xr_framephase::add(xr_framephase::PreRender, phase_pre_start);
+#endif
 	
 #ifdef ECO_RENDER // ECO_RENDER START
 	if (Device.Paused() || IsMainMenuActive() || ps_framelimiter)
@@ -506,6 +1023,23 @@ void CRenderDevice::on_idle()
 		else
 			rr = refresh_rate;
 
+#ifdef __APPLE__
+		const auto target_period = std::chrono::duration_cast<std::chrono::high_resolution_clock::duration>(
+			std::chrono::duration<double>(rr));
+		const auto deadline = tlastf + target_period;
+		for (;;)
+		{
+			tcurrentf = std::chrono::high_resolution_clock::now();
+			const auto remaining = deadline - tcurrentf;
+			if (remaining <= std::chrono::high_resolution_clock::duration::zero())
+				break;
+			if (remaining > std::chrono::milliseconds(2))
+				std::this_thread::sleep_for(remaining - std::chrono::milliseconds(1));
+			else
+				std::this_thread::yield();
+		}
+		tlastf = tcurrentf;
+#else
 		time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
 		while (time_span.count() < rr)
 		{
@@ -513,14 +1047,25 @@ void CRenderDevice::on_idle()
 			time_span = std::chrono::duration_cast<std::chrono::duration<float>>(tcurrentf - tlastf);
 		}
 		tlastf = std::chrono::high_resolution_clock::now();
+#endif
 	}
 #endif // ECO_RENDER END
 
 #ifndef DEDICATED_SERVER
+#ifdef __APPLE__
+	const uint64_t phase_render_start = xr_framephase::now_ns();
+#endif
 	Statistic->RenderTOTAL_Real.FrameStart();
 	Statistic->RenderTOTAL_Real.Begin();
 
-	if (b_is_Active && Begin())
+#ifdef __APPLE__
+    // The game window stays hidden until its first image is prepared. Waiting
+    // for it to become key before rendering would deadlock Main Menu startup.
+    const bool render_active = b_is_Active || xr_window_startup_frame_token() != 0;
+#else
+    const bool render_active = b_is_Active;
+#endif
+    if (render_active && Begin())
 	{
 		START_PROFILE("Process seqRender");
 		seqRender.Process(rp_Render);
@@ -537,10 +1082,39 @@ void CRenderDevice::on_idle()
 	Statistic->RenderTOTAL_Real.End();
 	Statistic->RenderTOTAL_Real.FrameEnd();
 	Statistic->RenderTOTAL.accum = Statistic->RenderTOTAL_Real.accum;
+#ifdef __APPLE__
+	xr_framephase::add(xr_framephase::Render, phase_render_start);
+#endif
 #endif 
 	Device.isRendering = false;
 
-	secondary_tasks.wait();
+	{
+#ifdef __APPLE__
+		xr_framephase::Scope phase_wait(xr_framephase::Wait);
+#endif
+		secondary_tasks.wait();
+	}
+
+#ifdef __APPLE__
+	if (startup_precache && xr_framephase::now_ns() - phase_pre_start >= 250000000)
+	{
+		const double startup_ms = double(xr_framephase::now_ns() - phase_pre_start) / 1e6;
+		const auto phases = xr_framephase::snapshot();
+		const auto textures = xr_texload::snapshot();
+		auto phase_ms = [&](int p) { return double(phases.ns[p] - startup_phases.ns[p]) / 1e6; };
+		auto texture_ms = [&](int p) { return double(textures.ns[p] - startup_textures.ns[p]) / 1e6; };
+		char report[512];
+		std::snprintf(report, sizeof(report),
+			"slow precache frame=%u remaining=%u wall_ms=%.1f pre_ms=%.1f render_ms=%.1f game_ms=%.1f wait_ms=%.1f "
+			"tex_loads=%llu tex_read_ms=%.1f tex_create_ms=%.1f tex_wait_ms=%.1f",
+			dwFrame, startup_precache, startup_ms,
+			phase_ms(xr_framephase::PreRender), phase_ms(xr_framephase::Render),
+			phase_ms(xr_framephase::Game), phase_ms(xr_framephase::Wait),
+			(unsigned long long)(textures.loads - startup_textures.loads),
+			texture_ms(xr_texload::Read), texture_ms(xr_texload::Create), texture_ms(xr_texload::BindWait));
+		xr_startup_trace(report);
+	}
+#endif
 
 	if (psLua_ParallelGC_debug && psLua_ParallelGC && Device.LuaGCDebug)
 	{
@@ -582,6 +1156,13 @@ void CRenderDevice::message_loop()
         return;
     }
 #endif
+#ifdef __APPLE__
+	while (!xr_quit_requested())
+	{
+		xr_pump_events();
+		on_idle();
+	}
+#else
 	MSG msg;
 	PeekMessage(&msg, NULL, 0U, 0U, PM_NOREMOVE);
 	while (msg.message != WM_QUIT)
@@ -594,6 +1175,7 @@ void CRenderDevice::message_loop()
 		}
 		on_idle();
 	}
+#endif
 }
 
 void mt_DiscordThread(void*)
@@ -606,6 +1188,11 @@ void mt_DiscordThread(void*)
 			return;
 		}
 
+#ifdef __APPLE__
+		// Discord presence is not part of the native build.
+		Sleep(1000);
+		continue;
+#else
 		//Discord
 		if (use_discord && psDeviceFlags2.test(rsDiscord))
 		{
@@ -619,8 +1206,29 @@ void mt_DiscordThread(void*)
 		{
 			Sleep(1000); // Sleep for 1 second if Discord is not used or disabled
 		}
+#endif
 	}
 }
+
+#ifdef __APPLE__
+#include <pthread.h>
+#include <mach/mach.h>
+#include <mach/thread_policy.h>
+
+// Opt-in DARWIN_THREAD_PRIORITY: a, b and c raise the render thread to
+// user-interactive QoS and opt it out of priority decay. DXMT handles its own threads.
+static void darwin_apply_render_thread_priority()
+{
+	const char* set = std::getenv("DARWIN_THREAD_PRIORITY");
+	if (!set || (strcmp(set, "a") && strcmp(set, "b") && strcmp(set, "c")))
+		return;
+	const bool qos = pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) == 0;
+	thread_extended_policy_data_t policy = {FALSE};
+	const bool fixed = thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_EXTENDED_POLICY,
+		(thread_policy_t)&policy, THREAD_EXTENDED_POLICY_COUNT) == KERN_SUCCESS;
+	Msg("* DARWIN_THREAD_PRIORITY=%s: render thread qos=%d fixed=%d", set, qos, fixed);
+}
+#endif
 
 void CRenderDevice::Run()
 {
@@ -628,6 +1236,9 @@ void CRenderDevice::Run()
 	g_bLoaded = FALSE;
 	Log("Starting engine...");
 	thread_name("X-RAY Primary thread");
+#ifdef __APPLE__
+	darwin_apply_render_thread_priority();
+#endif
 	// Startup timers and calculate timer delta
 	dwTimeGlobal = 0;
 	Timer_MM_Delta = 0;
@@ -647,7 +1258,11 @@ void CRenderDevice::Run()
 	seqAppStart.Process(rp_AppStart);
 
 	//m_pRender->ClearTarget();
+#ifdef __APPLE__
+	xr_window_request_foreground(m_hWnd);
+#else
 	SetForegroundWindow(m_hWnd);
+#endif
 	message_loop();
 
 	seqAppEnd.Process(rp_AppEnd);
@@ -659,6 +1274,7 @@ void CRenderDevice::Run()
 u32 app_inactive_time = 0;
 u32 app_inactive_time_start = 0;
 
+
 void CRenderDevice::FrameMove()
 {
 	PROF_EVENT("Render: Frame Move");
@@ -668,6 +1284,11 @@ void CRenderDevice::FrameMove()
 
 	dwFrame++;
 	Core.dwFrame = dwFrame;
+#ifdef __APPLE__
+	if (dwFrame == 1)
+		xr_mod_stats_report("first frame");
+	xr_mod_stats_frame();
+#endif
 	renderdoc_poll_captures();
 	dwTimeContinual = TimerMM.GetElapsed_ms() - app_inactive_time;
 	if (psDeviceFlags.test(rsConstantFPS))
@@ -858,6 +1479,10 @@ void CRenderDevice::OnWM_Activate(WPARAM wParam, LPARAM lParam)
 		}
 		else
 		{
+#ifdef __APPLE__
+            xr_temporal_reset();
+            xr_frame_generation_reset("inactive or minimized");
+#endif
 			app_inactive_time_start = TimerMM.GetElapsed_ms();
 			Device.seqAppDeactivate.Process(rp_AppDeactivate);
 			ShowCursor(TRUE);

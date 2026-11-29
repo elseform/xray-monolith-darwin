@@ -48,7 +48,7 @@ void CUIDebugFonts::FillUpList()
 	string256 str;
 	for (; it != it_e; ++it)
 	{
-		CGameFont* F = *(*it);
+		CGameFont* F = *it;
 		CUITextWnd* pItem = xr_new<CUITextWnd>();
 		pItem->SetWndPos(pos);
 		pItem->SetWndSize(sz);

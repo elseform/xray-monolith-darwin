@@ -87,6 +87,10 @@ namespace xr_imgui
         bool m_shown;
         bool m_input;
         bool firstframe;
+        bool m_frame_prepared = false;
+        // Set when a device reset releases GPU objects after this frame's draw lists
+        // were recorded. OnRender must not bind those released views.
+        mutable bool m_gpu_draw_stale = false;
         UINT32 keyboard_code_page;
         xr_vector<IReader*> ImGuiFontsPtr;
         xr_map<shared_str, ImFont*> ImFonts;

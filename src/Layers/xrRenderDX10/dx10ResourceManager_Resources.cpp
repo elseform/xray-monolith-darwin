@@ -9,7 +9,9 @@
 #endif
 #pragma warning(default:4995)
 
+#ifndef __APPLE__
 #include <D3DX10Core.h>
+#endif
 
 #include "../xrRender/ResourceManager.h"
 #include "../xrRender/tss.h"
@@ -21,7 +23,6 @@
 
 #include "../xrRender/ShaderResourceTraits.h"
 
-#ifdef USE_DX11
 SHS* CResourceManager::_CreateHS(LPCSTR Name)
 {
 	return CreateShader<SHS>(Name);
@@ -51,15 +52,14 @@ void CResourceManager::_DeleteCS(const SCS* CS)
 {
 	DestroyShader(CS);
 }
-#endif	//	USE_DX10
 
 void fix_texture_name(LPSTR fn);
 
 template <class T>
 BOOL reclaim(xr_vector<T*>& vec, const T* ptr)
 {
-	xr_vector<T*>::iterator it = vec.begin();
-	xr_vector<T*>::iterator end = vec.end();
+	typename xr_vector<T*>::iterator it = vec.begin();
+	typename xr_vector<T*>::iterator end = vec.end();
 	for (; it != end; it++)
 		if (*it == ptr)
 		{
@@ -85,11 +85,7 @@ SState* CResourceManager::_CreateState(SimulatorStates& state_code)
 	// Create New
 	v_states.push_back(xr_new<SState>());
 	v_states.back()->dwFlags |= xr_resource_flagged::RF_REGISTERED;
-#if defined(USE_DX10) || defined(USE_DX11)
 	v_states.back()->state = ID3DState::Create(state_code);
-#else	//	USE_DX10
-	v_states.back()->state			= state_code.record();
-#endif	//	USE_DX10
 	v_states.back()->state_code = state_code;
 	return v_states.back();
 }
@@ -116,11 +112,9 @@ SPass* CResourceManager::_CreatePass(const SPass& proto)
 	P->ps = proto.ps;
 	P->vs = proto.vs;
 	P->gs = proto.gs;
-#ifdef USE_DX11
 	P->hs = proto.hs;
 	P->ds = proto.ds;
 	P->cs = proto.cs;
-#endif
 	P->constants = proto.constants;
 	P->T = proto.T;
 #ifdef _EDITOR
@@ -519,11 +513,7 @@ void CResourceManager::_DeleteConstantTable(const R_constant_table* C)
 }
 
 //--------------------------------------------------------------------------------------------------------------
-#ifdef USE_DX11
 CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount, bool useUAV)
-#else
-CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 SampleCount)
-#endif
 {
 	R_ASSERT(Name && Name[0] && w && h);
 
@@ -536,12 +526,13 @@ CRT* CResourceManager::_CreateRT(LPCSTR Name, u32 w, u32 h, D3DFORMAT f, u32 Sam
 	{
 		CRT* RT = xr_new<CRT>();
 		RT->dwFlags |= xr_resource_flagged::RF_REGISTERED;
+		// create() is deferred until the device is ready. reset_end() recreates
+		// from these fields, so they have to be stored up front.
+		RT->dwWidth = w;
+		RT->dwHeight = h;
+		RT->fmt = f;
 		m_rtargets.insert(mk_pair(RT->set_name(Name), RT));
-#ifdef USE_DX11
 		if (Device.b_is_Ready) RT->create(Name, w, h, f, SampleCount, useUAV);
-#else
-		if (Device.b_is_Ready) RT->create(Name, w, h, f, SampleCount);
-#endif
 		return RT;
 	}
 }
@@ -644,15 +635,7 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 		m_textures.insert(mk_pair(T->set_name(Name), T));
 		T->Preload();
 		if (Device.b_is_Ready)
-		{
-			static DWORD this_thread_id = 0;
-			this_thread_id = GetCurrentThreadId();
-			textures_load_tasks.run([=]()
-			{
-				if (this_thread_id != GetCurrentThreadId()) { PROF_THREAD("X-Ray PPL Thread") }
-				T->Load();
-			});
-		}
+			T->QueueLoad();
 		return T;
 	}
 }
@@ -683,7 +666,36 @@ CTexture* CResourceManager::_FindTexture(LPCSTR _Name)
 	fix_texture_name(Name);
 
 	xrCriticalSectionGuard guard(creationGuard);
-	map_TextureIt I = m_textures.find(LPSTR(Name));
+	map_TextureIt I = m_textures.find(std::string_view(Name));
+	return I != m_textures.end() ? I->second : 0;
+}
+
+CTexture* CResourceManager::_FindTexture(const shared_str& _Name)
+{
+	if (!_Name || 0 == _Name.size() || 0 == _Name.c_str()[0]) return 0;
+	if (_Name.equal("null")) return 0;
+
+	string_path Name;
+	xr_strcpy(Name, _Name.c_str());
+	fix_texture_name(Name);
+
+	xrCriticalSectionGuard guard(creationGuard);
+	map_TextureIt I = m_textures.find(std::string_view(Name));
+	return I != m_textures.end() ? I->second : 0;
+}
+
+CTexture* CResourceManager::_FindTexture(std::string_view _Name)
+{
+	if (_Name.empty() || _Name == "null") return 0;
+
+	string_path Name;
+	size_t len = std::min(_Name.size(), sizeof(Name) - 1);
+	std::memcpy(Name, _Name.data(), len);
+	Name[len] = 0;
+	fix_texture_name(Name);
+
+	xrCriticalSectionGuard guard(creationGuard);
+	map_TextureIt I = m_textures.find(std::string_view(Name));
 	return I != m_textures.end() ? I->second : 0;
 }
 

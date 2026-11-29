@@ -29,13 +29,21 @@ class adopt_dx10options
 public:
 	bool _dx10_msaa_alphatest_atoc()
 	{
+#if defined(_EDITOR)
+		return false;
+#else
 		return (RImplementation.o.dx10_msaa_alphatest == CRender::MSAA_ATEST_DX10_0_ATOC);
+#endif
 	}
 
 	LPCSTR _get_level()
 	{
+#ifdef _EDITOR
+		return "";
+#else
 		const shared_str level_name = g_pGameLevel->name();
 		return level_name.c_str();
+#endif
 	}
 };
 
@@ -498,13 +506,17 @@ void CResourceManager::LS_Unload()
 
 BOOL CResourceManager::_lua_HasShader(LPCSTR s_shader)
 {
+	if (!LSVM)
+		return FALSE;
 	xrCriticalSectionGuard guard(creationGuard);
 	string256 undercorated;
 	for (int i = 0, l = xr_strlen(s_shader) + 1; i < l; i++)
 		undercorated[i] = ('\\' == s_shader[i]) ? '_' : s_shader[i];
 
 #ifdef _EDITOR
-	return Script::bfIsObjectPresent(LSVM,undercorated,"editor",LUA_TFUNCTION);
+	return Script::bfIsObjectPresent(LSVM, undercorated, "editor", LUA_TFUNCTION) ||
+		Script::bfIsObjectPresent(LSVM, undercorated, "normal", LUA_TFUNCTION) ||
+		Script::bfIsObjectPresent(LSVM, undercorated, "l_special", LUA_TFUNCTION);
 #else
 	return Script::bfIsObjectPresent(LSVM, undercorated, "normal",LUA_TFUNCTION) ||
 		Script::bfIsObjectPresent(LSVM, undercorated, "l_special",LUA_TFUNCTION);
@@ -538,9 +550,9 @@ Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 	{
 		// Analyze possibility to detail this shader
 		C.iElement = 0;
-		//.		C.bDetail			= dxRenderDeviceRender::Instance().Resources->_GetDetailTexture(*C.L_textures[0],C.detail_texture,C.detail_scaler);
-		//C.bDetail			= dxRenderDeviceRender::Instance().Resources->m_textures_description.GetDetailTexture(C.L_textures[0],C.detail_texture,C.detail_scaler);
-		C.bDetail = dxRenderDeviceRender::Instance().Resources->m_textures_description.GetDetailTexture(
+		//.		C.bDetail			= DEV->_GetDetailTexture(*C.L_textures[0],C.detail_texture,C.detail_scaler);
+		//C.bDetail			= DEV->m_textures_description.GetDetailTexture(C.L_textures[0],C.detail_texture,C.detail_scaler);
+		C.bDetail = DEV->m_textures_description.GetDetailTexture(
 			C.L_textures[0], C.detail_texture, C.detail_scaler);
 
 		if (C.bDetail) S.E[0] = C._lua_Compile(s_shader, "normal_hq");
@@ -551,9 +563,9 @@ Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 		if (Script::bfIsObjectPresent(LSVM, s_shader, "normal",LUA_TFUNCTION))
 		{
 			C.iElement = 0;
-			//.			C.bDetail			= dxRenderDeviceRender::Instance().Resources->_GetDetailTexture(*C.L_textures[0],C.detail_texture,C.detail_scaler);
-			//C.bDetail			= dxRenderDeviceRender::Instance().Resources->m_textures_description.GetDetailTexture(C.L_textures[0],C.detail_texture,C.detail_scaler);
-			C.bDetail = dxRenderDeviceRender::Instance().Resources->m_textures_description.GetDetailTexture(
+			//.			C.bDetail			= DEV->_GetDetailTexture(*C.L_textures[0],C.detail_texture,C.detail_scaler);
+			//C.bDetail			= DEV->m_textures_description.GetDetailTexture(C.L_textures[0],C.detail_texture,C.detail_scaler);
+			C.bDetail = DEV->m_textures_description.GetDetailTexture(
 				C.L_textures[0], C.detail_texture, C.detail_scaler);
 			S.E[0] = C._lua_Compile(s_shader, "normal");
 
@@ -573,9 +585,9 @@ Shader* CResourceManager::_lua_Create(LPCSTR d_shader, LPCSTR s_textures)
 	if (Script::bfIsObjectPresent(LSVM, s_shader, "normal",LUA_TFUNCTION))
 	{
 		C.iElement = 1;
-		//.		C.bDetail			= dxRenderDeviceRender::Instance().Resources->_GetDetailTexture(*C.L_textures[0],C.detail_texture,C.detail_scaler);
-		//C.bDetail			= dxRenderDeviceRender::Instance().Resources->m_textures_description.GetDetailTexture(C.L_textures[0],C.detail_texture,C.detail_scaler);
-		C.bDetail = dxRenderDeviceRender::Instance().Resources->m_textures_description.GetDetailTexture(
+		//.		C.bDetail			= DEV->_GetDetailTexture(*C.L_textures[0],C.detail_texture,C.detail_scaler);
+		//C.bDetail			= DEV->m_textures_description.GetDetailTexture(C.L_textures[0],C.detail_texture,C.detail_scaler);
+		C.bDetail = DEV->m_textures_description.GetDetailTexture(
 			C.L_textures[0], C.detail_texture, C.detail_scaler);
 		S.E[1] = C._lua_Compile(s_shader, "normal");
 	}
@@ -626,13 +638,13 @@ ShaderElement* CBlender_Compile::_lua_Compile(LPCSTR namesp, LPCSTR name)
 	LPCSTR t_0 = *L_textures[0] ? *L_textures[0] : "null";
 	LPCSTR t_1 = (L_textures.size() > 1) ? *L_textures[1] : "null";
 	LPCSTR t_d = detail_texture ? detail_texture : "null";
-	lua_State* LSVM = dxRenderDeviceRender::Instance().Resources->LSVM;
+	lua_State* LSVM = DEV->LSVM;
 	object shader = get_globals(LSVM)[namesp];
 	functor<void> element = object_cast<functor<void>>(shader[name]);
 	bool bFirstPass = false;
 	adopt_compiler ac = adopt_compiler(this, bFirstPass);
 	element(ac, t_0, t_1, t_d);
 	r_End();
-	ShaderElement* _r = dxRenderDeviceRender::Instance().Resources->_CreateElement(E);
+	ShaderElement* _r = DEV->_CreateElement(E);
 	return _r;
 }

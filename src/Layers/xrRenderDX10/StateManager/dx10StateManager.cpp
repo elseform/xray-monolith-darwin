@@ -69,7 +69,7 @@ void dx10StateManager::SetRasterizerState(ID3DRasterizerState* pRState)
 		m_bRSNeedApply = true;
 	}
 
-	if (m_bOverrideScissoring)
+	if (m_bOverrideScissoring) [[unlikely]]
 		EnableScissoring(m_bOverrideScissoringValue);
 }
 
@@ -166,7 +166,7 @@ void dx10StateManager::Apply()
 	//	Apply rasterizer state
 	if (m_bRSNeedApply || m_bRSChanged)
 	{
-		if (m_bRSChanged)
+		if (m_bRSChanged) [[unlikely]]
 		{
 			m_pRState = RSManager.GetState(m_RDesc);
 			m_bRSChanged = false;
@@ -179,7 +179,7 @@ void dx10StateManager::Apply()
 	//	Apply depth stencil state
 	if (m_bDSSNeedApply || m_bDSSChanged)
 	{
-		if (m_bDSSChanged)
+		if (m_bDSSChanged) [[unlikely]]
 		{
 			m_pDepthStencilState = DSSManager.GetState(m_DSDesc);
 			m_bDSSChanged = false;
@@ -192,7 +192,7 @@ void dx10StateManager::Apply()
 	//	Apply blend state
 	if (m_bBSNeedApply || m_bBSChanged)
 	{
-		if (m_bBSChanged)
+		if (m_bBSChanged) [[unlikely]]
 		{
 			m_pBlendState = BSManager.GetState(m_BDesc);
 			m_bBSChanged = false;
@@ -421,7 +421,7 @@ void dx10StateManager::OverrideScissoring(bool bOverride, BOOL bValue)
 	m_bOverrideScissoring = bOverride;
 	m_bOverrideScissoringValue = bValue;
 
-	if (m_bOverrideScissoring)
+	if (m_bOverrideScissoring) [[unlikely]]
 		EnableScissoring(m_bOverrideScissoringValue);
 	else
 	{

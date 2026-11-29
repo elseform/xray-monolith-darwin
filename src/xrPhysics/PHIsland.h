@@ -11,6 +11,9 @@
 #include "../3rd party/ode/include/ode/objects.h"
 
 #include "PhysicsCommon.h"
+#ifdef __APPLE__
+#include "PHAiCollisionStats.h"
+#endif
 
 
 class CPHIslandFlags
@@ -133,7 +136,47 @@ public:
 
 	IC void GoActive()
 	{
+#ifdef __APPLE__
+		CPHIsland* current = m_self_active;
+		CPHIsland* slow = current;
+		bool move_slow = false;
+		for (;;)
+		{
+			if (!current)
+			{
+				ph_ai_collision_stats::add(ph_ai_collision_stats::island_chain_fallback);
+				m_self_active = this;
+				return;
+			}
+			if (current->m_flags.is_active())
+			{
+				m_self_active = current;
+				return;
+			}
+			CPHIsland* next = current->m_self_active;
+			if (!next || next == current)
+			{
+				ph_ai_collision_stats::add(ph_ai_collision_stats::island_chain_fallback);
+				m_self_active = this;
+				return;
+			}
+			current = next;
+			if (move_slow)
+			{
+				if (slow)
+					slow = slow->m_self_active;
+				if (slow == current)
+				{
+					ph_ai_collision_stats::add(ph_ai_collision_stats::island_chain_fallback);
+					m_self_active = this;
+					return;
+				}
+			}
+			move_slow = !move_slow;
+		}
+#else
 		while (!m_self_active->m_flags.is_active()) m_self_active = m_self_active->m_self_active;
+#endif
 	}
 
 	IC void Merge(CPHIsland* island)

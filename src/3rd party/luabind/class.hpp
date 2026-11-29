@@ -951,25 +951,31 @@ namespace luabind
 			return std::move(*this);
 		}
 
-		template<typename D>
-		class_&& def_readonly(const char* name, D T::*member_ptr) &&
+		template<typename D, typename C>
+		class_&& def_readonly(const char* name, D C::*member_ptr_in) &&
 		{
+			// Members inherited from a base class have a pointer-to-base-member type; convert.
+			D T::*member_ptr = member_ptr_in;
             using namespace std::placeholders;
 			add_getter(name, std::bind(detail::auto_get<T,D>(), _1, _2, member_ptr));
 			return std::move(*this);
 		}
 
-		template<typename D, typename... Policies>
-		class_&& def_readonly(const char* name, D T::*member_ptr, const detail::policy_cons<Policies...>) &&
+		template<typename D, typename C, typename... Policies>
+		class_&& def_readonly(const char* name, D C::*member_ptr_in, const detail::policy_cons<Policies...>) &&
 		{
+			// Members inherited from a base class have a pointer-to-base-member type; convert.
+			D T::*member_ptr = member_ptr_in;
             using namespace std::placeholders;
 			add_getter(name, std::bind(detail::auto_get<T, D, Policies...>(), _1, _2, member_ptr));
             return std::move(*this);
 		}
 
-		template<typename D>
-		class_&& def_readwrite(const char* name, D T::*member_ptr) &&
+		template<typename D, typename C>
+		class_&& def_readwrite(const char* name, D C::*member_ptr_in) &&
 		{
+			// Members inherited from a base class have a pointer-to-base-member type; convert.
+			D T::*member_ptr = member_ptr_in;
             using namespace std::placeholders;
 			add_getter(name, std::bind(detail::auto_get<T, D>(), _1, _2, member_ptr));
 #ifndef LUABIND_NO_ERROR_CHECKING
@@ -984,9 +990,11 @@ namespace luabind
             return std::move(*this);
 		}
 
-		template<typename D, typename... GetPolicies>
-		class_&& def_readwrite(const char* name, D T::*member_ptr, const detail::policy_cons<GetPolicies...>) &&
+		template<typename D, typename C, typename... GetPolicies>
+		class_&& def_readwrite(const char* name, D C::*member_ptr_in, const detail::policy_cons<GetPolicies...>) &&
 		{
+			// Members inherited from a base class have a pointer-to-base-member type; convert.
+			D T::*member_ptr = member_ptr_in;
             using namespace std::placeholders;
 			add_getter(name, std::bind(detail::auto_get<T, D, GetPolicies...>(), _1, _2, member_ptr));
 #ifndef LUABIND_NO_ERROR_CHECKING
@@ -1001,9 +1009,11 @@ namespace luabind
             return std::move(*this);
 		}
 
-		template<typename D, typename... GetPolicies, typename... SetPolicies>
-		class_&& def_readwrite(const char* name, D T::*member_ptr, const detail::policy_cons<GetPolicies...>, const detail::policy_cons<SetPolicies...>) &&
+		template<typename D, typename C, typename... GetPolicies, typename... SetPolicies>
+		class_&& def_readwrite(const char* name, D C::*member_ptr_in, const detail::policy_cons<GetPolicies...>, const detail::policy_cons<SetPolicies...>) &&
 		{
+			// Members inherited from a base class have a pointer-to-base-member type; convert.
+			D T::*member_ptr = member_ptr_in;
             using namespace std::placeholders;
 			add_getter(name, std::bind(detail::auto_get<T, D, GetPolicies...>(), _1, _2, member_ptr));
 #ifndef LUABIND_NO_ERROR_CHECKING

@@ -8,10 +8,10 @@
 
 #include "../../xrCDB/frustum.h"
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 #include "../xrRenderDX10/StateManager/dx10StateManager.h"
 #include "../xrRenderDX10/StateManager/dx10ShaderResourceStateCache.h"
-#endif	USE_DX10
+#endif
 
 void CBackend::OnFrameEnd()
 {
@@ -20,10 +20,10 @@ void CBackend::OnFrameEnd()
 	if (!g_dedicated_server)
 #endif
 	{
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		HW.pContext->ClearState();
 		Invalidate();
-#else	//	USE_DX10
+#else
 
 		for (u32 stage = 0; stage < HW.Caps.raster.dwStages; stage++)
 			CHK_DX(HW.pDevice->SetTexture(0,0));
@@ -32,7 +32,7 @@ void CBackend::OnFrameEnd()
 		CHK_DX(HW.pDevice->SetVertexShader (0));
 		CHK_DX(HW.pDevice->SetPixelShader (0));
 		Invalidate();
-#endif	//	USE_DX10
+#endif
 	}
 	//#endif
 }
@@ -45,13 +45,13 @@ void CBackend::OnFrameBegin()
 #endif
 	{
 		PGO(Msg("PGO:*****frame[%d]*****",RDEVICE.dwFrame));
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		Invalidate();
 		//	DX9 sets base rt nd base zb by default
 		RImplementation.rmNormal();
 		set_RT(HW.pBaseRT);
 		set_ZB(HW.pBaseZB);
-#endif	//	USE_DX10
+#endif
 		Memory.mem_fill(&stat, 0, sizeof(stat));
 		Vertex.Flush();
 		Index.Flush();
@@ -62,6 +62,10 @@ void CBackend::OnFrameBegin()
 
 void CBackend::Invalidate()
 {
+#if defined(__APPLE__) && defined(USE_DX11) && !defined(_EDITOR)
+	msc_vs_ = nullptr;
+	msc_ps_ = nullptr;
+#endif
 	pRT[0] = NULL;
 	pRT[1] = NULL;
 	pRT[2] = NULL;
@@ -76,7 +80,7 @@ void CBackend::Invalidate()
 	state = NULL;
 	ps = NULL;
 	vs = NULL;
-#if defined(USE_DX10) || defined(USE_DX11)	
+#if defined(USE_DX11)	
 	gs = NULL;
 #endif
 	
@@ -110,11 +114,12 @@ void CBackend::Invalidate()
 	//	transform setting handlers should be unmapped too.
 	xforms.unmap();
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	m_pInputLayout = NULL;
 	m_PrimitiveTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
 	m_bChangedRTorZB = false;
 	m_pInputSignature = NULL;
+	texture_override_count = 0;
 	for (int i = 0; i < MaxCBuffers; ++i)
 	{
 		m_aPixelConstants[i] = 0;
@@ -139,7 +144,7 @@ void CBackend::Invalidate()
 	for (u32 ds_it = 0; ds_it < mtMaxDomainShaderTextures;) textures_ds[ds_it++] = 0;
 	for (u32 cs_it = 0; cs_it < mtMaxComputeShaderTextures;) textures_cs[cs_it++] = 0;
 #endif
-#endif	//	USE_DX10
+#endif
 
 	for (u32 ps_it = 0; ps_it < mtMaxPixelShaderTextures;) textures_ps[ps_it++] = 0;
 	for (u32 vs_it = 0; vs_it < mtMaxVertexShaderTextures;) textures_vs[vs_it++] = 0;
@@ -150,12 +155,12 @@ void CBackend::Invalidate()
 
 void CBackend::set_ClipPlanes(u32 _enable, Fplane* _planes /*=NULL */, u32 count/* =0*/)
 {
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	//	TODO: DX10: Implement in the corresponding vertex shaders
 	//	Use this to set up location, were shader setup code will get data
 	//VERIFY(!"CBackend::set_ClipPlanes not implemented!");
 	return;
-#else	//	USE_DX10
+#else
 	if (0 == HW.Caps.geometry.dwClipPlanes) return;
 	if (!_enable)
 	{
@@ -182,7 +187,7 @@ void CBackend::set_ClipPlanes(u32 _enable, Fplane* _planes /*=NULL */, u32 count
 	// Enable them
 	u32 e_mask = (1 << count) - 1;
 	CHK_DX(HW.pDevice->SetRenderState(D3DRS_CLIPPLANEENABLE,e_mask));
-#endif	//	USE_DX10
+#endif
 }
 
 #ifndef DEDICATED_SREVER
@@ -191,13 +196,13 @@ void CBackend::set_ClipPlanes(u32 _enable, Fmatrix* _xform /*=NULL */, u32 fmask
 	if (0 == HW.Caps.geometry.dwClipPlanes) return;
 	if (!_enable)
 	{
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		//	TODO: DX10: Implement in the corresponding vertex shaders
 		//	Use this to set up location, were shader setup code will get data
 		//VERIFY(!"CBackend::set_ClipPlanes not implemented!");
-#else	//	USE_DX10
+#else
 		CHK_DX(HW.pDevice->SetRenderState(D3DRS_CLIPPLANEENABLE,FALSE));
-#endif	//	USE_DX10
+#endif
 		return;
 	}
 	VERIFY(_xform && fmask);
@@ -206,22 +211,43 @@ void CBackend::set_ClipPlanes(u32 _enable, Fmatrix* _xform /*=NULL */, u32 fmask
 	set_ClipPlanes(_enable, F.planes, F.p_count);
 }
 
-void CBackend::set_Textures(STextureList* _T)
+#if defined(USE_DX11)
+namespace
+{
+template <size_t SlotCount>
+void ClearTextureSlots(CTexture* (&slots)[SlotCount], u32 first, const CTexture* texture,
+    void (dx10ShaderResourceStateCache::*setResource)(u32, ID3DShaderResourceView*))
+{
+    for (u32 slot = first; slot < SlotCount; ++slot)
+    {
+        if (!slots[slot] || (texture && slots[slot] != texture))
+            continue;
+
+        slots[slot] = nullptr;
+        (SRVSManager.*setResource)(slot, nullptr);
+    }
+}
+}
+#endif
+
+void CBackend::set_Textures(STextureList* _T, std::span<const TextureBinding> bindings)
 {
 	PROF_EVENT("set_Textures");
-	if (T == _T) return;
-	T = _T;
+	if (bindings.empty() && T == _T) return;
+	// Explicit resources belong to this draw. Force the next ordinary bind to
+	// restore the compiled table even when it uses the same ShaderElement.
+	T = bindings.empty() ? _T : nullptr;
 	//	If resources weren't set at all we should clear from resource #0.
 	int _last_ps = -1;
 	int _last_vs = -1;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	int _last_gs = -1;
 #	ifdef USE_DX11
 	int _last_hs = -1;
 	int _last_ds = -1;
 	int _last_cs = -1;
 #	endif
-#endif	//	USE_DX10
+#endif
 	STextureList::iterator _it = _T->begin();
 	STextureList::iterator _end = _T->end();
 
@@ -230,6 +256,15 @@ void CBackend::set_Textures(STextureList* _T)
 		std::pair<u32, ref_texture>& loader = *_it;
 		u32 load_id = loader.first;
 		CTexture* load_surf = &*loader.second;
+#if defined(USE_DX11)
+		load_surf = resolve_texture_override(load_surf);
+#endif
+        for (const auto& binding : bindings)
+            if (binding.shaderTexture == &*loader.second)
+            {
+                load_surf = binding.resource;
+                break;
+            }
 		//		if (load_id < 256)		{
 		if (load_id < CTexture::rstVertex)
 		{
@@ -252,7 +287,7 @@ void CBackend::set_Textures(STextureList* _T)
 			}
 		}
 		else
-#if	defined(USE_DX10) || defined(USE_DX11)
+#if	defined(USE_DX11)
 			if (load_id < CTexture::rstGeometry)
 #endif	//	UDE_DX10
 		{
@@ -276,7 +311,7 @@ void CBackend::set_Textures(STextureList* _T)
 				}
 			}
 		}
-#if	defined(USE_DX10) || defined(USE_DX11)
+#if	defined(USE_DX11)
 			else if (load_id < CTexture::rstHull)
 			{
 				//	Set up pixel shader resources
@@ -373,6 +408,14 @@ void CBackend::set_Textures(STextureList* _T)
 	}
 
 
+#if defined(USE_DX11)
+    ClearTextureSlots(textures_ps, _last_ps + 1, nullptr, &dx10ShaderResourceStateCache::SetPSResource);
+    ClearTextureSlots(textures_vs, _last_vs + 1, nullptr, &dx10ShaderResourceStateCache::SetVSResource);
+    ClearTextureSlots(textures_gs, _last_gs + 1, nullptr, &dx10ShaderResourceStateCache::SetGSResource);
+    ClearTextureSlots(textures_hs, _last_hs + 1, nullptr, &dx10ShaderResourceStateCache::SetHSResource);
+    ClearTextureSlots(textures_ds, _last_ds + 1, nullptr, &dx10ShaderResourceStateCache::SetDSResource);
+    ClearTextureSlots(textures_cs, _last_cs + 1, nullptr, &dx10ShaderResourceStateCache::SetCSResource);
+#else
 	// clear remaining stages (PS)
 	for (++_last_ps; _last_ps < mtMaxPixelShaderTextures; _last_ps++)
 	{
@@ -380,14 +423,7 @@ void CBackend::set_Textures(STextureList* _T)
 			continue;
 
 		textures_ps[_last_ps] = 0;
-#if defined(USE_DX10) || defined(USE_DX11)
-		//	TODO: DX10: Optimise: set all resources at once
-		ID3DShaderResourceView* pRes = 0;
-		//HW.pDevice->PSSetShaderResources(_last_ps, 1, &pRes);
-		SRVSManager.SetPSResource(_last_ps, pRes);
-#else	//	USE_DX10
 		CHK_DX(HW.pDevice->SetTexture(_last_ps,NULL));
-#endif	//	USE_DX10
 	}
 	// clear remaining stages (VS)
 	for (++_last_vs; _last_vs < mtMaxVertexShaderTextures; _last_vs++)
@@ -396,70 +432,103 @@ void CBackend::set_Textures(STextureList* _T)
 			continue;
 
 		textures_vs[_last_vs] = 0;
-#if defined(USE_DX10) || defined(USE_DX11)
-		//	TODO: DX10: Optimise: set all resources at once
-		ID3DShaderResourceView* pRes = 0;
-		//HW.pDevice->VSSetShaderResources(_last_vs, 1, &pRes);
-		SRVSManager.SetVSResource(_last_vs, pRes);
-#else	//	USE_DX10
 		CHK_DX(HW.pDevice->SetTexture(_last_vs+CTexture::rstVertex,NULL));
-#endif	//	USE_DX10
 	}
 
-#if defined(USE_DX10) || defined(USE_DX11)
-	// clear remaining stages (VS)
-	for (++_last_gs; _last_gs < mtMaxGeometryShaderTextures; _last_gs++)
-	{
-		if (!textures_gs[_last_gs])
-			continue;
-
-		textures_gs[_last_gs] = 0;
-
-		//	TODO: DX10: Optimise: set all resources at once
-		ID3DShaderResourceView* pRes = 0;
-		//HW.pDevice->GSSetShaderResources(_last_gs, 1, &pRes);
-		SRVSManager.SetGSResource(_last_gs, pRes);
-	}
-#ifdef USE_DX11
-	for (++_last_hs; _last_hs < mtMaxHullShaderTextures; _last_hs++)
-	{
-		if (!textures_hs[_last_hs])
-			continue;
-
-		textures_hs[_last_hs] = 0;
-
-		//	TODO: DX10: Optimise: set all resources at once
-		ID3DShaderResourceView* pRes = 0;
-		SRVSManager.SetHSResource(_last_hs, pRes);
-	}
-	for (++_last_ds; _last_ds < mtMaxDomainShaderTextures; _last_ds++)
-	{
-		if (!textures_ds[_last_ds])
-			continue;
-
-		textures_ds[_last_ds] = 0;
-
-		//	TODO: DX10: Optimise: set all resources at once
-		ID3DShaderResourceView* pRes = 0;
-		SRVSManager.SetDSResource(_last_ds, pRes);
-	}
-	for (++_last_cs; _last_cs < mtMaxComputeShaderTextures; _last_cs++)
-	{
-		if (!textures_cs[_last_cs])
-			continue;
-
-		textures_cs[_last_cs] = 0;
-
-		//	TODO: DX10: Optimise: set all resources at once
-		ID3DShaderResourceView* pRes = 0;
-		SRVSManager.SetCSResource(_last_cs, pRes);
-	}
 #endif
-#endif	//	USE_DX10
 }
+
+#if defined(USE_DX11)
+u32 CBackend::push_texture_override(const CTexture* source, CTexture* replacement)
+{
+    if (!source || !replacement)
+        return 0;
+
+    VERIFY(texture_override_count < kMaxTextureBindingOverrides);
+    if (texture_override_count >= kMaxTextureBindingOverrides)
+        return 0;
+
+    const CTexture* active = resolve_texture_override(const_cast<CTexture*>(source));
+    u32 id = ++next_texture_override_id;
+    if (id == 0)
+        id = ++next_texture_override_id;
+    texture_overrides[texture_override_count++] = {id, source, replacement};
+    invalidate_texture_bindings(source);
+    if (active && active != source)
+        invalidate_texture_bindings(active);
+    return id;
+}
+
+void CBackend::remove_texture_override(u32 id)
+{
+    if (id == 0)
+        return;
+
+    for (u32 i = texture_override_count; i > 0; --i)
+    {
+        if (texture_overrides[i - 1].id != id)
+            continue;
+
+        CTexture* replacement = texture_overrides[i - 1].replacement;
+        for (u32 j = i; j < texture_override_count; ++j)
+            texture_overrides[j - 1] = texture_overrides[j];
+        texture_overrides[--texture_override_count] = {};
+        invalidate_texture_bindings(replacement);
+        return;
+    }
+}
+
+CTexture* CBackend::resolve_texture_override(CTexture* texture) const
+{
+    if (!texture || texture_override_count == 0)
+        return texture;
+
+    for (u32 i = texture_override_count; i > 0; --i)
+    {
+        if (texture_overrides[i - 1].source == texture)
+            return texture_overrides[i - 1].replacement;
+    }
+    return texture;
+}
+
+CBackend::ScopedTextureOverride::ScopedTextureOverride(const CTexture* source, CTexture* replacement)
+    : id_(RCache.push_texture_override(source, replacement))
+{
+}
+
+CBackend::ScopedTextureOverride::~ScopedTextureOverride()
+{
+    RCache.remove_texture_override(id_);
+}
+
+void CBackend::invalidate_texture_bindings(const CTexture* texture)
+{
+    if (!texture)
+        return;
+
+    ClearTextureSlots(textures_ps, 0, texture, &dx10ShaderResourceStateCache::SetPSResource);
+    ClearTextureSlots(textures_vs, 0, texture, &dx10ShaderResourceStateCache::SetVSResource);
+    ClearTextureSlots(textures_gs, 0, texture, &dx10ShaderResourceStateCache::SetGSResource);
+    ClearTextureSlots(textures_hs, 0, texture, &dx10ShaderResourceStateCache::SetHSResource);
+    ClearTextureSlots(textures_ds, 0, texture, &dx10ShaderResourceStateCache::SetDSResource);
+    ClearTextureSlots(textures_cs, 0, texture, &dx10ShaderResourceStateCache::SetCSResource);
+
+    // A pass can reuse the same texture list after a surface changes.
+    T = nullptr;
+}
+#endif
+
 #else
 
 void	CBackend::set_ClipPlanes	(u32 _enable, Fmatrix*	_xform  /*=NULL */, u32 fmask/* =0xff */) {}
-void CBackend::set_Textures			(STextureList* _T) {}
+void CBackend::set_Textures(STextureList*, std::span<const TextureBinding>) {}
+#if defined(USE_DX11)
+u32 CBackend::push_texture_override(const CTexture*, CTexture*) { return 0; }
+void CBackend::remove_texture_override(u32) {}
+CTexture* CBackend::resolve_texture_override(CTexture* texture) const { return texture; }
+CBackend::ScopedTextureOverride::ScopedTextureOverride(const CTexture*, CTexture*) {}
+CBackend::ScopedTextureOverride::~ScopedTextureOverride() {}
+void CBackend::invalidate_texture_bindings(const CTexture*) {}
+#endif
 
 #endif

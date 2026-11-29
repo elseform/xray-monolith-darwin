@@ -15,7 +15,7 @@ namespace award_system
 		{
 		}
 
-		~reward_event_handler()
+		virtual ~reward_event_handler()
 		{
 		};
 		virtual bool OnWeapon_Fire(u16 sender, u16 sender_weapon_id) = 0;

@@ -24,6 +24,7 @@
 #include <luabind/config.hpp>
 #include <luabind/luabind.hpp>
 #include <luabind/detail/find_best_match.hpp>
+#include <luabind/detail/fault_guard.hpp>
 
 namespace luabind { namespace detail { namespace free_functions {
 
@@ -155,7 +156,18 @@ namespace luabind { namespace detail { namespace free_functions {
         try
         {
 #endif
-            return ov_rep.call(L, ov_rep.fun);
+            auto call = [&](lua_State* state) { return ov_rep.call(state, ov_rep.fun); };
+            bool faulted = false;
+            int results = guarded_dispatch(L, call, faulted);
+            if (!faulted)
+                return results;
+
+            // Darwin: the call crashed and the fault guard recovered it (Busy Hands).
+#ifdef LUABIND_NO_EXCEPTIONS
+            if (auto cb = get_error_callback_not_crash())
+                cb(L);
+#endif
+            return 0;
 #ifndef LUABIND_NO_EXCEPTIONS
         }
         catch(const luabind::error&)

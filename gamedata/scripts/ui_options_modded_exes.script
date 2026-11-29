@@ -56,7 +56,7 @@ function on_xml_read()
 				break
 			end
 		end
-		if basic and basic.gr then
+		if basic and basic.gr and not get_console().get_display_features then
 			local already_present = false
 			local renderer_idx = nil
 			for i, row in ipairs(basic.gr) do
@@ -116,9 +116,18 @@ function on_xml_read()
 			end
 		end
 
+		if get_console().get_display_features then
+			if options_modded_exes_darwin.install_options(ui_options.options) then
+				need_init_opt_coder = true
+			end
+		end
+
 		if need_init_opt_coder and ui_options.init_opt_coder then
 			ui_options.init_opt_coder()
 		end
 	end
 	ui_options.init_opt_base()
+	if get_console().get_display_features then
+		options_modded_exes_darwin.install_ui_controls()
+	end
 end

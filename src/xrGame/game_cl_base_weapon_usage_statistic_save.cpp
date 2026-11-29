@@ -86,7 +86,7 @@ void WeaponUsageStatistic::SaveData()
 
 	//---------------------------------------------------------
 	FS.update_path(mFileName, "$logs$", mFileName);
-	FILE* SFile = fopen(mFileName, "wb");
+	FILE* SFile = fopen(xr_native_path(mFileName), "wb");
 	if (!SFile) return;
 	//---------------------------------------------------------
 	u32 IDENT = WUS_IDENT;

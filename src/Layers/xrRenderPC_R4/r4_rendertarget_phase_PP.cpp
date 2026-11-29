@@ -1,5 +1,10 @@
 #include "stdafx.h"
 #include "r4_rendertarget.h"
+#ifdef __APPLE__
+#include "darwin/dxmt_context_ext.h"
+#include "../../xrEngine/darwin/xr_scene_scaler.h"
+#include "../xrRender/xrRender_console.h"
+#endif
 
 void CRenderTarget::u_calc_tc_noise(Fvector2& p0, Fvector2& p1)
 {
@@ -34,12 +39,16 @@ void CRenderTarget::u_calc_tc_noise(Fvector2& p0, Fvector2& p1)
 	p1.set(end_u, end_v);
 }
 
-void CRenderTarget::u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1)
+void CRenderTarget::u_calc_tc_duality_ss(Fvector2& r0, Fvector2& r1, Fvector2& l0, Fvector2& l1, u32 tex_w, u32 tex_h,
+                                         bool force_unblurred)
 {
 	// Calculate ordinaty TCs from blur and SS
-	float tw = float(dwWidth);
-	float th = float(dwHeight);
-	if (dwHeight != Device.dwHeight) param_blur = 1.f;
+	float tw = float(tex_w ? tex_w : (dwSceneWidth ? dwSceneWidth : dwWidth));
+	float th = float(tex_h ? tex_h : (dwSceneHeight ? dwSceneHeight : dwHeight));
+	if (force_unblurred)
+		param_blur = 0.f;
+	else if (th != float(Device.dwHeight))
+		param_blur = 1.f;
 	Fvector2 shift, p0, p1;
 	shift.set(.5f / tw, .5f / th);
 	shift.mul(param_blur);
@@ -111,10 +120,11 @@ struct TL_2c3uv
 	}
 };
 
-void CRenderTarget::phase_pp()
+void CRenderTarget::phase_pp(const ref_rt* image)
 {
 	// combination/postprocess
 	u_setrt(Device.dwWidth, Device.dwHeight, HW.pBaseRT,NULL,NULL, HW.pBaseZB);
+	RImplementation.rmNormal();
 	//	Element 0 for for normal post-process
 	//	Element 4 for color map post-process
 	bool bCMap = u_need_CM();
@@ -122,7 +132,17 @@ void CRenderTarget::phase_pp()
 	if (!RImplementation.o.dx10_msaa)
 	{
 		//		RCache.set_Shader	(s_postprocess	);
-		RCache.set_Element(s_postprocess->E[bCMap ? 4 : 0]);
+#ifdef __APPLE__
+        if (image && image->_get() && (*image)->pTexture)
+        {
+            const CBackend::TextureBinding bindings[] = {
+                {rt_Color->pTexture._get(), (*image)->pTexture._get()}
+            };
+            RCache.set_Element(s_postprocess->E[bCMap ? 4 : 0], 0, bindings);
+        }
+        else
+#endif
+        RCache.set_Element(s_postprocess->E[bCMap ? 4 : 0]);
 	}
 	else
 	{
@@ -144,9 +164,29 @@ void CRenderTarget::phase_pp()
 	u32 Offset;
 	float _w = float(Device.dwWidth);
 	float _h = float(Device.dwHeight);
+#ifdef __APPLE__
+	const bool one_to_one = pp_one_to_one;
+	if (pp_one_to_one)
+	{
+		pp_one_to_one = false;
+		FLOAT black[4] = {0.f, 0.f, 0.f, 0.f};
+		if (HW.pBaseRT)
+			HW.pContext->ClearRenderTargetView(HW.pBaseRT, black);
+		_w = float(get_scene_width());
+		_h = float(get_scene_height());
+	}
+#else
+	const bool one_to_one = false;
+#endif
 
 	Fvector2 n0, n1, r0, r1, l0, l1;
+#ifdef __APPLE__
+	const u32 sample_w = (image && image->_get() && *image) ? (*image)->dwWidth : 0;
+	const u32 sample_h = (image && image->_get() && *image) ? (*image)->dwHeight : 0;
+	u_calc_tc_duality_ss(r0, r1, l0, l1, sample_w, sample_h, one_to_one);
+#else
 	u_calc_tc_duality_ss(r0, r1, l0, l1);
+#endif
 	u_calc_tc_noise(n0, n1);
 
 	// Fill vertex buffer
@@ -170,3 +210,7 @@ void CRenderTarget::phase_pp()
 	RCache.set_Geometry(g_postprocess);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 }
+
+#ifdef __APPLE__
+XrSceneScalerState g_xr_scene_scaler;
+#endif

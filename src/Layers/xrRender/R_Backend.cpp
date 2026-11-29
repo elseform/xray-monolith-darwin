@@ -3,14 +3,14 @@
 
 #include "../../xrEngine/IRenderable.h"
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 #include "../xrRenderDX10/dx10BufferUtils.h"
 #endif	//	USE_DX11
 
 CBackend RCache;
 
 // Create Quad-IB
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 
 void CBackend::RestoreQuadIBData()
 {
@@ -130,6 +130,9 @@ void CBackend::OnDeviceCreate()
 
 void CBackend::OnDeviceDestroy()
 {
+#if defined(__APPLE__) && defined(USE_DX11) && !defined(_EDITOR)
+	ResetMSC();
+#endif
 	// streams
 	Index.Destroy();
 	Vertex.Destroy();

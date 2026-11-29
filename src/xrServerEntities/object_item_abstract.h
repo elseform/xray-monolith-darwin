@@ -21,6 +21,9 @@ protected:
 
 public:
 	IC CObjectItemAbstract(const CLASS_ID& clsid, LPCSTR script_clsid);
+	// Items are deleted through this base type (CObjectFactory); without a virtual destructor clang
+	// treats that as undefined behavior and traps.
+	virtual ~CObjectItemAbstract() = default;
 	IC const CLASS_ID& clsid() const;
 	IC shared_str script_clsid() const;
 #ifndef NO_XR_GAME

@@ -95,7 +95,7 @@ void uber_deffer(CBlender_Compile& C, bool hq, LPCSTR _vspec, LPCSTR _pspec, BOO
 	}
 
 	// Uber-construct
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 #	ifdef USE_DX11
 	if (bump && hq && RImplementation.o.dx11_enable_tessellation && C.TessMethod != 0)
 	{
@@ -185,7 +185,7 @@ void uber_deffer(CBlender_Compile& C, bool hq, LPCSTR _vspec, LPCSTR _pspec, BOO
 		C.r_dx10Texture("s_hemi", C.L_textures[2]);
 		C.r_dx10Sampler("smp_rtlinear");
 	}
-#else	//	USE_DX10
+#else
 	if (DO_NOT_WRITE) C.r_Pass(vs, ps, FALSE, TRUE, FALSE);
 	else C.r_Pass(vs, ps, FALSE);
 	VERIFY(C.L_textures[0].size());
@@ -215,7 +215,7 @@ void uber_deffer(CBlender_Compile& C, bool hq, LPCSTR _vspec, LPCSTR _pspec, BOO
 	}
 	if (lmap)C.r_Sampler("s_hemi", C.L_textures[2], false, D3DTADDRESS_CLAMP, D3DTEXF_LINEAR, D3DTEXF_NONE,
 	                     D3DTEXF_LINEAR);
-#endif	//	USE_DX10
+#endif
 
 	if (!DO_NOT_FINISH) C.r_End();
 }

@@ -74,7 +74,7 @@ class cl_texgen : public R_constant_setup
 	{
 		Fmatrix mTexgen;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		Fmatrix mTexelAdjust =
 		{
 			0.5f, 0.0f, 0.0f, 0.0f,
@@ -82,7 +82,7 @@ class cl_texgen : public R_constant_setup
 			0.0f, 0.0f, 1.0f, 0.0f,
 			0.5f, 0.5f, 0.0f, 1.0f
 		};
-#else	//	USE_DX10
+#else
 		float _w = float(RDEVICE.dwWidth);
 		float _h = float(RDEVICE.dwHeight);
 		float o_w = (.5f / _w);
@@ -94,7 +94,7 @@ class cl_texgen : public R_constant_setup
 			0.0f, 0.0f, 1.0f, 0.0f,
 			0.5f + o_w, 0.5f + o_h, 0.0f, 1.0f
 		};
-#endif	//	USE_DX10
+#endif
 
 		mTexgen.mul(mTexelAdjust, RCache.xforms.m_wvp);
 
@@ -110,7 +110,7 @@ class cl_VPtexgen : public R_constant_setup
 	{
 		Fmatrix mTexgen;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		Fmatrix mTexelAdjust =
 		{
 			0.5f, 0.0f, 0.0f, 0.0f,
@@ -118,7 +118,7 @@ class cl_VPtexgen : public R_constant_setup
 			0.0f, 0.0f, 1.0f, 0.0f,
 			0.5f, 0.5f, 0.0f, 1.0f
 		};
-#else	//	USE_DX10
+#else
 		float _w = float(RDEVICE.dwWidth);
 		float _h = float(RDEVICE.dwHeight);
 		float o_w = (.5f / _w);
@@ -130,7 +130,7 @@ class cl_VPtexgen : public R_constant_setup
 			0.0f, 0.0f, 1.0f, 0.0f,
 			0.5f + o_w, 0.5f + o_h, 0.0f, 1.0f
 		};
-#endif	//	USE_DX10
+#endif
 
 		mTexgen.mul(mTexelAdjust, RCache.xforms.m_vp);
 
@@ -623,8 +623,16 @@ static class cl_screen_res : public R_constant_setup
 {
 	virtual void setup(R_constant* C)
 	{
-		RCache.set_c(C, (float)RDEVICE.dwWidth, (float)RDEVICE.dwHeight, 1.0f / (float)RDEVICE.dwWidth,
-		             1.0f / (float)RDEVICE.dwHeight);
+		// Output dimensions by default (UI vertex shaders divide pixel coordinates by them);
+		// scene dimensions only for passes that address scene-sized targets.
+		float w = (float)RDEVICE.dwWidth;
+		float h = (float)RDEVICE.dwHeight;
+		if (Render && Render->getTarget() && Render->getTarget()->use_scene_screen_res())
+		{
+			w = (float)Render->getTarget()->get_scene_width();
+			h = (float)Render->getTarget()->get_scene_height();
+		}
+		RCache.set_c(C, w, h, 1.0f / w, 1.0f / h);
 	}
 } binder_screen_res;
 
@@ -1173,8 +1181,12 @@ static class ssfx_jitter : public R_constant_setup
 		float JitterX = 0;
 		float JitterY = 0;
 
-#if defined(USE_DX11)
-		if (ps_ssfx_taa.x > 0 && RImplementation.o.ssfx_taa)
+#if defined(USE_DX11) && !defined(_EDITOR)
+		if (ps_ssfx_taa.x > 0 && RImplementation.o.ssfx_taa
+#ifdef __APPLE__
+			&& ps_drwn_upscale_mode == 0
+#endif
+			)
 		{
 			static Fvector2 TAA_Offset[4] = 
 			{
@@ -1184,8 +1196,11 @@ static class ssfx_jitter : public R_constant_setup
 				{  0.0f,  1.0f }
 			};
 
-			JitterX = TAA_Offset[ Device.dwFrame % 4 ].x / Device.dwWidth;
-			JitterY = TAA_Offset[ Device.dwFrame % 4 ].y / Device.dwHeight;
+			// Jitter is applied to the scene projection, so its unit is a scene pixel.
+			const float jitter_w = Render && Render->getTarget() ? float(Render->getTarget()->get_scene_width()) : float(Device.dwWidth);
+			const float jitter_h = Render && Render->getTarget() ? float(Render->getTarget()->get_scene_height()) : float(Device.dwHeight);
+			JitterX = TAA_Offset[ Device.dwFrame % 4 ].x / jitter_w;
+			JitterY = TAA_Offset[ Device.dwFrame % 4 ].y / jitter_h;
 		}
 #endif
 
@@ -1421,9 +1436,9 @@ public:
 	{
 		lane->bound_frame = Device.dwFrame;
 		if (lane->rows_bound.empty())
-			RCache.set_c_bytes(C, &lane->bound, sizeof(Fvector4));
+			RCache.set_c_span(C, std::span<const Fvector4>(&lane->bound, 1));
 		else
-			RCache.set_c_bytes(C, &lane->rows_bound.front(), u32(lane->rows_bound.size() * sizeof(Fvector4)));
+			RCache.set_c_span(C, std::span<const Fvector4>(lane->rows_bound));
 	}
 };
 
@@ -1581,7 +1596,9 @@ void CBlender_Compile::SetMapping()
 	r_Constant("ssfx_shadow_bias", &ssfx_shadow_bias);
 	r_Constant("ssfx_wind_anim", &ssfx_wind_anim);
 	r_Constant("ssfx_wind_anim_prev", &ssfx_wind_anim_prev);
+#ifndef _EDITOR
 	r_Constant("sky_color", &binder_sky_color);
+#endif
 	r_Constant("ssfx_wpn_dof_1", &ssfx_wpn_dof_1);
 	r_Constant("ssfx_wpn_dof_2", &ssfx_wpn_dof_2);
 	r_Constant("ssfx_blood_decals", &ssfx_blood_decals);

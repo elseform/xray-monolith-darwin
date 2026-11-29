@@ -31,7 +31,12 @@ namespace CPU
 	XRCORE_API extern u64 QPC();
 
 #ifdef M_VISUAL
-#ifndef _M_AMD64
+#if defined(_M_AMD64) || defined(__x86_64__) || defined(__aarch64__) || defined(_M_ARM64)
+	IC u64 GetCLK(void)
+	{
+		return __rdtsc();
+	}
+#else
 #pragma warning(push)
 #pragma warning(disable:4035)
 IC u64 GetCLK(void)
@@ -40,11 +45,6 @@ IC u64 GetCLK(void)
     _asm _emit 0x31;
 }
 #pragma warning(pop)
-#else
-	IC u64 GetCLK(void)
-	{
-		return __rdtsc();
-	}
 #endif
 #endif
 
@@ -57,19 +57,22 @@ extern XRCORE_API void _initialize_cpu();
 extern XRCORE_API void _initialize_cpu_thread();
 
 // threading
-typedef void thread_t(void*);
+typedef void xr_thread_t(void*);
+#ifndef __APPLE__
+typedef xr_thread_t thread_t;
+#endif
 extern XRCORE_API void thread_name(const char* name);
 extern XRCORE_API void thread_spawn(
-	thread_t* entry,
+	xr_thread_t* entry,
 	const char* name,
 	unsigned stack,
 	void* arglist
 );
 
-// Returns a joinable thread handle (from _beginthreadex); caller owns it and
-// must CloseHandle() it once done (e.g. after WaitForSingleObject/WaitForMultipleObjects).
+// Returns a waitable thread handle (_beginthreadex on Windows, completion state
+// on Darwin). The caller must CloseHandle() it; closing does not stop the thread.
 extern XRCORE_API HANDLE thread_spawn_ex(
-    thread_t* entry,
+    xr_thread_t* entry,
     const char* name,
     unsigned stack,
     void* arglist

@@ -6,15 +6,15 @@ class CAI_Trader;
 
 namespace MonsterSpace
 {
-	enum EMonsterHeadAnimType;
+	enum EMonsterHeadAnimType : int;
 };
 
 class CTraderAnimation
 {
 	CAI_Trader* m_trader;
 
-	LPCSTR m_anim_global;
-	LPCSTR m_anim_head;
+	shared_str m_anim_global; // owned copies: both names arrive as Lua strings
+	shared_str m_anim_head;
 
 	MotionID m_motion_head;
 	MotionID m_motion_global;

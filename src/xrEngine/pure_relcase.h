@@ -1,6 +1,8 @@
 #ifndef pure_relcaseH
 #define pure_relcaseH
 
+#include "IGame_Level.h"
+
 class ENGINE_API pure_relcase
 {
 private:
@@ -10,7 +12,8 @@ public:
 	pure_relcase(void (xr_stdcall class_type::* function_to_bind)(CObject*))
 	{
 		R_ASSERT(g_pGameLevel);
-		class_type* self = static_cast<class_type*>(this);
+		// C-style cast: Feel::* derive from this class privately.
+		class_type* self = (class_type*)(this);
 		g_pGameLevel->Objects.relcase_register(
 			CObjectList::RELCASE_CALLBACK(
 				self,
@@ -32,7 +35,8 @@ public:
     pure_relcase_visual(void (xr_stdcall class_type::* function_to_bind)(CObject*))
     {
         R_ASSERT(g_pGameLevel);
-        class_type* self = static_cast<class_type*>(this);
+        // C-style cast: Feel::* derive from this class privately.
+		class_type* self = (class_type*)(this);
         g_pGameLevel->Objects.relcase_visual_register(
             CObjectList::RELCASE_CALLBACK(
                 self,

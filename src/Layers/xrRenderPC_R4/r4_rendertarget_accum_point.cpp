@@ -96,14 +96,19 @@ void CRenderTarget::accum_point(light* L)
 		RCache.set_Element(shader->E[_id]);
 
 		// Constants
-		RCache.set_c("Ldynamic_pos", L_pos.x, L_pos.y, L_pos.z, 1 / (L_R * L_R));
-		RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
-		RCache.set_c("m_texgen", m_Texgen);
+		static const shared_str str_Ldynamic_pos("Ldynamic_pos");
+		static const shared_str str_Ldynamic_color("Ldynamic_color");
+		static const shared_str str_m_texgen("m_texgen");
+		static const shared_str str_sss_id("sss_id");
+
+		RCache.set_c(str_Ldynamic_pos, L_pos.x, L_pos.y, L_pos.z, 1 / (L_R * L_R));
+		RCache.set_c(str_Ldynamic_color, L_clr.x, L_clr.y, L_clr.z, L_spec);
+		RCache.set_c(str_m_texgen, m_Texgen);
 
 		if (!Device.m_SecondViewport.IsSVPFrame())
-			RCache.set_c("sss_id", L->sss_id);
+			RCache.set_c(str_sss_id, L->sss_id);
 		else
-			RCache.set_c("sss_id", -1);
+			RCache.set_c(str_sss_id, -1);
 
 		// Fetch4 : enable
 		//		if (RImplementation.o.HW_smap_FETCH4)	{
@@ -160,11 +165,12 @@ void CRenderTarget::accum_point(light* L)
 	if (!RImplementation.o.fp16_blend)
 	{
 		if (! RImplementation.o.dx10_msaa)
-			u_setrt(rt_Accumulator,NULL,NULL, HW.pBaseZB);
+			u_setrt(rt_Accumulator,NULL,NULL, get_scene_zb());
 		else
 			u_setrt(rt_Accumulator,NULL,NULL, rt_MSAADepth->pZRT);
 		RCache.set_Element(s_accum_mask->E[SE_MASK_ACCUM_VOL]);
-		RCache.set_c("m_texgen", m_Texgen);
+		static const shared_str str_m_texgen("m_texgen");
+		RCache.set_c(str_m_texgen, m_Texgen);
 		if (! RImplementation.o.dx10_msaa)
 		{
 			RCache.set_Stencil(TRUE, D3DCMP_LESSEQUAL, dwLightMarkerID, 0xff, 0x00);

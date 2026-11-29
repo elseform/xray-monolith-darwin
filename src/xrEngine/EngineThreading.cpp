@@ -9,6 +9,9 @@
 #include "Render.h"
 #include "Irenderable.h"
 #include "../../Include/xrRender/Kinematics.h"
+#ifdef __APPLE__
+#include "darwin/frame_phase_stats.h"
+#endif
 
 BOOL mt_Scheduler = TRUE;
 BOOL mt_SchedulerRT = FALSE;
@@ -124,6 +127,9 @@ int psLua_ParallelGC_CallAmount = 25;
 void XRay::Engine::GameThread()
 {
 	PROF_THREAD("Secondary Task 2")
+#ifdef __APPLE__
+	xr_framephase::Scope phase_game(xr_framephase::Game);
+#endif
 		
 	// we has granted permission to execute
 	if (g_hud)

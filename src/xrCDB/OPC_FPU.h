@@ -12,6 +12,9 @@
 #ifndef __ICEFPU_H__
 #define __ICEFPU_H__
 
+#include <bit>
+#include <math.h>
+
 #define	SIGN_BITMASK			0x80000000
 
 //! Integer representation of a floating-point value.
@@ -26,6 +29,19 @@
 //! Floating-point representation of an integer value.
 #define FR(x)					((float&)(x))
 
+//! C++20 Value-only bit cast helpers
+template <typename T>
+inline_ udword bit_cast_u32(T x) noexcept
+{
+	return std::bit_cast<udword>(static_cast<float>(x));
+}
+
+template <typename T>
+inline_ sdword bit_cast_s32(T x) noexcept
+{
+	return std::bit_cast<sdword>(static_cast<float>(x));
+}
+
 //! Integer-based comparison of a floating point value.
 //! Don't use it blindly, it can be faster or slower than the FPU comparison, depends on the context.
 #define IS_NEGATIVE_FLOAT(x)	(IR(x)&0x80000000)
@@ -34,8 +50,7 @@
 //! Don't use it blindy, it can be faster or slower than the FPU comparison, depends on the context.
 inline_ float FastFabs(float x)
 {
-	udword FloatBits = IR(x) & 0x7fffffff;
-	return FR(FloatBits);
+	return fabsf(x);
 }
 
 //! Saturates positive to zero.
@@ -103,7 +118,7 @@ inline_ float fepsilon(float f)
 }
 
 //! Is the float valid ?
-inline_ bool IsNAN(float value) { return ((*(udword*)&value) & 0x7f800000) == 0x7f800000; }
+inline_ bool IsNAN(float value) { return (std::bit_cast<udword>(value) & 0x7f800000) == 0x7f800000; }
 #define	NaN(value) (!((value>=0) || (value<0)))
 
 /*

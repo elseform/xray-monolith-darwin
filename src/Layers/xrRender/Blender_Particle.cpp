@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef _EDITOR
+#include "../xrRenderPC_R4/r2_types.h"
+#endif
 #pragma hdrstop
 
 #include "Blender_Particle.h"
@@ -66,7 +69,7 @@ void CBlender_Particle::Load(IReader& fs, u16 version)
 	xrPREAD_PROP(fs, xrPID_INTEGER, oAREF);
 }
 
-#if RENDER==R_R1
+#if RENDER==R_R1 && !defined(_EDITOR)
 void CBlender_Particle::Compile(CBlender_Compile& C)
 {
 	IBlender::Compile(C);

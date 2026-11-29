@@ -8,7 +8,9 @@ class dx10SamplerStateCache
 public:
 	enum
 	{
-		hInvalidHandle = 0xFFFFFFFF
+		hInvalidHandle = 0xFFFFFFFF,
+		//	Bound-state marker that never matches a real or invalid handle
+		hUnknownHandle = 0xFFFFFFFE
 	};
 
 	//	State handle
@@ -32,10 +34,19 @@ public:
 #endif
 
 	void SetMaxAnisotropy(u32 uiMaxAniso);
-	void SetMipLODBias(float uiMipLODBias);
+	//	Scene bias applies only to geometry passes rendered at scene resolution
+	//	(G-buffer, forward, sky, water, distortion); see SceneMipBiasScope.
+	//	Full-screen lighting, combine, post, HUD and UI use the base bias.
+	//	Each record keeps both variants, so switching only swaps pointers.
+	void SetMipLODBias(float baseBias, float sceneBias);
+	void SetSceneMipBias(bool scene);
 
 	//	Marks all device sample as unused
 	void ResetDeviceState();
+
+	//	Forces the next Apply on every stage to rebind its samplers. Call after
+	//	samplers were bound outside this cache or the state objects were recreated.
+	void InvalidateBoundSamplers();
 
 	//	Private declarations
 private:
@@ -45,14 +56,17 @@ private:
 	struct StateRecord
 	{
 		u32 m_crc;
-		IDeviceState* m_pState;
+		IDeviceState* m_pState; // active variant
+		IDeviceState* m_pVariant[2]; // 0 = base bias, 1 = scene bias
 	};
 
 private:
 	void CreateState(StateDecs desc, IDeviceState** ppIState);
+	void CreateVariants(StateDecs desc, StateRecord& rec);
+	void ReleaseVariants(StateRecord& rec);
 	SHandle FindState(const StateDecs& desc, u32 StateCRC);
 
-	void PrepareSamplerStates(
+	bool PrepareSamplerStates(
 		HArray& samplers,
 		ID3DSamplerState* pSS[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT],
 		SHandle pCurrentState[D3D_COMMONSHADER_SAMPLER_SLOT_COUNT],
@@ -75,9 +89,22 @@ private:
 #endif
 
 	u32 m_uiMaxAnisotropy;
-	float m_uiMipLODBias;	
+	float m_fMipLODBias[2];
+	u32 m_uActiveBias;
 };
 
 extern dx10SamplerStateCache SSManager;
+
+//	Turns the scene mip bias on for one geometry pass and back to the base bias
+//	on exit. Full-screen passes must stay outside: shaders read explicit mips
+//	(SampleLevel) there, and the sampler bias shifts those too (native port).
+//	No-op when both biases match (fixed mode, Windows).
+struct SceneMipBiasScope
+{
+	explicit SceneMipBiasScope(bool on) { SSManager.SetSceneMipBias(on); }
+	~SceneMipBiasScope() { SSManager.SetSceneMipBias(false); }
+	SceneMipBiasScope(const SceneMipBiasScope&) = delete;
+	SceneMipBiasScope& operator=(const SceneMipBiasScope&) = delete;
+};
 
 #endif	//	dx10SamplerStateCache_included

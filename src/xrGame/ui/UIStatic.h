@@ -141,6 +141,7 @@ public:
     void SetNoShaderCache(bool v) { m_UIStaticItem.SetNoShaderCache(v); }
 
 protected:
+	bool ValidTextureName(LPCSTR tex_name);
 	CUILines* m_pTextControl;
 
 	ETextureMode m_eTextureMode;

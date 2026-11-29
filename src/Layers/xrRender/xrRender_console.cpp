@@ -5,6 +5,13 @@
 #include	"dxRenderDeviceRender.h"
 
 #include "../../build_config_defines.h"
+#ifdef __APPLE__
+#include "../../xrEngine/darwin/xr_scene_scaler.h"
+#include "../xrRenderPC_R4/darwin/xr_temporal_scale.h"
+#include "../xrRenderPC_R4/darwin/xr_temporal_sharpness.h"
+#include "../../xrCore/DarwinEnv.h"
+#include "../../xrEngine/darwin/xr_frame_generation.h"
+#endif
 
 u32 ps_Preset = 2;
 xr_token qpreset_token [ ] = {
@@ -58,7 +65,7 @@ xr_token qssao_token [ ] = {
 	{"st_opt_low", 1},
 	{"st_opt_medium", 2},
 	{"st_opt_high", 3},
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	{"st_opt_ultra", 4},
 #endif
 	{0, 0}
@@ -69,10 +76,10 @@ xr_token qsun_quality_token [ ] = {
 	{"st_opt_low", 0},
 	{"st_opt_medium", 1},
 	{"st_opt_high", 2},
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	{"st_opt_ultra", 3},
 	{"st_opt_extreme", 4},
-#endif	//	USE_DX10
+#endif
 	{0, 0}
 };
 
@@ -153,6 +160,28 @@ float ps_r__ssaHZBvsTEX = 96.f; //RO
 
 int ps_r__tf_Anisotropic = 8;
 float ps_r__tf_Mipbias = 0.0f;
+
+// Off uses the user bias directly. Temporal mode manages LOD
+// bias automatically: 0 at output resolution and log2(max axis scene/output) during
+// the reduced-resolution scene pass.
+float r__base_mip_bias()
+{
+#ifdef __APPLE__
+	if (g_xr_scene_scaler.mode == 1)
+		return 0.0f;
+#endif
+	return ps_r__tf_Mipbias;
+}
+
+float r__effective_mip_bias()
+{
+#ifdef __APPLE__
+	const XrSceneScalerState& s = g_xr_scene_scaler;
+	if (s.mode == 1)
+		return xr_temporal_mip_bias(s.scene_w, s.scene_h, s.output_w, s.output_h);
+#endif
+	return ps_r__tf_Mipbias;
+}
 // R1
 float ps_r1_ssaLOD_A = 64.f;
 float ps_r1_ssaLOD_B = 48.f;
@@ -253,7 +282,7 @@ float ps_r2_dhemi_sky_scale = 0.08f; // 1.5f
 float ps_r2_dhemi_light_scale = 0.2f;
 float ps_r2_dhemi_light_flow = 0.1f;
 int ps_r2_dhemi_count = 5; // 5
-int ps_r2_shadow_omnipart_vischeck = 1;
+int ps_r2_shadow_omnipart_vischeck = 0;
 int ps_r2_wait_sleep = 0;
 int ps_r2_qsync = 0;
 
@@ -326,6 +355,7 @@ float ps_r4_hdr10_saturation   		   = 0.1f; // r4-only, default = +0%
 float ps_r4_hdr10_brightness		   = 0.0f; // r4-only, default = +0
 float ps_r4_hdr10_gamma 			   = 1.1f; // r4-only, default = 1.0
 float ps_r4_hdr10_ui_saturation        = 0.5f; // r4-only, default = +0%
+
 
 int   ps_r4_hdr10_bloom_on          = 0; 	  // r4-only, default = off
 int   ps_r4_hdr10_bloom_blur_passes = 20;      // r4-only, default = 8
@@ -414,6 +444,17 @@ int interpolation_based_scope_zoom = 0;
 // Screen Space Shaders Stuff
 Fvector4 ps_ssfx_floravariation = { 0.025, 0.1, 0.025, 0.05 }; // Grass Int, Grass Freq, Foliage Int, Foliage Freq ( 0.025, 0.1, 0.03, 0.05 )
 Fvector4 ps_ssfx_motionblur = { 6, 0, 0, 0 }; // Samples, Intensity, Only HUD, -
+#ifdef __APPLE__
+u32 ps_drwn_upscale_mode = 1;
+u32 ps_drwn_temporal_preset = 2;
+int ps_drwn_msc = 1;
+int ps_drwn_temporal_cut = 1;
+Fvector4 ps_drwn_temporal_reactive = {1.f, 0.f, 0.9f, 0.f};
+bool g_temporal_force_output = false;
+xr_token drwn_upscale_mode_token[] = {{"off", 0}, {"temporal", 1}, {0, 0}};
+xr_token drwn_temporal_preset_token[] = {
+	{"native", 0}, {"quality", 1}, {"balanced", 2}, {"performance", 3}, {"ultra", 4}, {0, 0}};
+#endif
 Fvector4 ps_ssfx_taa = { 1, 0.5f, 0.6f, 0 }; // Enable, Jitter, Sharpness, -
 Fvector4 ps_ssfx_fog = { 8, 1.3f, 0.1f, 0 }; // Height, Density, SunColor, -
 float ps_ssfx_fog_scattering = 0.6f; // Fog scattering intensity
@@ -512,6 +553,9 @@ int ps_r__tex_evict_enabled    = 0;
 int ps_r__tex_evict_age_frames = 1800;
 int ps_r__tex_evict_batch_size = 200;
 int ps_r__tex_evict_interval   = 600;
+#ifdef __APPLE__
+int ps_r__tex_evict_age_sec    = 60;
+#endif
 
 //AVO: detail draw radius
 Flags32 ps_common_flags = {0}; // r1-only
@@ -564,16 +608,119 @@ float r_rain_k = 99.0f;
 #include	"../../xrEngine/xr_ioc_cmd.h"
 #include	"../../xrEngine/shader_bus.h"
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 #include "../xrRenderDX10/StateManager/dx10SamplerStateCache.h"
-#endif	//	USE_DX10
+#endif
+
+#ifdef __APPLE__
+class CCC_MSCCoverage : public IConsole_Command
+{
+public:
+    using IConsole_Command::IConsole_Command;
+    void Execute(LPCSTR args) override
+    {
+        if (!xr_strcmp(args, "start"))
+            RCache.StartMSCCoverage();
+        else if (!xr_strcmp(args, "stop"))
+            RCache.StopMSCCoverage();
+        else
+            InvalidSyntax();
+    }
+    void Info(TInfo& info) override { xr_strcpy(info, "start | stop"); }
+};
+
+class CCC_DumpDraw : public IConsole_Command
+{
+public:
+    CCC_DumpDraw(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = true; }
+    // d_dump_draw <pixel shader name part|*> [count]
+    virtual void Execute(LPCSTR args) override
+    {
+        char name[128] = "";
+        int count = 1;
+        const int fields = args ? sscanf(args, "%127s %d", name, &count) : 0;
+        if (fields < 1)
+        {
+            xr_draw_dump::Arm(nullptr, 0);
+            Msg("d_dump_draw <pixel shader name part|*> [count]: off");
+            return;
+        }
+        const bool star = !xr_strcmp(name, "*");
+        xr_draw_dump::Arm(name, fields >= 2 ? count : star ? 2 : 1);
+    }
+    virtual void Info(TInfo& I) override { xr_strcpy(I, "pixel shader name part or * [count]"); }
+};
+
+// Old darwin-user.ltx files may contain these settings in either order.
+class CCC_RetiredScalerOption : public IConsole_Command
+{
+public:
+    using IConsole_Command::IConsole_Command;
+    void Execute(LPCSTR) override {}
+    void Save(IWriter*) override {}
+};
+
+class CCC_FrameGeneration : public CCC_Integer
+{
+public:
+    CCC_FrameGeneration(LPCSTR name) : CCC_Integer(name, &g_xr_frame_generation.requested, 0, 1) {}
+    void Execute(LPCSTR args) override
+    {
+        const int before = *value;
+        CCC_Integer::Execute(args);
+        if (before != *value) xr_frame_generation_reset(*value ? "waiting for a main-world frame" : "disabled");
+    }
+};
+
+class CCC_TemporalInputs : public IConsole_Command
+{
+public:
+    CCC_TemporalInputs(LPCSTR name) : IConsole_Command(name) { bEmptyArgsHandled = true; }
+    void Execute(LPCSTR args) override
+    {
+        if (!*args) xr_temporal_dump_inputs();
+        else if (!xr_strcmp(args, "start")) xr_temporal_trace_resets(true);
+        else if (!xr_strcmp(args, "stop")) xr_temporal_trace_resets(false);
+        else InvalidSyntax();
+    }
+    void Info(TInfo& info) override { xr_strcpy(info, "[start|stop]"); }
+};
+
+class CCC_TemporalSharpness : public CCC_Float
+{
+public:
+    CCC_TemporalSharpness(LPCSTR name) : CCC_Float(name, &g_xr_scene_scaler.temporal_sharpness, 0.f, 2.f) {}
+    void Execute(LPCSTR args) override
+    {
+        float next;
+        if (!xr_temporal_parse_sharpness(args, next)) InvalidSyntax();
+        else *value = next;
+    }
+};
+
+class CCC_DarwinRestartToken : public CCC_Token
+{
+public:
+    CCC_DarwinRestartToken(LPCSTR N, u32* V, xr_token* T) : CCC_Token(N, V, T) {}
+    virtual void Execute(LPCSTR args) override
+    {
+        const u32 previous = *value;
+        CCC_Token::Execute(value == &ps_drwn_upscale_mode && !_stricmp(args, "fixed") ? "off" : args);
+        if (*value == previous)
+            return;
+        g_temporal_force_output = false;
+        if (HW.pDevice)
+            Console->Execute("vid_restart");
+    }
+};
+#endif
 
 class CCC_ssfx_cascades : public CCC_Vector3
 {
 public:
 	void apply()
 	{
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		RImplementation.init_cacades();
 #endif
 	}
@@ -637,12 +784,12 @@ public:
 		if (0 == HW.pDevice) return;
 		int val = *value;
 		clamp(val, 1, 16);
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		SSManager.SetMaxAnisotropy(val);
-#else	//	USE_DX10
+#else
 		for (u32 i = 0; i < HW.Caps.raster.dwStages; i++)
 			CHK_DX(HW.pDevice->SetSamplerState( i, D3DSAMP_MAXANISOTROPY, val ));
-#endif	//	USE_DX10
+#endif
 	}
 
 	CCC_tf_Aniso(LPCSTR N, int* v) : CCC_Integer(N, v, 1, 16)
@@ -669,15 +816,15 @@ public:
 	{
 		if (0 == HW.pDevice) return;
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		//	TODO: DX10: Implement mip bias control
 		//VERIFY(!"apply not implmemented.");
 		//Done. Thanks for reminding me.
-		SSManager.SetMipLODBias(*value);
-#else	//	USE_DX10
+		SSManager.SetMipLODBias(r__base_mip_bias(), r__effective_mip_bias());
+#else
 		for (u32 i = 0; i < HW.Caps.raster.dwStages; i++)
 			CHK_DX(HW.pDevice->SetSamplerState( i, D3DSAMP_MIPMAPLODBIAS, *((LPDWORD) value)));
-#endif	//	USE_DX10
+#endif
 	}
 
 	CCC_tf_MipBias(LPCSTR N, float* v) : CCC_Float(N, v, -3.0f, +3.0f)
@@ -927,11 +1074,11 @@ public:
 
 	virtual void Execute(LPCSTR args)
 	{
-#if !defined(USE_DX10) && !defined(USE_DX11)
+#if !defined(USE_DX11)
 		//	TODO: DX10: Implement pixel calculator
 		r_pixel_calculator c;
 		c.run();
-#endif	//	USE_DX10
+#endif
 	}
 };
 #endif
@@ -1619,6 +1766,25 @@ void xrRender_initconsole()
 
 	// Screen Space Shaders
 	CMD4(CCC_Vector4, "ssfx_floravariation", &ps_ssfx_floravariation, Fvector4().set(0, 0, 0, 0), Fvector4().set(10, 1, 10, 1));
+#ifdef __APPLE__
+    CMD1(CCC_MSCCoverage, "d_msc_coverage");
+    CMD1(CCC_RetiredScalerOption, "d_scene_resolution");
+    CMD1(CCC_DumpDraw, "d_dump_draw");
+    CMD1(CCC_TemporalInputs, "d_temporal_inputs");
+    CMD1(CCC_TemporalSharpness, "d_temporal_sharpness");
+	CMD1(CCC_RetiredScalerOption, "d_temporal_post");
+	CMD4(CCC_Integer, "d_temporal_cut", &ps_drwn_temporal_cut, 0, 1);
+	CMD4(CCC_Integer, "d_msc", &ps_drwn_msc, 0, 1);
+	CMD4(CCC_Vector4, "d_temporal_reactive", &ps_drwn_temporal_reactive, Fvector4().set(0, 0, 0, 0), Fvector4().set(4, 1, 1, 1));
+    CMD1(CCC_FrameGeneration, "d_frame_gen");
+	CMD1(CCC_RetiredScalerOption, "d_scene_spatialscale");
+	{
+		static CCC_DarwinRestartToken upscale_mode("d_upscale_mode", &ps_drwn_upscale_mode, drwn_upscale_mode_token);
+		static CCC_DarwinRestartToken temporal_preset("d_temporal_preset", &ps_drwn_temporal_preset, drwn_temporal_preset_token);
+		Console->AddCommand(&upscale_mode);
+		Console->AddCommand(&temporal_preset);
+	}
+#endif
 	CMD4(CCC_Vector4, "ssfx_taa", &ps_ssfx_taa, Fvector4().set(0, 0, 0, 0), Fvector4().set(1, 1, 2, 1));
 	CMD4(CCC_Vector4, "ssfx_motionblur", &ps_ssfx_motionblur, Fvector4().set(1, 0, 0, 0), Fvector4().set(16, 2, 1, 100));
 	CMD4(CCC_Float, "ssfx_fog_scattering", &ps_ssfx_fog_scattering, 0, 1);
@@ -1829,6 +1995,10 @@ void xrRender_initconsole()
 	CMD4(CCC_Integer, "r__tex_evict_age_frames", &ps_r__tex_evict_age_frames, 300, 36000);
 	CMD4(CCC_Integer, "r__tex_evict_batch_size", &ps_r__tex_evict_batch_size, 10,  1000 );
 	CMD4(CCC_Integer, "r__tex_evict_interval",   &ps_r__tex_evict_interval,   60,  3600 );
+#ifdef __APPLE__
+	// Darwin evicts on macOS memory pressure; age_frames and interval are unused there.
+	CMD4(CCC_Integer, "r__tex_evict_age_sec",    &ps_r__tex_evict_age_sec,    10,  3600 );
+#endif
 	CMD3(CCC_Mask, "r__use_precompiled_shaders", &psDeviceFlags2, rsPrecompiledShaders); //Alundaio
 	CMD3(CCC_Mask, "r__enable_grass_shadow", &psDeviceFlags2, rsGrassShadow); //Alundaio
 	CMD3(CCC_Mask, "r__no_scale_on_fade", &psDeviceFlags2, rsNoScale); //Alundaio

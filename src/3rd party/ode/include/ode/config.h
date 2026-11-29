@@ -41,7 +41,20 @@ extern "C" {
 
 #include <stdarg.h>
 
+#ifdef __APPLE__
+#include <stdint.h>
+#define _copysign copysign
+#ifndef _cdecl
+#define _cdecl
+#endif
+#ifndef __forceinline
+#define __forceinline inline __attribute__((always_inline))
+#endif
+#include <stdlib.h>
+#include <alloca.h>
+#else
 #include <malloc.h>		// for alloca under windows
+#endif
 
 #include <string.h>
 

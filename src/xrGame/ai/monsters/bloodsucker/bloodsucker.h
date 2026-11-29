@@ -132,7 +132,7 @@ public:
 	LPCSTR m_visual_predator;
 	bool m_predator;
 	CEntityAlive* m_cob;
-	LPCSTR m_str_cel;
+	shared_str m_str_cel; // owned copy: set from script (drag jump)
 	Fvector j_position;
 	float j_factor;
 

@@ -15,12 +15,14 @@
 #include "mp_logging.h"
 #include "xr_collide_form.h"
 
+#ifdef _MSC_VER
 #pragma warning(push)
 #pragma warning(disable:4995)
 #include <intrin.h>
 #pragma warning(pop)
 
 #pragma intrinsic(_InterlockedCompareExchange)
+#endif
 
 inline void CObjectList::o_crow(CObject* O)
 {

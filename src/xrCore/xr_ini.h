@@ -77,9 +77,7 @@ public:
 	typedef Root::iterator RootIt;
 	typedef Root::const_iterator RootCIt;
 
-#ifndef _EDITOR
 	typedef xr_delegate<bool(LPCSTR)> allow_include_func_t;
-#endif
 	static CInifile* Create(LPCSTR szFileName, BOOL ReadOnly = TRUE);
 	static void Destroy(CInifile*);
 
@@ -92,31 +90,21 @@ public:
 private:
 	string_path m_file_name;
 	Root DATA;
-	void Load(IReader* F, LPCSTR path
-#ifndef _EDITOR
-	          , allow_include_func_t allow_include_func = NULL
-#endif
-	);
+	void Load(IReader* F, LPCSTR path, allow_include_func_t allow_include_func = NULL);
 public:
 	enum { eSaveAtEnd = (1 << 0), eReadOnly = (1 << 1), eOverrideNames = (1 << 2), };
 
 	Flags8 m_flags;
 	CInifile(IReader* F,
-	         LPCSTR path = 0
-#ifndef _EDITOR
-	         , allow_include_func_t allow_include_func = NULL
-#endif
-	);
+	         LPCSTR path = 0,
+	         allow_include_func_t allow_include_func = NULL);
 
 	CInifile(LPCSTR szFileName,
 	         BOOL ReadOnly = TRUE,
 	         BOOL bLoadAtStart = TRUE,
 	         BOOL SaveAtEnd = TRUE,
-	         u32 sect_count = 0
-#ifndef _EDITOR
-	         , allow_include_func_t allow_include_func = NULL
-#endif
-	);
+	         u32 sect_count = 0,
+	         allow_include_func_t allow_include_func = NULL);
 
 	virtual ~CInifile();
 	bool save_as(LPCSTR new_fname = 0);
@@ -132,7 +120,7 @@ private:
 
 public:
 	static void InvalidateCache(LPCSTR path = nullptr);
-	static void CInifile::GetCacheStats(u64& files_cached, u64& total_bytes, u64& section_count)
+	static void GetCacheStats(u64& files_cached, u64& total_bytes, u64& section_count)
 	{
         xrCriticalSectionGuard g(CacheCS);
 		total_bytes = 0;
@@ -171,7 +159,7 @@ public:
 private:
 	IC bool IsValidFileNameForCache() const
 	{
-		return m_file_name && m_file_name[0];
+		return m_file_name[0] != '\0';
 	}
 
 	xr_unordered_flat_map<shared_str, xr_unordered_flat_set<shared_str>> OverrideToFilename;
@@ -222,10 +210,8 @@ private:
 		LPCSTR path,
 		BOOL bIsRootFile,
 		string_path currentFileName,
-		int depth
-#ifndef _EDITOR
-		, allow_include_func_t allow_include_func = NULL
-#endif
+		int depth,
+		allow_include_func_t allow_include_func = NULL
 	);
 private:
 	void loadFile(
@@ -233,10 +219,8 @@ private:
 		const string_path inc_path,
 		const string_path name,
 		string_path currentFileName,
-		int depth
-#ifndef _EDITOR
-		, allow_include_func_t allow_include_func
-#endif
+		int depth,
+		allow_include_func_t allow_include_func
 	);
 	void StashCurrentSection(
 		Sect*& CurrentBase,
@@ -346,3 +330,6 @@ public:
 // Main configuration file
 extern XRCORE_API CInifile const* pSettings;
 extern XRCORE_API CInifile const* pSettingsAuth;
+
+// Regex pattern normalization for libc++ compatibility
+XRCORE_API xr_string NormalizeIniRegexPattern(const xr_string& pattern);

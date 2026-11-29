@@ -2,6 +2,8 @@
 
 #include "ISheduled.h"
 
+#include <atomic>
+
 class ENGINE_API CSheduler
 {
 private:
@@ -12,7 +14,7 @@ private:
 		u32 dwTimeOfLastExecute;
 		ISheduled* Object;
 
-		IC bool operator <(Item& I)
+		IC bool operator <(const Item& I) const
 		{
 			return dwTimeForExecute > I.dwTimeForExecute;
 		}
@@ -32,7 +34,8 @@ private:
 
 	xrSRWLock ItemsLock;
 
-	volatile ISheduled* m_current_step_obj;
+	// Object being updated by Update(); Unregister waits until it is released.
+	std::atomic<ISheduled*> m_current_step_obj{nullptr};
 
 	bool m_processing_now;
 	bool m_processing_nowRT;

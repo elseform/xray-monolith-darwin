@@ -221,6 +221,21 @@ u32 str_container::stat_economy(u32& count, u32& unique)
 	return size;
 }
 
+void str_container::on_deferred_release()
+{
+	if (owner_released.load(std::memory_order_acquire))
+	{
+		str_container* self = this;
+		xr_delete(self);
+		return;
+	}
+	// Restore a large bias; remaining holders are unknown, so the container may leak at exit.
+	__ref_count.fetch_add(1u << 30, std::memory_order_relaxed);
+	static std::atomic<bool> reported{false};
+	if (!reported.exchange(true, std::memory_order_relaxed))
+		Msg("! [str_container] reference count reached zero while still owned; kept alive");
+}
+
 str_container::~str_container()
 {
 	for (auto& list : buffer)
@@ -306,7 +321,7 @@ xr_vector<xr_string> xr_string::Split(u32 NumberOfSplits, ...) const
 
 	for (u32 i = 0; i < NumberOfSplits; ++i)
 	{
-		char splitCh = va_arg(args, char);
+		char splitCh = static_cast<char>(va_arg(args, int)); // char is promoted to int in a variadic call
 
 		//special case for first try
 		if (i == 0)

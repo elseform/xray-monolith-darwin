@@ -243,7 +243,7 @@ script_attachment::script_attachment(LPCSTR name, LPCSTR model_name)
     m_motion_end_cb = nullptr;
 	m_ph_contact_callback_func = nullptr;
 	m_script_ui = nullptr;
-	m_script_ui_func = 0;
+	m_script_ui_func = shared_str();
 	m_script_ui_mat = Fidentity;
 	m_script_ui_offset[0].set(0, 0, 0);
 	m_script_ui_offset[1].set(0, 0, 0);
@@ -1203,7 +1203,8 @@ void script_attachment::DBGDrawPhysicsShell()
 				if (cylinder)
 				{
 					Fmatrix xform;
-					cylinder->get_Box(xform, Fvector());
+					Fvector size;
+					cylinder->get_Box(xform, size);
 					Level().debug_renderer().draw_cylinder(xform, cylinder->height(), cylinder->radius(), color_xrgb(255, 0, 255), false);
 					continue;
 				}
@@ -1243,16 +1244,16 @@ script_attachment* script_attachment::AddChild(LPCSTR name, script_attachment* a
 
 script_attachment* script_attachment::GetChild(LPCSTR name)
 {
-		auto& pair = m_children.find(name);
-		if (pair != m_children.end())
-			return pair->second;
+	auto pair = m_children.find(name);
+	if (pair != m_children.end())
+		return pair->second;
 
 	return nullptr;
 }
 
 void script_attachment::RemoveChild(LPCSTR name, bool destroy)
 {
-	auto& pair = m_children.find(name);
+	auto pair = m_children.find(name);
 	if (pair == m_children.end())
 		return;
 
@@ -1304,7 +1305,7 @@ u32 script_attachment::PlayMotionCB(LPCSTR name, bool mixin, float speed, const 
     {
         xr_delete(m_motion_end_cb);
         m_motion_end_cb = xr_new<::luabind::functor<void>>(motion_end_cb);
-    }   
+    }
 
     return length;
 }
@@ -1832,7 +1833,7 @@ void script_attachment::SetName(LPCSTR name)
 		// Remove old instance from parent (without destroying it)
 		Level().remove_child(GetName(), false);
 
-		auto& pair = Level().GetAttachments()->find(name);
+		auto pair = Level().GetAttachments()->find(name);
 		if (pair != Level().GetAttachments()->end())
 		{
 			// Attachment with name exists, replace it
@@ -1850,7 +1851,7 @@ void script_attachment::SetName(LPCSTR name)
 		// Remove old instance from parent (without destroying it)
 		m_parent_object->remove_child(GetName(), false);
 
-		auto& pair = m_parent_object->GetAttachments()->find(name);
+		auto pair = m_parent_object->GetAttachments()->find(name);
 		if (pair != m_parent_object->GetAttachments()->end())
 		{
 			// Attachment with name exists, replace it
@@ -1869,7 +1870,7 @@ void script_attachment::SetName(LPCSTR name)
 		// Remove old instance from parent (without destroying it)
 		m_parent_attachment->RemoveChild(GetName(), false);
 
-		auto& pair = m_parent_attachment->m_children.find(name);
+		auto pair = m_parent_attachment->m_children.find(name);
 		if (pair != m_parent_attachment->m_children.end())
 		{
 			// Attachment with name exists, replace it
@@ -1890,7 +1891,7 @@ const ::luabind::object& script_attachment::GetUserdata() const
 {
 	if (!m_userdata)
 	{
-		const_cast<::luabind::object*>(m_userdata) = xr_new<::luabind::object>();
+		const_cast<::luabind::object*&>(m_userdata) = xr_new<::luabind::object>();
 		*m_userdata = ::luabind::newtable(ai().script_engine().lua());
 	}
 	return *m_userdata;
@@ -1925,7 +1926,7 @@ void script_attachment::SetScriptUI(LPCSTR ui_func)
 		return;
 	}
 
-	if (m_script_ui_func != nullptr && 0 == xr_strcmp(m_script_ui_func, ui_func)) return;
+	if (m_script_ui_func.c_str() != nullptr && 0 == xr_strcmp(m_script_ui_func.c_str(), ui_func)) return;
 
 	::luabind::functor<CUIDialogWndEx*> funct;
 

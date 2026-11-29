@@ -34,7 +34,12 @@ public:
 	IC void seed(s32 val) { holdrand = val; }
 	IC s32 maxI() { return 32767; }
 
-	ICN s32 randI() { return (((holdrand = holdrand * 214013L + 2531011L) >> 16) & 0x7fff); }
+	ICN s32 randI()
+	{
+		s32 next = holdrand * 214013L + 2531011L;
+		holdrand = next;
+		return ((next >> 16) & 0x7fff);
+	}
 	IC s32 randI(s32 max)
 	{
         if (max <= 0)

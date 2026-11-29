@@ -87,14 +87,14 @@ BOOL SPass::equal(const SPass& other)
 	if (state != other.state) return FALSE;
 	if (ps != other.ps) return FALSE;
 	if (vs != other.vs) return FALSE;
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	if (gs != other.gs) return FALSE;
 #	ifdef USE_DX11
 	if (hs != other.hs) return FALSE;
 	if (ds != other.ds) return FALSE;
 	if (cs != other.cs) return FALSE;
 #	endif
-#endif	//	USE_DX10
+#endif
 	if (constants != other.constants) return FALSE; // is this nessesary??? (ps+vs already combines)
 
 	if (T != other.T) return FALSE;
@@ -110,6 +110,10 @@ ShaderElement::ShaderElement()
 {
 	flags.iPriority = 1;
 	flags.bStrictB2F = FALSE;
+	flags.bAfterUpscaling = FALSE;
+	flags.bAfterUpscalingRequested = FALSE;
+	flags.bScopeStencilWriter = FALSE;
+	flags.bPdaOverlay = FALSE;
 	flags.bEmissive = FALSE;
 	flags.bDistort = FALSE;
 	flags.bWmark = FALSE;
@@ -130,6 +134,10 @@ BOOL ShaderElement::equal(ShaderElement& S)
 {
 	if (flags.iPriority != S.flags.iPriority) return FALSE;
 	if (flags.bStrictB2F != S.flags.bStrictB2F) return FALSE;
+	if (flags.bAfterUpscaling != S.flags.bAfterUpscaling) return FALSE;
+	if (flags.bAfterUpscalingRequested != S.flags.bAfterUpscalingRequested) return FALSE;
+	if (flags.bScopeStencilWriter != S.flags.bScopeStencilWriter) return FALSE;
+	if (flags.bPdaOverlay != S.flags.bPdaOverlay) return FALSE;
 	if (flags.bEmissive != S.flags.bEmissive) return FALSE;
 
 	if (flags.iScopeLense != S.flags.iScopeLense) return FALSE;		//  Redotix99: for 3D Shader Based Scopes
@@ -145,20 +153,28 @@ BOOL ShaderElement::equal(ShaderElement& S)
 
 BOOL ShaderElement::equal(ShaderElement* S)
 {
-	if (0 == S && 0 == this) return TRUE;
-	if (0 == S || 0 == this) return FALSE;
+	if (0 == S) return FALSE;
 	return equal(*S);
+}
+
+// Two absent elements are equal. The original code tested "this" for null inside the member
+// function, which the compiler may assume is never true.
+static BOOL shader_elements_equal(ShaderElement* a, ShaderElement* b)
+{
+	if (0 == a && 0 == b) return TRUE;
+	if (0 == a || 0 == b) return FALSE;
+	return a->equal(*b);
 }
 
 //
 BOOL Shader::equal(Shader& S)
 {
 	return
-		E[0]->equal(&*S.E[0]) &&
-		E[1]->equal(&*S.E[1]) &&
-		E[2]->equal(&*S.E[2]) &&
-		E[3]->equal(&*S.E[3]) &&
-		E[4]->equal(&*S.E[4]);
+		shader_elements_equal(E[0]._get(), S.E[0]._get()) &&
+		shader_elements_equal(E[1]._get(), S.E[1]._get()) &&
+		shader_elements_equal(E[2]._get(), S.E[2]._get()) &&
+		shader_elements_equal(E[3]._get(), S.E[3]._get()) &&
+		shader_elements_equal(E[4]._get(), S.E[4]._get());
 }
 
 BOOL Shader::equal(Shader* S)

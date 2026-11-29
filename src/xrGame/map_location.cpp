@@ -55,7 +55,7 @@ CMapLocation::CMapLocation(LPCSTR type, u16 object_id)
 	m_owner_se_object = (ai().get_alife()) ? ai().alife().objects().object(m_objectID, true) : NULL;
 	m_flags.set(eHintEnabled, TRUE);
 	spot_type = type;
-	LoadSpot(spot_type, false);
+	LoadSpot(spot_type.c_str(), false);
 
 	DisablePointer();
 

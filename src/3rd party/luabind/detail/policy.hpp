@@ -36,9 +36,43 @@
 #include <luabind/detail/implicit_cast.hpp>
 
 #include <sm_boost/typelist.hpp>
+#include <climits>
 
 #undef max
 #undef min
+
+namespace luabind { namespace detail {
+	// Lua numbers are doubles. Scripts pass colors from GetARGB (an int that is negative for opaque
+	// colors) to u32 parameters, so negative values must wrap like x86 does; a direct double to
+	// unsigned cast is undefined and saturates to 0 on arm64.
+	template<class T>
+	inline T lua_to_unsigned(lua_State* L, int index)
+	{
+		const lua_Number d = lua_tonumber(L, index);
+		if (d >= 0)
+			return static_cast<T>(static_cast<unsigned long long>(d));
+		return static_cast<T>(static_cast<long long>(d));
+	}
+
+	// x64 converts with cvttsd2si, which returns the "integer indefinite" minimum for NaN and
+	// out-of-range values; arm64 saturates instead (and gives 0 for NaN). Narrower types are
+	// converted through 32 bits and truncated, as MSVC does.
+	inline int lua_to_int32(lua_State* L, int index)
+	{
+		const lua_Number d = lua_tonumber(L, index);
+		if (d > -2147483649.0 && d < 2147483648.0)
+			return static_cast<int>(d);
+		return INT_MIN;
+	}
+
+	inline long long lua_to_int64(lua_State* L, int index)
+	{
+		const lua_Number d = lua_tonumber(L, index);
+		if (d >= -9223372036854775808.0 && d < 9223372036854775808.0)
+			return static_cast<long long>(d);
+		return LLONG_MIN;
+	}
+}}
 
 namespace luabind
 {
@@ -85,7 +119,7 @@ namespace luabind
 
 		inline int convert_lua_to_cpp(lua_State* L, by_value<int>, int index)
 		{
-			return (int)lua_tonumber(L, index);
+			return detail::lua_to_int32(L, index);
 		}
 
 		inline int match_lua_to_cpp(lua_State* L, by_value<int>, int index)
@@ -290,7 +324,7 @@ namespace luabind { namespace detail
 			{
 				return 0;
 			}
-			return static_cast<int>(lua_tonumber(L, index));
+			return lua_to_int32(L, index);
 		}
 
 		PRIMITIVE_MATCHER(int)
@@ -310,7 +344,7 @@ namespace luabind { namespace detail
 			{
 				return 0;
 			}
-			return static_cast<unsigned int>(lua_tonumber(L, index));
+			return lua_to_unsigned<unsigned int>(L, index);
 		}
 		PRIMITIVE_MATCHER(unsigned int)
 		{
@@ -331,7 +365,7 @@ namespace luabind { namespace detail
 				return 0;
 			}
 
-			return static_cast<long long>(lua_tonumber(L, index));
+			return lua_to_int64(L, index);
 		}
 
 		PRIMITIVE_MATCHER(long long)
@@ -353,7 +387,7 @@ namespace luabind { namespace detail
 			{
 				return 0;
 			}
-			return static_cast<char>(lua_tonumber(L, index));
+			return static_cast<char>(lua_to_int32(L, index));
 		}
 		PRIMITIVE_MATCHER(char)
 		{
@@ -373,7 +407,7 @@ namespace luabind { namespace detail
 			{
 				return 0;
 			}
-			return static_cast<char>(lua_tonumber(L, index));
+			return static_cast<char>(lua_to_int32(L, index));
 		}
 		PRIMITIVE_MATCHER(signed char)
 		{
@@ -393,7 +427,7 @@ namespace luabind { namespace detail
 			{
 				return 0;
 			}
-			return static_cast<unsigned char>(lua_tonumber(L, index));
+			return lua_to_unsigned<unsigned char>(L, index);
 		}
 		PRIMITIVE_MATCHER(unsigned char)
 		{
@@ -414,7 +448,7 @@ namespace luabind { namespace detail
 				return 0;
 			}
 
-			return static_cast<short>(lua_tonumber(L, index));
+			return static_cast<short>(lua_to_int32(L, index));
 		}
 		PRIMITIVE_MATCHER(short)
 		{
@@ -433,7 +467,7 @@ namespace luabind { namespace detail
 			{
 				return 0;
 			}
-			return static_cast<unsigned short>(lua_tonumber(L, index));
+			return lua_to_unsigned<unsigned short>(L, index);
 		}
 		PRIMITIVE_MATCHER(unsigned short)
 		{
@@ -473,7 +507,7 @@ namespace luabind { namespace detail
 			{
 				return 0;
 			}
-			return static_cast<unsigned long>(lua_tonumber(L, index));
+			return lua_to_unsigned<unsigned long>(L, index);
 		}
 		PRIMITIVE_MATCHER(unsigned long) {
 			if (lua_isnil(L, index))
@@ -490,7 +524,7 @@ namespace luabind { namespace detail
 			{
 				return 0;
 			}
-			return static_cast<unsigned long long>(lua_tonumber(L, index));
+			return lua_to_unsigned<unsigned long long>(L, index);
 		}
 		PRIMITIVE_MATCHER(unsigned long long) {
 			if (lua_isnil(L, index))
@@ -1138,7 +1172,7 @@ namespace luabind { namespace detail
 		template<class T>
 		T apply(lua_State* L, by_value<T>, std::underlying_type_t<T> index)
 		{
-			return static_cast<T>(static_cast<int>(lua_tonumber(L, static_cast<int>(index))));
+			return static_cast<T>(lua_to_int32(L, static_cast<int>(index)));
 		}
 
 		template<class T>

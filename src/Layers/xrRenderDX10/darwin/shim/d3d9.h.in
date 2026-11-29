@@ -1,0 +1,4 @@
+#pragma once
+// The engine's own Darwin d3d9.h (src/xrEngine/darwin/shim) is a stopgap with a private
+// IUnknown and GUID. The renderer needs DXMT's real COM-capable Direct3D headers.
+#include "@XRAY_DXMT_ROOT@/include/native/directx/d3d9.h"

@@ -92,7 +92,7 @@ private:
     bool m_bVisible;
     Fmatrix m_previous_matrix;
 
-	LPCSTR m_script_ui_func;
+	shared_str m_script_ui_func; // owned copy: ui_func arrives as a Lua string
 	CUIWindow* m_script_ui;
 	Fmatrix m_script_ui_mat;
 	Fvector m_script_ui_offset[4];
@@ -204,7 +204,7 @@ public:
     void SetScale(float x, float y, float z)
     {
         SetScale(Fvector().set(x, y, z));
-    } 
+    }
 	Fvector GetScale() { return m_attachment_offset[3]; }
 	float GetScaleVal()
     {
@@ -260,7 +260,7 @@ public:
 	void SetUserdata(::luabind::object obj);
 
 	void SetScriptUI(LPCSTR ui_func);
-	LPCSTR GetScriptUI() { return m_script_ui_func; }
+	LPCSTR GetScriptUI() { return m_script_ui_func.c_str(); }
 
 	void RecalcScriptUIOffset();
 

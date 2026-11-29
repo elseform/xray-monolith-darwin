@@ -10,6 +10,7 @@
 #include "../3rd party/ode/include/ode/collision.h"
 #include "physicscommon.h"
 #include "MathUtils.h"
+#include "PHOwnerTrace.h"
 #ifdef	DEBUG
 #include "debug_output.h"
 #endif
@@ -176,7 +177,11 @@ XRPHYSICS_API void get_user_data(dxGeomUserData* & gd1, dxGeomUserData* & gd2, b
 
 IC IPhysicsShellHolder* retrieveRefObject(dGeomID geom)
 {
-	dxGeomUserData* ud = dGeomGetUserData(retrieveGeom(geom));
+	dGeomID actual_geom = retrieveGeom(geom);
+	dxGeomUserData* ud = dGeomGetUserData(actual_geom);
+#ifdef __APPLE__
+	physics_owner_trace::validate(actual_geom, ud);
+#endif
 	if (ud)return ud->ph_ref_object;
 	else return NULL;
 }
@@ -206,6 +211,9 @@ IC void dGeomCreateUserData(dxGeom* geom)
 	(dGeomGetUserData(geom))->callback_data = NULL;
 
 	(dGeomGetUserData(geom))->last_aabb_size.set(0, 0, 0);
+#ifdef __APPLE__
+	physics_owner_trace::geomCreated(geom, dGeomGetUserData(geom));
+#endif
 	//((dxGeomUserData*)dGeomGetData(geom))->ContactsParameters::mu=1.f;
 	//((dxGeomUserData*)dGeomGetData(geom))->ContactsParameters::damping=1.f;
 	//((dxGeomUserData*)dGeomGetData(geom))->ContactsParameters::spring=1.f;
@@ -218,6 +226,9 @@ IC void dGeomDestroyUserData(dxGeom* geom)
 {
 	if (!geom) return;
 	dxGeomUserData* P = dGeomGetUserData(geom);
+#ifdef __APPLE__
+	physics_owner_trace::geomDestroyed(geom, P);
+#endif
 	if (P)
 	{
 #ifdef DEBUG
@@ -242,6 +253,9 @@ IC void dGeomUserDataSetPhObject(dxGeom* geom, CPHObject* phObject)
 
 IC void dGeomUserDataSetPhysicsRefObject(dxGeom* geom, IPhysicsShellHolder* phRefObject)
 {
+#ifdef __APPLE__
+	physics_owner_trace::geomOwnerSet(geom, dGeomGetUserData(geom), phRefObject);
+#endif
 	(dGeomGetUserData(geom))->ph_ref_object = phRefObject;
 }
 

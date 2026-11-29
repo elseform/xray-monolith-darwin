@@ -47,9 +47,7 @@ IGame_Persistent::IGame_Persistent()
 	PerlinNoise1D->SetAmplitude(0.66666f);
 
 #ifndef INGAME_EDITOR
-#ifndef _EDITOR
 	pEnvironment = xr_new<CEnvironment>();
-#endif
 #else // #ifdef INGAME_EDITOR
     if (RDEVICE.editor())
         pEnvironment = xr_new<editor::environment::manager>();
@@ -66,9 +64,7 @@ IGame_Persistent::~IGame_Persistent()
 	RDEVICE.seqAppEnd.Remove(this);
 	RDEVICE.seqAppActivate.Remove(this);
 	RDEVICE.seqAppDeactivate.Remove(this);
-#ifndef _EDITOR
 	xr_delete(pEnvironment);
-#endif
 	xr_delete(m_pGShaderConstants); //--#SM+#--
 
 	VERIFY(m_textures_prefetch_config);
@@ -183,15 +179,14 @@ void IGame_Persistent::Prefetch()
 	size_t mem_0 = Memory.mem_usage();
 
 	PROF_EVENT("Prefetch");
-	static DWORD this_thread_id = 0;
-	this_thread_id = GetCurrentThreadId();
+	{
+		// Object prefetch also uses the model pool, which is not safe for concurrent callers.
+		PROF_EVENT("Prefetch Loading models");
+		Log("Loading models...");
+		Render->models_Prefetch();
+	}
 	prefetch_task.run([this]()
 	{
-		{
-			PROF_EVENT("Prefetch Loading models");
-			Log("Loading models...");
-			Render->models_Prefetch();
-		}
 		{
 			PROF_EVENT("Loading textures");
 			Log("Loading textures...");
@@ -349,12 +344,12 @@ void IGame_Persistent::GrassBendersUpdate(u16 id, u8& data_idx, u32& data_frame,
 		return;
 
 	// Just update position if not NULL
-	if (data_idx != NULL)
+	if (data_idx != 0)
 	{
 		// Explosions can take the mem spot, unassign and try to get a spot later.
 		if (grass_shader_data.id[data_idx] != id)
 		{
-			data_idx = NULL;
+			data_idx = 0;
 			data_frame = RDEVICE.dwFrame + Random.randI(10, 35);
 		}
 		else
@@ -381,7 +376,7 @@ void IGame_Persistent::GrassBendersUpdate(u16 id, u8& data_idx, u32& data_frame,
 
 	CFrustum& view_frust = ::Render->ViewBase;
 	u32 mask = 0xff;
-	float rad = data_idx == NULL ? 1.0 : std::max(1.0f, grass_shader_data.radius_curr[data_idx] + 0.5f);
+	float rad = data_idx == 0 ? 1.0 : std::max(1.0f, grass_shader_data.radius_curr[data_idx] + 0.5f);
 
 	// In view frustum?
 	if (!view_frust.testSphere(position, rad, mask))
@@ -391,12 +386,12 @@ void IGame_Persistent::GrassBendersUpdate(u16 id, u8& data_idx, u32& data_frame,
 	}
 
 	// Empty slot, let's use this
-	if (data_idx == NULL)
+	if (data_idx == 0)
 	{
 		u8 idx = grass_shader_data.index + 1;
 
 		// Add to grass blenders array
-		if (grass_shader_data.id[idx] == NULL)
+		if (grass_shader_data.id[idx] == 0)
 		{
 			data_idx = idx;
 			GrassBendersSet(idx, id, position, Fvector3().set(0, -99, 0), 0, 0, 0.0f, init_radius, BENDER_ANIM_DEFAULT, true);
@@ -460,7 +455,7 @@ void IGame_Persistent::GrassBendersAddShot(u16 id, Fvector position, Fvector3 di
 		else
 		{
 			// Check all indexes and keep usable index to use later if needed...
-			if (AddAt == -1 && grass_shader_data.radius[idx] == NULL)
+			if (AddAt == -1 && grass_shader_data.radius[idx] == 0.f)
 				AddAt = idx;
 		}
 	}
@@ -477,7 +472,7 @@ void IGame_Persistent::GrassBendersUpdateAnimations()
 {
 	for (int idx = 1; idx < ps_ssfx_grass_interactive.y + 1; idx++)
 	{
-		if (grass_shader_data.id[idx] != NULL)
+		if (grass_shader_data.id[idx] != 0)
 		{
 			switch (grass_shader_data.anim[idx])
 			{
@@ -588,10 +583,10 @@ void IGame_Persistent::GrassBendersUpdateAnimations()
 
 void IGame_Persistent::GrassBendersRemoveByIndex(u8& idx)
 {
-	if (idx != NULL)
+	if (idx != 0)
 	{
 		GrassBendersReset(idx);
-		idx = NULL;
+		idx = 0;
 	}
 }
 
@@ -606,7 +601,7 @@ void IGame_Persistent::GrassBendersRemoveById(u16 id)
 void IGame_Persistent::GrassBendersReset(u8 idx)
 {
 	// Reset Everything
-	GrassBendersSet(idx, NULL, Fvector3().set(0, 0, 0), Fvector3().set(0, -99, 0), 0, 0, 0, 0, BENDER_ANIM_DEFAULT, true);
+	GrassBendersSet(idx, 0, Fvector3().set(0, 0, 0), Fvector3().set(0, -99, 0), 0, 0, 0, 0, BENDER_ANIM_DEFAULT, true);
 	grass_shader_data.str_target[idx] = 0;
 }
 

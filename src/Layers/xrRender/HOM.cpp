@@ -6,6 +6,7 @@
 #include "HOM.h"
 #include "occRasterizer.h"
 #include "../../xrEngine/GameFont.h"
+#include <atomic>
 
 #include "../../xrCore/profiler.h"
 
@@ -354,15 +355,18 @@ BOOL CHOM::visible(Fsphere& S)
 
 BOOL CHOM::visible(vis_data& vis)
 {
-	if (Device.dwFrame < vis.hom_frame) return TRUE; // not at this time :)
+	static_assert(std::atomic_ref<u32>::required_alignment <= alignof(u32));
+	std::atomic_ref<u32> ref_hom_frame(vis.hom_frame);
+	std::atomic_ref<u32> ref_hom_tested(vis.hom_tested);
+
+	u32 frame_current = Device.dwFrame;
+	if (frame_current < ref_hom_frame.load(std::memory_order_relaxed)) return TRUE; // not at this time :)
 	if (!bEnabled) return TRUE; // return - everything visible
 
 	// Now, the test time comes
 	// 0. The object was hidden, and we must prove that each frame	- test		| frame-old, tested-new, hom_res = false;
 	// 1. The object was visible, but we must to re-check it		- test		| frame-new, tested-???, hom_res = true;
 	// 2. New object slides into view								- delay test| frame-old, tested-old, hom_res = ???;
-	u32 frame_current = Device.dwFrame;
-	// u32	frame_prev		= frame_current-1;
 
 #ifdef DEBUG
 	Device.Statistic->RenderCALC_HOM.Begin	();
@@ -378,8 +382,8 @@ BOOL CHOM::visible(vis_data& vis)
 	{
 		// hidden	- shedule to next frame
 	}
-	vis.hom_frame = frame_current + delay;
-	vis.hom_tested = frame_current;
+	ref_hom_frame.store(frame_current + delay, std::memory_order_relaxed);
+	ref_hom_tested.store(frame_current, std::memory_order_relaxed);
 #ifdef DEBUG
 	Device.Statistic->RenderCALC_HOM.End	();
 #endif

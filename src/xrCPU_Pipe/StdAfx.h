@@ -9,9 +9,11 @@
 #include <windows.h>
 #include <stdio.h>
 
+#ifndef __APPLE__
 #pragma warning(disable:4995)
 #include <intrin.h>
 #pragma warning(default:4995)
+#endif
 
 #define ENGINE_API
 #define ECORE_API
@@ -26,7 +28,9 @@
 #define RENDER 1
 #include "../xrEngine/Render.h"
 #include "../xrEngine/Device.h"
+#ifndef __APPLE__ // light.h serves PLC.cpp (R1 only), which the native build skips
 #include "../Layers/xrRender/light.h"
+#endif
 #endif // _EDITOR
 
 #include "xrCPU_Pipe.h"

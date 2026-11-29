@@ -5,9 +5,53 @@
 #include "stdafx.h"
 #pragma hdrstop
 
+#ifndef _WIN32
+#include "darwin/mod_runtime.h"
+#include <algorithm>
+#include <filesystem>
+#endif
+
+#ifdef _WIN32
 #include "cderr.h"
 #include "commdlg.h"
 #include "vfw.h"
+#else
+extern "C" __attribute__((visibility("default"))) bool (*xr_darwin_get_open_name)(
+	const char* initial_dir, const char* title, const char* def_ext,
+	char* buffer, int buffer_size, bool multi) = nullptr;
+extern "C" __attribute__((visibility("default"))) bool (*xr_darwin_get_save_name)(
+	const char* initial_dir, const char* title, const char* def_ext,
+	char* buffer, int buffer_size) = nullptr;
+// Editor message boxes. `buttons` is a bit mask, bit 0 first; returns the bit
+// of the pressed button. `style`: 0 information, 1 warning, 2 error, 3 question.
+extern "C" __attribute__((visibility("default"))) int (*xr_darwin_message_box)(
+	const char* text, int style, int buttons) = nullptr;
+
+static bool DarwinQualify(FS_Path& P, char* buffer, int sz_buf, LPCSTR offset, string512& path)
+{
+	if (xr_strlen(buffer) && buffer[0] != '/' && buffer[0] != '\\')
+	{
+		string_path drive;
+		_splitpath(buffer, drive, 0, 0, 0);
+		if (0 == drive[0])
+		{
+			string_path updated;
+			P._update(updated, buffer);
+			xr_strcpy(buffer, sz_buf, updated);
+		}
+	}
+	xr_strcpy(path, (offset && offset[0]) ? offset : (P.m_Path ? P.m_Path : ""));
+	return true;
+}
+
+static void DarwinAcceptPath(char* buffer)
+{
+	for (char* p = buffer; *p; ++p)
+		if (*p == '/')
+			*p = '\\';
+	strlwr(buffer);
+}
+#endif
 
 EFS_Utils* xr_EFS = NULL;
 //----------------------------------------------------
@@ -117,16 +161,19 @@ void MakeFilter(string1024& dest, LPCSTR info, LPCSTR ext)
 // start_flt_ext = -1-all 0..n-indices
 //------------------------------------------------------------------------------
 
+#ifdef _WIN32
 // Vista uses this hook for old-style save dialog
 UINT_PTR CALLBACK OFNHookProcOldStyle(HWND, UINT, WPARAM, LPARAM)
 {
 	// let default hook work on this message
 	return 0;
 }
+#endif
 
 bool EFS_Utils::GetOpenNameInternal(LPCSTR initial, LPSTR buffer, int sz_buf, bool bMulti, LPCSTR offset,
                                     int start_flt_ext)
 {
+#ifdef _WIN32
 	VERIFY(buffer && (sz_buf > 0));
 	FS_Path& P = *FS.get_path(initial);
 	string1024 flt;
@@ -170,16 +217,6 @@ bool EFS_Utils::GetOpenNameInternal(LPCSTR initial, LPSTR buffer, int sz_buf, bo
 
 	ofn.FlagsEx = OFN_EX_NOPLACESBAR;
 
-	/*
-	 unsigned int dwVersion = GetVersion();
-	 unsigned int dwWindowsMajorVersion = (DWORD)(LOBYTE(LOWORD(dwVersion)));
-	 if ( dwWindowsMajorVersion == 6 )
-	 {
-	 ofn.Flags |= OFN_ENABLEHOOK;
-	 ofn.lpfnHook = OFNHookProcOldStyle;
-	 }
-	 */
-
 	bool bRes = !!GetOpenFileName(&ofn);
 	if (!bRes)
 	{
@@ -218,23 +255,48 @@ bool EFS_Utils::GetOpenNameInternal(LPCSTR initial, LPSTR buffer, int sz_buf, bo
 	}
 	strlwr(buffer);
 	return bRes;
+#else
+	(void)start_flt_ext;
+	VERIFY(buffer && (sz_buf > 0));
+	FS_Path& P = *FS.get_path(initial);
+	string512 path;
+	DarwinQualify(P, buffer, sz_buf, offset, path);
+	if (xr_editor_output_active())
+	{
+		// Logical folders may exist only in a project layer; start where the files are.
+		const std::string physical = xr_mod_read_path(path);
+		std::error_code exists_error;
+		if (!physical.empty() && physical.size() < sizeof(path) && std::filesystem::is_directory(physical, exists_error))
+			xr_strcpy(path, physical.c_str());
+	}
+	if (!xr_darwin_get_open_name || !xr_darwin_get_open_name(path, "Open a File", P.m_DefExt, buffer, sz_buf, bMulti))
+		return false;
+	if (xr_editor_output_active() && !bMulti)
+	{
+		// The index knows layer files by their logical game path.
+		std::string relative = xr_editor_game_relative(buffer);
+		if (!relative.empty())
+		{
+			std::replace(relative.begin(), relative.end(), '/', '\\');
+			string_path logical;
+			FS.update_path(logical, "$fs_root$", relative.c_str());
+			xr_strcpy(buffer, sz_buf, logical);
+			strlwr(buffer);
+			return true;
+		}
+	}
+	DarwinAcceptPath(buffer);
+	return true;
+#endif
 }
 
 bool EFS_Utils::GetSaveName(LPCSTR initial, string_path& buffer, LPCSTR offset, int start_flt_ext)
 {
-	// unsigned int dwVersion = GetVersion();
-	// unsigned int dwWindowsMajorVersion = (DWORD)(LOBYTE(LOWORD(dwVersion)));
-
+#ifdef _WIN32
 	FS_Path& P = *FS.get_path(initial);
 	string1024 flt;
 
 	LPCSTR def_ext = P.m_DefExt;
-	if (false) //&& dwWindowsMajorVersion == 6 )
-	{
-		if (strstr(P.m_DefExt, "*."))
-			def_ext = strstr(P.m_DefExt, "*.") + 2;
-	}
-
 
 	MakeFilter(flt, P.m_FilterCaption ? P.m_FilterCaption : "", def_ext);
 	OPENFILENAME ofn;
@@ -262,14 +324,6 @@ bool EFS_Utils::GetSaveName(LPCSTR initial, string_path& buffer, LPCSTR offset, 
 	ofn.Flags = OFN_HIDEREADONLY | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
 	ofn.FlagsEx = OFN_EX_NOPLACESBAR;
 
-	/*
-	 if ( dwWindowsMajorVersion == 6 )
-	 {
-	 ofn.Flags |= OFN_ENABLEHOOK;
-	 ofn.lpfnHook = OFNHookProcOldStyle;
-	 }
-	 */
-
 	bool bRes = !!GetSaveFileName(&ofn);
 	if (!bRes)
 	{
@@ -283,6 +337,23 @@ bool EFS_Utils::GetSaveName(LPCSTR initial, string_path& buffer, LPCSTR offset, 
 	}
 	strlwr(buffer);
 	return bRes;
+#else
+	(void)start_flt_ext;
+	FS_Path& P = *FS.get_path(initial);
+	string512 path;
+	DarwinQualify(P, buffer, sizeof(buffer), offset, path);
+	const std::string editor_dir = xr_editor_mapped_path(path);
+	if (!editor_dir.empty() && editor_dir.size() < sizeof(path))
+	{
+		std::error_code editor_dir_error;
+		std::filesystem::create_directories(editor_dir, editor_dir_error);
+		xr_strcpy(path, editor_dir.c_str());
+	}
+	if (!xr_darwin_get_save_name || !xr_darwin_get_save_name(path, "Save a File", P.m_DefExt, buffer, sizeof(buffer)))
+		return false;
+	DarwinAcceptPath(buffer);
+	return true;
+#endif
 }
 
 //----------------------------------------------------

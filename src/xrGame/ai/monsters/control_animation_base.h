@@ -73,6 +73,12 @@ protected:
 	ANIM_TO_MOTION_MAP m_anim_motion_map;
 
 	ANIM_ITEM_VECTOR m_anim_storage;
+	IC SAnimItem* get_anim_storage(EMotionAnim anim) const
+	{
+		if (anim == eAnimUndefined || (u32)anim >= m_anim_storage.size())
+			return nullptr;
+		return m_anim_storage[anim];
+	}
 	void init_anim_storage();
 	void free_anim_storage();
 

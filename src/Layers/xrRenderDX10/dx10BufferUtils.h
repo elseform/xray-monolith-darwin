@@ -1,7 +1,7 @@
 #ifndef	dx10BufferUtils_included
 #define	dx10BufferUtils_included
 #pragma once
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 
 namespace dx10BufferUtils
 {
@@ -12,5 +12,5 @@ namespace dx10BufferUtils
 	                              xr_vector<D3D_INPUT_ELEMENT_DESC>& declOut);
 };
 
-#endif	//	USE_DX10
+#endif
 #endif	//	dx10BufferUtils_included

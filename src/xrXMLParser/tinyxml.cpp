@@ -97,6 +97,25 @@ TiXmlNode* TiXmlNode::LinkEndChild(TiXmlNode* node)
 	return node;
 }
 
+bool TiXmlNode::RemoveChild(TiXmlNode* removeThis)
+{
+	if (!removeThis || removeThis->parent != this)
+		return false;
+
+	if (removeThis->prev)
+		removeThis->prev->next = removeThis->next;
+	else
+		firstChild = removeThis->next;
+
+	if (removeThis->next)
+		removeThis->next->prev = removeThis->prev;
+	else
+		lastChild = removeThis->prev;
+
+	delete removeThis;
+	return true;
+}
+
 const TiXmlNode* TiXmlNode::FirstChild(const char* _value) const
 {
 	const TiXmlNode* node;

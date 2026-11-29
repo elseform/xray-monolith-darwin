@@ -37,6 +37,7 @@ void SCurrentAnimationInfo::set_motion(EMotionAnim new_motion)
 
 CControlAnimationBase::CControlAnimationBase()
 {
+	m_tAction = ACT_STAND_IDLE;
 	m_override_animation = eAnimUndefined;
 	m_override_animation_index = (u32)-1;
 
@@ -144,7 +145,7 @@ float CControlAnimationBase::get_animation_length(EMotionAnim anim, u32 index) c
 
 bool CControlAnimationBase::get_animation_info(EMotionAnim anim, u32 index, MotionID& motion, float& length) const
 {
-	SAnimItem* anim_it = m_anim_storage[anim];
+	SAnimItem* anim_it = get_anim_storage(anim);
 	if (!anim_it)
 	{
 		return false;
@@ -194,8 +195,9 @@ float CControlAnimationBase::get_animation_hit_time(EMotionAnim anim, u32 index)
 
 u32 CControlAnimationBase::get_animation_variants_count(EMotionAnim anim) const
 {
-	SAnimItem* anim_it = m_anim_storage[anim];
+	SAnimItem* anim_it = get_anim_storage(anim);
 	VERIFY(anim_it);
+	if (!anim_it) return 0;
 	return anim_it->count;
 }
 
@@ -215,8 +217,9 @@ void CControlAnimationBase::select_animation(bool anim_end)
 	m_object->ForceFinalAnimation();
 
 	// получить элемент SAnimItem, соответствующий текущей анимации
-	SAnimItem* anim_it = m_anim_storage[cur_anim_info().get_motion()];
+	SAnimItem* anim_it = get_anim_storage(cur_anim_info().get_motion());
 	VERIFY(anim_it);
+	if (!anim_it) return;
 
 	// определить необходимый индекс
 	int index;
@@ -357,8 +360,9 @@ SAAParam& CControlAnimationBase::AA_GetParams(MotionID motion, float time_perc)
 EPState CControlAnimationBase::GetState(EMotionAnim a)
 {
 	// найти анимацию 
-	SAnimItem* item_it = m_anim_storage[a];
+	SAnimItem* item_it = get_anim_storage(a);
 	VERIFY2(item_it, make_string("animation not found in m_anim_storage!"));
+	if (!item_it) return PS_STAND;
 
 	return item_it->pos_state;
 }
@@ -369,8 +373,9 @@ void CControlAnimationBase::FX_Play(EHitSide side, float amount)
 {
 	if (fx_time_last_play + FX_CAN_PLAY_MIN_INTERVAL > m_object->m_dwCurrentTime) return;
 
-	SAnimItem* anim_it = m_anim_storage[cur_anim_info().get_motion()];
+	SAnimItem* anim_it = get_anim_storage(cur_anim_info().get_motion());
 	VERIFY(anim_it);
+	if (!anim_it) return;
 
 	clamp(amount, 0.f, 1.f);
 
@@ -400,8 +405,9 @@ void CControlAnimationBase::FX_Play(EHitSide side, float amount)
 
 float CControlAnimationBase::GetAnimSpeed(EMotionAnim anim)
 {
-	SAnimItem* anim_it = m_anim_storage[anim];
+	SAnimItem* anim_it = get_anim_storage(anim);
 	VERIFY(anim_it);
+	if (!anim_it) return 1.0f;
 
 	CMotionDef* def = get_motion_def(anim_it, 0);
 
@@ -411,8 +417,9 @@ float CControlAnimationBase::GetAnimSpeed(EMotionAnim anim)
 
 bool CControlAnimationBase::IsTurningCurAnim()
 {
-	SAnimItem* item_it = m_anim_storage[cur_anim_info().get_motion()];
-	VERIFY2(item_it, make_string("animation not found in m_anim_storage!"));;
+	SAnimItem* item_it = get_anim_storage(cur_anim_info().get_motion());
+	VERIFY2(item_it, make_string("animation not found in m_anim_storage!"));
+	if (!item_it) return false;
 
 	if (!fis_zero(item_it->velocity.velocity.angular_real)) return true;
 	return false;
@@ -420,8 +427,9 @@ bool CControlAnimationBase::IsTurningCurAnim()
 
 bool CControlAnimationBase::IsStandCurAnim()
 {
-	SAnimItem* item_it = m_anim_storage[cur_anim_info().get_motion()];
-	VERIFY2(item_it, make_string("animation not found in m_anim_storage!"));;
+	SAnimItem* item_it = get_anim_storage(cur_anim_info().get_motion());
+	VERIFY2(item_it, make_string("animation not found in m_anim_storage!"));
+	if (!item_it) return false;
 
 	if (fis_zero(item_it->velocity.velocity.linear)) return true;
 	return false;
@@ -480,8 +488,9 @@ EAction CControlAnimationBase::GetActionFromPath()
 
 LPCSTR CControlAnimationBase::GetAnimationName(EMotionAnim anim)
 {
-	SAnimItem* item_it = m_anim_storage[anim];
-	VERIFY2(item_it, make_string("animation not found in m_anim_storage!"));;
+	SAnimItem* item_it = get_anim_storage(anim);
+	VERIFY2(item_it, make_string("animation not found in m_anim_storage!"));
+	if (!item_it) return "eAnimUndefined";
 
 	return *item_it->target_name;
 }
@@ -495,7 +504,8 @@ LPCSTR CControlAnimationBase::GetActionName(EAction action)
 
 void CControlAnimationBase::ValidateAnimation()
 {
-	SAnimItem* item_it = m_anim_storage[cur_anim_info().get_motion()];
+	SAnimItem* item_it = get_anim_storage(cur_anim_info().get_motion());
+	if (!item_it) return;
 
 	bool is_moving_anim = !fis_zero(item_it->velocity.velocity.linear);
 	bool is_moving_on_path = m_object->control().path_builder().is_moving_on_path();
@@ -620,8 +630,9 @@ shared_str CControlAnimationBase::GetAnimTranslation(const MotionID& motion)
 MotionID CControlAnimationBase::get_motion_id(EMotionAnim a, u32 index)
 {
 	// получить элемент SAnimItem, соответствующий текущей анимации
-	SAnimItem* anim_it = m_anim_storage[a];
+	SAnimItem* anim_it = get_anim_storage(a);
 	VERIFY(anim_it);
+	if (!anim_it) return MotionID();
 
 	// определить необходимый индекс
 	if (index == u32(-1))

@@ -1,0 +1,64 @@
+Texture2D s_motion;
+Texture2D s_depth;
+
+uniform float4x4 m_temporal_inv_vp;
+uniform float4x4 m_temporal_vp_prev;
+uniform float4 temporal_jitter;
+
+// Named SSS-to-temporal conversion: jittered current-minus-previous UV
+// becomes unjittered current-to-previous UV (+X right, +Y down).
+float4 prepare_motion(float2 texcoord, int2 dtc, uint dw, uint dh, float depth)
+{
+	uint mw, mh;
+	s_motion.GetDimensions(mw, mh);
+	int2 tc = int2(texcoord.x * mw, texcoord.y * mh);
+	tc = clamp(tc, int2(0, 0), int2(int(mw) - 1, int(mh) - 1));
+
+	float4 stored = s_motion.Load(int3(tc, 0));
+	float2 mv = stored.xy;
+	const bool finite = (mv.x == mv.x) && (mv.y == mv.y) && (abs(mv.x) < 1e4) && (abs(mv.y) < 1e4);
+	// A temporal-exclusion pixel is intentional zero motion, not a hole in scene
+	// motion suitable for camera reprojection.
+	if (stored.w > 0.5)
+		return 0; // explicit exclusion never enters temporal history
+	// The HUD G-buffer projection carries the same jitter as the world: remove it,
+	// but never camera-fill HUD pixels.
+	if (stored.z > 0.5)
+		return float4(finite ? temporal_jitter.xy - mv : float2(0, 0), 0, 0);
+	if (finite && dot(mv, mv) > 1e-12)
+	{
+		mv.x -= temporal_jitter.x;
+		mv.y -= temporal_jitter.y;
+		return float4(-mv, 0, 0);
+	}
+
+	const float2 uv = (float2(dtc) + 0.5) / float2(dw, dh) - temporal_jitter.xy;
+	const float4 clip = float4(uv.x * 2.0 - 1.0, -uv.y * 2.0 + 1.0, depth, 1.0);
+	float4 world = mul(m_temporal_inv_vp, clip);
+	if (abs(world.w) <= 1e-6) return 0;
+	world.xyz /= world.w;
+	const float4 prev = mul(m_temporal_vp_prev, float4(world.xyz, 1.0));
+	float2 prev_uv = uv;
+	if (prev.w <= 1e-6) return 0;
+	prev_uv = float2(prev.x / prev.w * 0.5 + 0.5, -prev.y / prev.w * 0.5 + 0.5);
+	return float4(prev_uv - uv, 0, 0);
+}
+
+struct temporal_prepare_out
+{
+	float4 motion : SV_Target;
+	float depth : SV_Depth;
+};
+
+temporal_prepare_out main(float4 hpos : SV_Position, float2 texcoord : TEXCOORD0)
+{
+	uint dw, dh;
+	s_depth.GetDimensions(dw, dh);
+	int2 dtc = int2(texcoord.x * dw, texcoord.y * dh);
+	dtc = clamp(dtc, int2(0, 0), int2(int(dw) - 1, int(dh) - 1));
+	temporal_prepare_out O;
+	// Every motion branch retains the original scene depth, including zero motion.
+	O.depth = s_depth.Load(int3(dtc, 0)).r;
+	O.motion = prepare_motion(texcoord, dtc, dw, dh, O.depth);
+	return O;
+}

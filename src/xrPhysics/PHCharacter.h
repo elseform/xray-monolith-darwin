@@ -18,12 +18,9 @@ class CElevatorState;
 class CPHActorCharacter;
 class CPHAICharacter;
 
-namespace ALife
-{
-	enum EHitType;
-};
+#include "../xrServerEntities/alife_space.h"
 
-static enum EEnvironment
+enum EEnvironment
 {
 	peOnGround,
 	peAtWall,

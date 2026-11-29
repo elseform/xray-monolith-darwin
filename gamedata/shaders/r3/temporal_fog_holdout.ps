@@ -1,0 +1,68 @@
+#include "screenspace_common.h"
+#include "screenspace_fog.h"
+
+uniform float4 ssfx_scattering_setup;
+
+static const float2 dband_dir_Offsets[4] =
+{
+	float2( 1, 1),
+	float2(-1,-1),
+	float2(-1, 1),
+	float2( 1,-1)
+};
+
+void dband_process_fog(inout float3 color, float2 tc, float noise_val, float2 dir, float loop_step)
+{
+	float pixel_factor = loop_step / 2.0f;
+	float radius = noise_val * (48.0f * pixel_factor * pixel_factor) * ssfx_pixel_size;
+	float3 avg = 0;
+	float3 max_diff = 0;
+
+	[unroll]
+	for (int taps = 0; taps < 4; taps++)
+	{
+		float3 sampled_pixel = s_blur_2.Sample(smp_linear, tc + radius * (dir * dband_dir_Offsets[taps])).rgb;
+		avg += sampled_pixel;
+		max_diff = max(max_diff, abs(color - sampled_pixel));
+	}
+
+	avg /= 4.0f;
+	float3 diff = abs(color - avg);
+	float3 threshold = saturate((1.0f - diff / 0.039215f) * 3.0f) * saturate((1.0f - max_diff / 0.039215f) * 3.0f);
+	color = lerp(color, avg, threshold);
+}
+
+float3 ssfx_debanding_fog(float3 color, float2 tc)
+{
+	float db_noise = SSFX_permute(SSFX_permute(SSFX_permute(tc.x) + tc.y) + noise(tc));
+	float2 dir = float2(cos(db_noise), sin(db_noise));
+
+	[unroll]
+	for (int loop_cnt = 1; loop_cnt <= 2; loop_cnt++)
+	{
+		db_noise = SSFX_permute(db_noise);
+		dband_process_fog(color, tc, db_noise * 0.0033f, dir, loop_cnt);
+	}
+
+	return color;
+}
+
+// P2 WorldHoldouts: extract scene-res debanded fog blur + scattering weight
+// into dedicated FogHoldout storage without mutating SceneColor or borrowing P10 blurs.
+float4 main(p_screen I) : SV_Target
+{
+	float4 Pos = s_position.Sample(smp_nofilter, I.tc0);
+	float3 P = float3(Pos.z * (I.hpos.xy * pos_decompression_params.zw - pos_decompression_params.xy), Pos.z);
+
+	float fogresult = SSFX_CALC_FOG(P);
+	fogresult *= fogresult;
+
+	float3 blur = ssfx_debanding_fog(s_blur_2.Sample(smp_linear, I.tc0).rgb, I.tc0);
+	float3 img = s_image.Sample(smp_nofilter, I.tc0).rgb;
+
+	float Delta = dot(blur, img);
+	fogresult *= Delta * Delta;
+
+	float weight = smoothstep(0.1f, 1.0f - (ssfx_scattering_setup.x * 0.8f), fogresult);
+	return float4(saturate(blur), saturate(weight));
+}

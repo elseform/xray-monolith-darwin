@@ -50,8 +50,8 @@ void CRenderTarget::accum_direct(u32 sub_phase)
 	// Common calc for quad-rendering
 	u32 Offset;
 	u32 C = color_rgba(255, 255, 255, 255);
-	float _w = float(Device.dwWidth);
-	float _h = float(Device.dwHeight);
+	float _w = float(dwSceneWidth);
+	float _h = float(dwSceneHeight);
 	Fvector2 p0, p1;
 	p0.set(.5f / _w, .5f / _h);
 	p1.set((_w + .5f) / _w, (_h + .5f) / _h);
@@ -89,7 +89,8 @@ void CRenderTarget::accum_direct(u32 sub_phase)
 		Fvector dir = L_dir;
 		dir.normalize().mul(- _sqrt(intensity + EPS));
 		RCache.set_Element(s_accum_mask->E[SE_MASK_DIRECT]); // masker
-		RCache.set_c("Ldynamic_dir", dir.x, dir.y, dir.z, 0);
+		static const shared_str str_Ldynamic_dir("Ldynamic_dir");
+		RCache.set_c(str_Ldynamic_dir, dir.x, dir.y, dir.z, 0);
 
 		// if (stencil>=1 && aref_pass)	stencil = light_id
 		//	Done in blender!
@@ -223,7 +224,7 @@ void CRenderTarget::accum_direct(u32 sub_phase)
 
 		// Make jitter texture
 		Fvector2 j0, j1;
-		float scale_X = float(Device.dwWidth) / float(TEX_jitter);
+		float scale_X = float(dwSceneWidth) / float(TEX_jitter);
 		//float	scale_Y				= float(Device.dwHeight)/ float(TEX_jitter);
 		float offset = (.5f / float(TEX_jitter));
 		j0.set(offset, offset);
@@ -248,10 +249,15 @@ void CRenderTarget::accum_direct(u32 sub_phase)
 
 		// setup
 		RCache.set_Element(s_accum_direct->E[uiElementIndex]);
-		RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-		RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
-		RCache.set_c("m_shadow", m_shadow);
-		RCache.set_c("m_sunmask", m_clouds_shadow);
+		static const shared_str str_Ldynamic_dir("Ldynamic_dir");
+		static const shared_str str_Ldynamic_color("Ldynamic_color");
+		static const shared_str str_m_shadow("m_shadow");
+		static const shared_str str_m_sunmask("m_sunmask");
+
+		RCache.set_c(str_Ldynamic_dir, L_dir.x, L_dir.y, L_dir.z, 0);
+		RCache.set_c(str_Ldynamic_color, L_clr.x, L_clr.y, L_clr.z, L_spec);
+		RCache.set_c(str_m_shadow, m_shadow);
+		RCache.set_c(str_m_sunmask, m_clouds_shadow);
 
 		// nv-DBT
 		float zMin, zMax;
@@ -363,8 +369,8 @@ void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix&
 	// Common calc for quad-rendering
 	u32 Offset;
 	u32 C = color_rgba(255, 255, 255, 255);
-	float _w = float(Device.dwWidth);
-	float _h = float(Device.dwHeight);
+	float _w = float(dwSceneWidth);
+	float _h = float(dwSceneHeight);
 	Fvector2 p0, p1;
 	p0.set(.5f / _w, .5f / _h);
 	p1.set((_w + .5f) / _w, (_h + .5f) / _h);
@@ -402,7 +408,8 @@ void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix&
 		Fvector dir = L_dir;
 		dir.normalize().mul(- _sqrt(intensity + EPS));
 		RCache.set_Element(s_accum_mask->E[SE_MASK_DIRECT]); // masker
-		RCache.set_c("Ldynamic_dir", dir.x, dir.y, dir.z, 0);
+		static const shared_str str_Ldynamic_dir("Ldynamic_dir");
+		RCache.set_c(str_Ldynamic_dir, dir.x, dir.y, dir.z, 0);
 
 		// if (stencil>=1 && aref_pass)	stencil = light_id
 		//	Done in blender!
@@ -545,7 +552,7 @@ void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix&
 
 		// Make jitter texture
 		Fvector2 j0, j1;
-		float scale_X = float(Device.dwWidth) / float(TEX_jitter);
+		float scale_X = float(dwSceneWidth) / float(TEX_jitter);
 		//float	scale_Y				= float(Device.dwHeight)/ float(TEX_jitter);
 		float offset = (.5f / float(TEX_jitter));
 		j0.set(offset, offset);
@@ -585,11 +592,17 @@ void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix&
 
 		// setup
 		RCache.set_Element(s_accum_direct->E[uiElementIndex]);
-		RCache.set_c("m_texgen", m_Texgen);
-		RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-		RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
-		RCache.set_c("m_shadow", m_shadow);
-		RCache.set_c("m_sunmask", m_clouds_shadow);
+		static const shared_str str_m_texgen("m_texgen");
+		RCache.set_c(str_m_texgen, m_Texgen);
+		static const shared_str str_Ldynamic_dir("Ldynamic_dir");
+		static const shared_str str_Ldynamic_color("Ldynamic_color");
+		static const shared_str str_m_shadow("m_shadow");
+		static const shared_str str_m_sunmask("m_sunmask");
+
+		RCache.set_c(str_Ldynamic_dir, L_dir.x, L_dir.y, L_dir.z, 0);
+		RCache.set_c(str_Ldynamic_color, L_clr.x, L_clr.y, L_clr.z, L_spec);
+		RCache.set_c(str_m_shadow, m_shadow);
+		RCache.set_c(str_m_sunmask, m_clouds_shadow);
 
 		if (sub_phase == SE_SUN_FAR)
 		{
@@ -601,7 +614,8 @@ void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix&
 			view_projlightspace.set(view_viewspace.x, view_viewspace.y, 0, 0);
 			view_projlightspace.normalize();
 
-			RCache.set_c("view_shadow_proj", view_projlightspace);
+			static const shared_str str_view_shadow_proj("view_shadow_proj");
+			RCache.set_c(str_view_shadow_proj, view_projlightspace);
 		}
 
 
@@ -742,7 +756,7 @@ void CRenderTarget::accum_direct_blend()
 	{
 		VERIFY(0);
 		if (! RImplementation.o.dx10_msaa)
-			u_setrt(rt_Accumulator,NULL,NULL, HW.pBaseZB);
+			u_setrt(rt_Accumulator,NULL,NULL, get_scene_zb());
 		else
 			u_setrt(rt_Accumulator,NULL,NULL, rt_MSAADepth->pZRT);
 
@@ -750,8 +764,8 @@ void CRenderTarget::accum_direct_blend()
 		// Common calc for quad-rendering
 		u32 Offset;
 		u32 C = color_rgba(255, 255, 255, 255);
-		float _w = float(Device.dwWidth);
-		float _h = float(Device.dwHeight);
+		float _w = float(dwSceneWidth);
+		float _h = float(dwSceneHeight);
 		
 		Fvector2 p0, p1;
 		p0.set(0.0f, 0.0f);
@@ -823,7 +837,7 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
 	}
 	phase_accumulator();
 	if (! RImplementation.o.dx10_msaa)
-		u_setrt(rt_Generic_0,NULL,NULL, HW.pBaseZB);
+		u_setrt(rt_Generic_0,NULL,NULL, get_scene_zb());
 	else
 		u_setrt(rt_Generic_0_r,NULL,NULL, RImplementation.Target->rt_MSAADepth->pZRT);
 
@@ -833,8 +847,8 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
 	// Common calc for quad-rendering
 	u32 Offset;
 	u32 C = color_rgba(255, 255, 255, 255);
-	float _w = float(Device.dwWidth);
-	float _h = float(Device.dwHeight);
+	float _w = float(dwSceneWidth);
+	float _h = float(dwSceneHeight);
 	Fvector2 p0, p1;
 	p0.set(.5f / _w, .5f / _h);
 	p1.set((_w + .5f) / _w, (_h + .5f) / _h);
@@ -875,7 +889,8 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
 		Fvector dir = L_dir;
 		dir.normalize().mul(- _sqrt(intensity + EPS));
 		RCache.set_Element(s_accum_mask->E[SE_MASK_DIRECT]); // masker
-		RCache.set_c("Ldynamic_dir", dir.x, dir.y, dir.z, 0);
+		static const shared_str str_Ldynamic_dir("Ldynamic_dir");
+		RCache.set_c(str_Ldynamic_dir, dir.x, dir.y, dir.z, 0);
 
 		// if (stencil>=1 && aref_pass)	stencil = light_id
 		//	Done in blender!
@@ -932,7 +947,7 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
 	// Perform lighting
 	{
 		if (! RImplementation.o.dx10_msaa)
-			u_setrt(rt_Generic_0,NULL,NULL, HW.pBaseZB); // enshure RT setup
+			u_setrt(rt_Generic_0,NULL,NULL, get_scene_zb()); // enshure RT setup
 		else
 			u_setrt(rt_Generic_0_r,NULL,NULL, RImplementation.Target->rt_MSAADepth->pZRT); // enshure RT setup
 		RCache.set_CullMode(CULL_NONE);
@@ -974,7 +989,7 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
 
 		// Make jitter texture
 		Fvector2 j0, j1;
-		float scale_X = float(Device.dwWidth) / float(TEX_jitter);
+		float scale_X = float(dwSceneWidth) / float(TEX_jitter);
 		//float	scale_Y				= float(Device.dwHeight)/ float(TEX_jitter);
 		float offset = (.5f / float(TEX_jitter));
 		j0.set(offset, offset);
@@ -999,9 +1014,13 @@ void CRenderTarget::accum_direct_f(u32 sub_phase)
 
 		// setup
 		RCache.set_Element(s_accum_direct->E[sub_phase]);
-		RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-		RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
-		RCache.set_c("m_shadow", m_shadow);
+		static const shared_str str_Ldynamic_dir("Ldynamic_dir");
+		static const shared_str str_Ldynamic_color("Ldynamic_color");
+		static const shared_str str_m_shadow("m_shadow");
+
+		RCache.set_c(str_Ldynamic_dir, L_dir.x, L_dir.y, L_dir.z, 0);
+		RCache.set_c(str_Ldynamic_color, L_clr.x, L_clr.y, L_clr.z, L_spec);
+		RCache.set_c(str_m_shadow, m_shadow);
 
 		if (! RImplementation.o.dx10_msaa)
 		{
@@ -1056,8 +1075,8 @@ void CRenderTarget::accum_direct_lum()
 	// Common calc for quad-rendering
 	u32 Offset;
 	// u32		C					= color_rgba	(255,255,255,255);
-	float _w = float(Device.dwWidth);
-	float _h = float(Device.dwHeight);
+	float _w = float(dwSceneWidth);
+	float _h = float(dwSceneHeight);
 	Fvector2 p0, p1;
 	p0.set(.5f / _w, .5f / _h);
 	p1.set((_w + .5f) / _w, (_h + .5f) / _h);
@@ -1088,7 +1107,7 @@ void CRenderTarget::accum_direct_lum()
 
 	// Make jitter texture
 	Fvector2 j0, j1;
-	float scale_X = float(Device.dwWidth) / float(TEX_jitter);
+	float scale_X = float(dwSceneWidth) / float(TEX_jitter);
 	//		float	scale_Y				= float(Device.dwHeight)/ float(TEX_jitter);
 	float offset = (.5f / float(TEX_jitter));
 	j0.set(offset, offset);
@@ -1153,8 +1172,10 @@ void CRenderTarget::accum_direct_lum()
 
 	// setup
 	RCache.set_Element(s_accum_direct->E[SE_SUN_LUMINANCE]);
-	RCache.set_c("Ldynamic_dir", L_dir.x, L_dir.y, L_dir.z, 0);
-	RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, L_spec);
+	static const shared_str str_Ldynamic_dir("Ldynamic_dir");
+	static const shared_str str_Ldynamic_color("Ldynamic_color");
+	RCache.set_c(str_Ldynamic_dir, L_dir.x, L_dir.y, L_dir.z, 0);
+	RCache.set_c(str_Ldynamic_color, L_clr.x, L_clr.y, L_clr.z, L_spec);
 
 	if (! RImplementation.o.dx10_msaa)
 	{
@@ -1271,8 +1292,10 @@ void CRenderTarget::accum_direct_volumetric(u32 sub_phase, const u32 Offset, con
 		RCache.set_Element(Element);
 		RCache.set_CullMode(CULL_CCW);
 		//		RCache.set_c				("Ldynamic_dir",		L_dir.x,L_dir.y,L_dir.z,0 );
-		RCache.set_c("Ldynamic_color", L_clr.x, L_clr.y, L_clr.z, 0);
-		RCache.set_c("m_shadow", mShadow);
+		static const shared_str str_Ldynamic_color("Ldynamic_color");
+		static const shared_str str_m_shadow("m_shadow");
+		RCache.set_c(str_Ldynamic_color, L_clr.x, L_clr.y, L_clr.z, 0);
+		RCache.set_c(str_m_shadow, mShadow);
 		Fmatrix m_Texgen;
 		m_Texgen.identity();
 		RCache.xforms.set_W(m_Texgen);
@@ -1280,7 +1303,8 @@ void CRenderTarget::accum_direct_volumetric(u32 sub_phase, const u32 Offset, con
 		RCache.xforms.set_P(Device.mProject);
 		u_compute_texgen_screen(m_Texgen);
 
-		RCache.set_c("m_texgen", m_Texgen);
+		static const shared_str str_m_texgen("m_texgen");
+		RCache.set_c(str_m_texgen, m_Texgen);
 		//		RCache.set_c				("m_sunmask",			m_clouds_shadow);
 
 		// nv-DBT
@@ -1297,7 +1321,8 @@ void CRenderTarget::accum_direct_volumetric(u32 sub_phase, const u32 Offset, con
 			zMax = OLES_SUN_LIMIT_27_01_07;
 		}
 
-		RCache.set_c("volume_range", zMin, zMax, 0, 0);
+		static const shared_str str_volume_range("volume_range");
+		RCache.set_c(str_volume_range, zMin, zMax, 0, 0);
 
 		Fvector center_pt;
 		center_pt.mad(Device.vCameraPosition, Device.vCameraDirection, zMin);

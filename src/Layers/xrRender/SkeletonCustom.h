@@ -1,17 +1,23 @@
 //---------------------------------------------------------------------------
 #ifndef SkeletonCustomH
 #define SkeletonCustomH
+#ifdef __APPLE__
+#include "temporal_history.h"
+#endif
 
 #include		"fhierrarhyvisual.h"
 #include		"../../xrEngine/bone.h"
 #include		"../../Include/xrRender/Kinematics.h"
 #include "../../xrEngine/IRenderable.h"
+#include <atomic>
+#include <bit>
 #include <optional>
 
 // refs
 class CKinematics;
 class CInifile;
 class CBoneData;
+class CSkeletonX;
 struct SEnumVerticesCallback;
 
 class IRenderable;
@@ -126,6 +132,9 @@ protected:
 	SkeletonWMVec wallmarks;
 	u32 wm_frame;
 	u32 CurrentFrame;
+#ifdef __APPLE__
+    xr_temporal::Transforms<Fmatrix> temporalWorld;
+#endif
 	Fmatrix	Matrix_Prev;
 	Fmatrix Matrix_Temp;
 
@@ -235,8 +244,9 @@ public:
 
 	u16 LL_VisibleBoneCount()
 	{
-		u64 F = visimask.flags & ((u64(1) << u64(LL_BoneCount())) - 1);
-		return (u16)btwCount1(F);
+		u32 count = LL_BoneCount();
+		u64 mask = (count >= 64) ? ~u64(0) : ((u64(1) << count) - 1);
+		return (u16)std::popcount(visimask.flags & mask);
 	}
 
 	ICF Fmatrix& _BCL LL_GetTransform(u16 bone_id) { return LL_GetBoneVisible(bone_id) ? LL_GetBoneInstance(bone_id).mTransform : LL_GetBoneInstance(bone_id).mTransformHidden; }
@@ -264,23 +274,26 @@ public:
 	}
 	ICF void _BCL CalculateBBox(BOOL bforce = TRUE)
 	{
-		if (!bforce && Device.dwFrame == Visibox_frame)
+		static_assert(std::atomic_ref<u32>::required_alignment <= alignof(u32));
+		std::atomic_ref<u32> ref_visibox_frame(Visibox_frame);
+		if (!bforce && Device.dwFrame == ref_visibox_frame.load(std::memory_order_relaxed))
 			return;
 
-		Visibox_frame = Device.dwFrame;
+		ref_visibox_frame.store(Device.dwFrame, std::memory_order_relaxed);
 
 		Fbox Box;
 		Box.invalidate();
 		bool has_geometry = false;
-		for (u32 b = 0; b < bones->size(); b++)
+		u32 count = u32(bones->size());
+		u64 valid_mask = (count >= 64) ? ~u64(0) : ((u64(1) << count) - 1);
+		for (u64 m = visimask.flags & valid_mask; m != 0; m &= m - 1)
 		{
-			if (!LL_GetBoneVisible(u16(b)))
-				continue;
+			u16 b = (u16)std::countr_zero(m);
 
 			Fobb& obb = (*bones)[b]->obb;
 			if (fis_zero(obb.m_halfsize.square_magnitude())) continue;
 			has_geometry = true;
-			Fmatrix& Mbone = LL_GetBoneInstance((u16)b).mTransform;
+			Fmatrix& Mbone = LL_GetBoneInstance(b).mTransform;
 			Fmatrix Mbox;
 			obb.xform_get(Mbox);
 			Fmatrix X;
@@ -300,8 +313,13 @@ public:
 
 		if (has_geometry)
 		{
-			vis.box.min = (Box.min);
-			vis.box.max = (Box.max);
+			static_assert(std::atomic_ref<float>::required_alignment <= alignof(float));
+			std::atomic_ref<float>(vis.box.min.x).store(Box.min.x, std::memory_order_relaxed);
+			std::atomic_ref<float>(vis.box.min.y).store(Box.min.y, std::memory_order_relaxed);
+			std::atomic_ref<float>(vis.box.min.z).store(Box.min.z, std::memory_order_relaxed);
+			std::atomic_ref<float>(vis.box.max.x).store(Box.max.x, std::memory_order_relaxed);
+			std::atomic_ref<float>(vis.box.max.y).store(Box.max.y, std::memory_order_relaxed);
+			std::atomic_ref<float>(vis.box.max.z).store(Box.max.z, std::memory_order_relaxed);
 			vis.box.getsphere(vis.sphere.P, vis.sphere.R);
 		}
 	}
@@ -328,13 +346,13 @@ public:
 	BOOL _BCL LL_GetBoneVisible(u16 bone_id)
 	{
 		VERIFY(bone_id<LL_BoneCount());
-		return visimask.is(u64(1) << bone_id);
+		return visimask.is(u64(1) << (bone_id & 63) /* x86-64 masks the count; BI_NONE is passed for a missing bone */);
 	}
 
 	const BOOL _BCL LL_GetBoneVisible(u16 bone_id) const
 	{
 		VERIFY(bone_id < LL_BoneCount());
-		return visimask.is(u64(1) << bone_id);
+		return visimask.is(u64(1) << (bone_id & 63) /* x86-64 masks the count; BI_NONE is passed for a missing bone */);
 	}
 
 	void LL_SetBoneVisible(u16 bone_id, BOOL val, BOOL bRecursive);

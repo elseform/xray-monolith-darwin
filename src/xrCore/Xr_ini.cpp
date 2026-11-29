@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "ini_regex.h"
 #pragma hdrstop
 
 #include "fs_internal.h"
@@ -49,7 +50,7 @@ XRCORE_API BOOL _parse(LPSTR dest, LPCSTR src)
 					*dest++ = *src++;
 					continue;
 				}
-				while (*src && isspace(*src))
+				while (*src && isspace((u8)*src))
 				{
 					++src;
 				}
@@ -264,6 +265,167 @@ IC BOOL is_empty_line_now(IReader* F)
 	return (*a0 == 13) && (*a1 == 10) && (*a2 == 13) && (*a3 == 10);
 };
 
+xr_string BuildIniModFilePattern(const xr_string& filename_stem)
+{
+	xr_string pattern = "mod_";
+	for (const char character : filename_stem)
+	{
+		if (strchr("^$\\.*+?()[]{}|", character))
+			pattern.push_back('\\');
+		pattern.push_back(character);
+	}
+	pattern += "_.+\\.ltx";
+	return pattern;
+}
+
+xr_string NormalizeIniRegexPattern(const xr_string& pattern)
+{
+	xr_string fixed;
+	fixed.reserve(pattern.size() + 16);
+
+	int capture_groups = 0;
+	bool in_character_class = false;
+	for (size_t i = 0; i < pattern.size(); ++i)
+	{
+		if (pattern[i] == '\\' && i + 1 < pattern.size())
+		{
+			++i; // skip escaped character
+		}
+		else if (pattern[i] == '[')
+		{
+			in_character_class = true;
+		}
+		else if (pattern[i] == ']')
+		{
+			in_character_class = false;
+		}
+		else if (pattern[i] == '(' && !in_character_class)
+		{
+			// Check for non-capturing groups (?:...), lookahead (?=...), lookbehind (?<=...), etc.
+			if (i + 1 < pattern.size() && pattern[i + 1] == '?')
+			{
+				// Non-capturing group
+			}
+			else
+			{
+				++capture_groups;
+			}
+		}
+	}
+
+	for (size_t i = 0; i < pattern.size(); ++i)
+	{
+		if (pattern[i] == '\\')
+		{
+			// Trailing backslash at end of pattern - escape to prevent error_escape
+			if (i + 1 == pattern.size())
+			{
+				fixed += "\\\\";
+				continue;
+			}
+
+			const char c = pattern[i + 1];
+			if (c == 'c' && i + 2 < pattern.size() &&
+				((pattern[i + 2] >= 'A' && pattern[i + 2] <= 'Z') ||
+				 (pattern[i + 2] >= 'a' && pattern[i + 2] <= 'z')))
+			{
+				fixed.append(pattern, i, 3);
+				i += 2;
+				continue;
+			}
+
+			// Already an escaped backslash (preserve two backslashes)
+			if (c == '\\')
+			{
+				fixed += "\\\\";
+				++i;
+				continue;
+			}
+
+			// Standard ECMAScript identity escapes for syntax characters and punctuation:
+			// ^ $ \ . * + ? ( ) [ ] { } | / -
+			if (strchr("^$\\.*+?()[]{}|/-", c))
+			{
+				fixed.push_back('\\');
+				fixed.push_back(c);
+				++i;
+				continue;
+			}
+
+			// Standard CharacterClassEscape: \d, \D, \s, \S, \w, \W
+			// Word boundaries: \b, \B
+			// Control escapes: \f, \n, \r, \t, \v
+			if (strchr("dDsSwWbBfnrtv", c))
+			{
+				fixed.push_back('\\');
+				fixed.push_back(c);
+				++i;
+				continue;
+			}
+
+			// Null character escape \0 (valid when not followed by a decimal digit)
+			if (c == '0' && (i + 2 == pattern.size() || !isdigit((unsigned char)pattern[i + 2])))
+			{
+				fixed += "\\0";
+				++i;
+				continue;
+			}
+
+			// Hex escape \xHH: requires exactly 2 hex digits
+			if (c == 'x' && i + 3 < pattern.size() &&
+				isxdigit((unsigned char)pattern[i + 2]) && isxdigit((unsigned char)pattern[i + 3]))
+			{
+				fixed += "\\x";
+				fixed.push_back(pattern[i + 2]);
+				fixed.push_back(pattern[i + 3]);
+				i += 3;
+				continue;
+			}
+
+			// Unicode escape \uHHHH: requires exactly 4 hex digits
+			if (c == 'u' && i + 5 < pattern.size() &&
+				isxdigit((unsigned char)pattern[i + 2]) && isxdigit((unsigned char)pattern[i + 3]) &&
+				isxdigit((unsigned char)pattern[i + 4]) && isxdigit((unsigned char)pattern[i + 5]))
+			{
+				fixed += "\\u";
+				fixed.push_back(pattern[i + 2]);
+				fixed.push_back(pattern[i + 3]);
+				fixed.push_back(pattern[i + 4]);
+				fixed.push_back(pattern[i + 5]);
+				i += 5;
+				continue;
+			}
+
+			if (c >= '1' && c <= '9')
+			{
+				size_t reference = 0;
+				size_t ending = i + 1;
+				while (ending < pattern.size() && pattern[ending] >= '0' && pattern[ending] <= '9')
+				{
+					if (reference <= static_cast<size_t>(capture_groups))
+						reference = reference * 10 + (pattern[ending] - '0');
+					++ending;
+				}
+				if (reference <= static_cast<size_t>(capture_groups))
+				{
+					fixed.push_back('\\');
+					fixed.push_back(c);
+					++i;
+					continue;
+				}
+			}
+
+			fixed += "\\\\";
+			fixed.push_back(c);
+			++i;
+			continue;
+		}
+		fixed.push_back(pattern[i]);
+	}
+
+	return fixed;
+}
+
 // Regex pattern cache (added before Load function)
 static const std::regex& GetCachedRegex(const xr_string& pattern)
 {
@@ -271,7 +433,22 @@ static const std::regex& GetCachedRegex(const xr_string& pattern)
 	auto it = g_RegexCache.find(pattern);
 	if (it == g_RegexCache.end())
 	{
+#ifdef __APPLE__
+		xr_string normalized = NormalizeIniRegexPattern(pattern);
+		std::regex compiled;
+		try
+		{
+			compiled = std::regex(normalized.c_str());
+		}
+		catch (const std::regex_error& e)
+		{
+			Msg("! [ini] regex '%s' invalid (%s), it will never match", normalized.c_str(), e.what());
+			compiled = std::regex("(?!)");
+		}
+		auto result = g_RegexCache.emplace(pattern, std::move(compiled));
+#else
 		auto result = g_RegexCache.emplace(pattern, std::regex(pattern.c_str()));
+#endif
 		return result.first->second;
 	}
 	return it->second;
@@ -579,7 +756,7 @@ void CInifile::LTXLoad (
 					{
 						xr_string name = It2->name.c_str();
 						xr_string AmbiguousFileName = xr_string(GetRegexMatch(name, "^.+(?=.ltx$)").c_str());
-						xr_string AmbiguousFileMatchPattern = xr_string("mod_") + AmbiguousFileName + xr_string("_.+.ltx");
+						xr_string AmbiguousFileMatchPattern = BuildIniModFilePattern(AmbiguousFileName);
 
 						if (IsFullRegexMatch(ModFileName, AmbiguousFileMatchPattern.c_str()))
 						{

@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef __APPLE__
+#include "darwin/r4_msc_pass.h"
+#endif
 
 void set_viewport(ID3DDeviceContext* dev, float w, float h)
 {
@@ -44,11 +47,11 @@ void CRenderTarget::phase_ssao()
 	fSSAOKernelSize /= tan(deg2rad(Device.fFOV));
 
 	// Fill VB
-	float scale_X = float(Device.dwWidth) * 0.5f / float(TEX_jitter);
-	float scale_Y = float(Device.dwHeight) * 0.5f / float(TEX_jitter);
+	float scale_X = float(dwSceneWidth) * 0.5f / float(TEX_jitter);
+	float scale_Y = float(dwSceneHeight) * 0.5f / float(TEX_jitter);
 
-	float _w = float(Device.dwWidth) * 0.5f;
-	float _h = float(Device.dwHeight) * 0.5f;
+	float _w = float(dwSceneWidth) * 0.5f;
+	float _h = float(dwSceneHeight) * 0.5f;
 
 	set_viewport(HW.pContext, _w, _h);
 
@@ -68,10 +71,15 @@ void CRenderTarget::phase_ssao()
 	RCache.set_Element(s_ssao->E[0]);
 	RCache.set_Geometry(g_combine);
 
-	RCache.set_c("m_v2w", Device.mInvView);
-	RCache.set_c("ssao_noise_tile_factor", fSSAONoise);
-	RCache.set_c("ssao_kernel_size", fSSAOKernelSize);
-	RCache.set_c("resolution", _w, _h, 1.0f / _w, 1.0f / _h);
+	static const shared_str str_m_v2w("m_v2w");
+	static const shared_str str_ssao_noise_tile_factor("ssao_noise_tile_factor");
+	static const shared_str str_ssao_kernel_size("ssao_kernel_size");
+	static const shared_str str_resolution("resolution");
+
+	RCache.set_c(str_m_v2w, Device.mInvView);
+	RCache.set_c(str_ssao_noise_tile_factor, fSSAONoise);
+	RCache.set_c(str_ssao_kernel_size, fSSAOKernelSize);
+	RCache.set_c(str_resolution, _w, _h, 1.0f / _w, 1.0f / _h);
 
 
 	if (!RImplementation.o.dx10_msaa)
@@ -101,7 +109,7 @@ void CRenderTarget::phase_ssao()
 		//RCache.set_Stencil( FALSE, D3DCMP_EQUAL, 0x01, 0xff, 0 );
 	}
 
-	set_viewport(HW.pContext, float(Device.dwWidth), float(Device.dwHeight));
+	set_viewport(HW.pContext, float(dwSceneWidth), float(dwSceneHeight));
 
 	RCache.set_Stencil(FALSE);
 }
@@ -121,12 +129,12 @@ void CRenderTarget::phase_downsamp()
 	u_setrt(rt_half_depth, 0, 0, 0/*HW.pBaseZB*/);
 	FLOAT ColorRGBA[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 	HW.pContext->ClearRenderTargetView(rt_half_depth->pRT, ColorRGBA);
-	u32 w = Device.dwWidth;
-	u32 h = Device.dwHeight;
+	u32 w = dwSceneWidth;
+	u32 h = dwSceneHeight;
 
 	if (RImplementation.o.ssao_half_data)
 	{
-		set_viewport(HW.pContext, float(Device.dwWidth) * 0.5f, float(Device.dwHeight) * 0.5f);
+		set_viewport(HW.pContext, float(dwSceneWidth) * 0.5f, float(dwSceneHeight) * 0.5f);
 		w /= 2;
 		h /= 2;
 	}
@@ -153,13 +161,14 @@ void CRenderTarget::phase_downsamp()
 		// Draw
 		RCache.set_Element(s_ssao->E[1]);
 		RCache.set_Geometry(g_combine);
-		RCache.set_c("m_v2w", Device.mInvView);
+		static const shared_str str_m_v2w("m_v2w");
+		RCache.set_c(str_m_v2w, Device.mInvView);
 
 		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 	}
 
 	if (RImplementation.o.ssao_half_data)
-		set_viewport(HW.pContext, float(Device.dwWidth), float(Device.dwHeight));
+		set_viewport(HW.pContext, float(dwSceneWidth), float(dwSceneHeight));
 }
 
 void CRenderTarget::phase_ssfx_ao()
@@ -172,8 +181,8 @@ void CRenderTarget::phase_ssfx_ao()
 
 	float d_Z = EPS_S;
 	float d_W = 1.0f;
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+	float w = float(dwSceneWidth);
+	float h = float(dwSceneHeight);
 
 	float ScaleFactor = std::min(std::max(ps_ssfx_ao.x, 1.0f), 8.0f);
 
@@ -200,107 +209,85 @@ void CRenderTarget::phase_ssfx_ao()
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
+	static const shared_str str_ao_setup("ao_setup");
+	static const shared_str str_m_current("m_current");
+	static const shared_str str_m_previous("m_previous");
+	static const shared_str str_blur_setup("blur_setup");
+
 	//Set pass
 	RCache.set_Element(s_ssfx_ao->E[0]);
-	RCache.set_c("ao_setup", ps_ssfx_ao);
+	RCache.set_c(str_ao_setup, ps_ssfx_ao);
 
-	RCache.set_c("m_current", Matrix_current);
-	RCache.set_c("m_previous", Matrix_previous);
+	RCache.set_c(str_m_current, Matrix_current);
+	RCache.set_c(str_m_previous, Matrix_previous);
 
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 	// Save AO frame
-	HW.pContext->CopyResource(rt_ssfx_ao->pTexture->surface_get(), rt_ssfx_temp->pTexture->surface_get());
+	#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+	xr_draw_dump::CopyResource(rt_ssfx_ao->pTexture->surface_get_ref().get(), rt_ssfx_temp->pTexture->surface_get_ref().get());
+	#else
+	HW.pContext->CopyResource(rt_ssfx_ao->pTexture->surface_get_ref().get(), rt_ssfx_temp->pTexture->surface_get_ref().get());
+	#endif
 
-	//scale_X = w / (ScaleFactor * 2.0f);
-	//scale_Y = h / (ScaleFactor * 2.0f);
-
+	// Four full-frame blurs (stock SSS/Atmospherics blur shader).
 	p1.set(1.0f, 1.0f);
 	set_viewport_size(HW.pContext, w, h);
 
-	// BLUR PHASE 1 //////////////////////////////////////////////////////////
 	u_setrt(rt_ssfx_temp3, 0, 0, 0);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
-
-	// Fill vertex buffer
 	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
-
-	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[1]);
-	RCache.set_c("blur_setup", ps_ssfx_ao.x, 0.25f, scale_X, scale_Y);
-	RCache.set_c("ao_setup", ps_ssfx_ao);
+	RCache.set_c(str_blur_setup, ps_ssfx_ao.x, 0.25f, scale_X, scale_Y);
+	RCache.set_c(str_ao_setup, ps_ssfx_ao);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-
-	// BLUR PHASE 2 //////////////////////////////////////////////////////////
 	u_setrt(rt_ssfx_temp, 0, 0, 0);
-	RCache.set_CullMode(CULL_NONE);
-	RCache.set_Stencil(FALSE);
-
-	// Fill vertex buffer
 	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
-
-	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[2]);
-	RCache.set_c("blur_setup", 1, 0.5f, scale_X, scale_Y);
-	RCache.set_c("ao_setup", ps_ssfx_ao);
+	RCache.set_c(str_blur_setup, 1, 0.5f, scale_X, scale_Y);
+	RCache.set_c(str_ao_setup, ps_ssfx_ao);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-
-	// BLUR PHASE 3 //////////////////////////////////////////////////////////
 	u_setrt(rt_ssfx_temp3, 0, 0, 0);
-	RCache.set_CullMode(CULL_NONE);
-	RCache.set_Stencil(FALSE);
-
-	// Fill vertex buffer
 	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
-
-	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[1]);
-	RCache.set_c("blur_setup", 1, 0.75f, scale_X, scale_Y);
-	RCache.set_c("ao_setup", ps_ssfx_ao);
+	RCache.set_c(str_blur_setup, 1, 0.75f, scale_X, scale_Y);
+	RCache.set_c(str_ao_setup, ps_ssfx_ao);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
-	// BLUR PHASE 4 //////////////////////////////////////////////////////////
 	u_setrt(rt_ssfx_temp, 0, 0, 0);
-	RCache.set_CullMode(CULL_NONE);
-	RCache.set_Stencil(FALSE);
-
-	// Fill vertex buffer
 	pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
 	pv->set(0, h, d_Z, d_W, C, p0.x, p1.y); pv++;
 	pv->set(0, 0, d_Z, d_W, C, p0.x, p0.y); pv++;
 	pv->set(w, h, d_Z, d_W, C, p1.x, p1.y); pv++;
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
-
-	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[2]);
-	RCache.set_c("blur_setup", 1, 1.0f, scale_X, scale_Y);
-	RCache.set_c("ao_setup", ps_ssfx_ao);
+	RCache.set_c(str_blur_setup, 1, 1.0f, scale_X, scale_Y);
+	RCache.set_c(str_ao_setup, ps_ssfx_ao);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
-
 	set_viewport_size(HW.pContext, w, h);
 }
 
@@ -314,8 +301,8 @@ void CRenderTarget::phase_ssfx_il()
 
 	float d_Z = EPS_S;
 	float d_W = 1.0f;
-	float w = float(Device.dwWidth);
-	float h = float(Device.dwHeight);
+	float w = float(dwSceneWidth);
+	float h = float(dwSceneHeight);
 
 	float ScaleFactor = std::min(std::max(ps_ssfx_il.x, 1.0f), 8.0f);
 
@@ -342,17 +329,26 @@ void CRenderTarget::phase_ssfx_il()
 	pv->set(w, 0, d_Z, d_W, C, p1.x, p0.y); pv++;
 	RCache.Vertex.Unlock(4, g_combine->vb_stride);
 
+	static const shared_str str_ao_setup("ao_setup");
+	static const shared_str str_m_current("m_current");
+	static const shared_str str_m_previous("m_previous");
+	static const shared_str str_blur_setup("blur_setup");
+
 	//Set pass
 	RCache.set_Element(s_ssfx_ao->E[3]);
-	RCache.set_c("ao_setup", ps_ssfx_il);
-	RCache.set_c("m_current", Matrix_current);
-	RCache.set_c("m_previous", Matrix_previous);
+	RCache.set_c(str_ao_setup, ps_ssfx_il);
+	RCache.set_c(str_m_current, Matrix_current);
+	RCache.set_c(str_m_previous, Matrix_previous);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
 
 	// Save AO frame
-	HW.pContext->CopyResource(rt_ssfx_il->pTexture->surface_get(), rt_ssfx_temp2->pTexture->surface_get());
+	#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+	xr_draw_dump::CopyResource(rt_ssfx_il->pTexture->surface_get_ref().get(), rt_ssfx_temp2->pTexture->surface_get_ref().get());
+	#else
+	HW.pContext->CopyResource(rt_ssfx_il->pTexture->surface_get_ref().get(), rt_ssfx_temp2->pTexture->surface_get_ref().get());
+	#endif
 
 	//scale_X = w / ScaleFactor;
 	//scale_Y = h / ScaleFactor;
@@ -375,8 +371,8 @@ void CRenderTarget::phase_ssfx_il()
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[4]);
-	RCache.set_c("blur_setup", 1, 0.25f, scale_X, scale_Y);
-	RCache.set_c("ao_setup", ps_ssfx_il);
+	RCache.set_c(str_blur_setup, 1, 0.25f, scale_X, scale_Y);
+	RCache.set_c(str_ao_setup, ps_ssfx_il);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
@@ -396,8 +392,8 @@ void CRenderTarget::phase_ssfx_il()
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[5]);
-	RCache.set_c("blur_setup", 1, 0.5f, scale_X, scale_Y);
-	RCache.set_c("ao_setup", ps_ssfx_il);
+	RCache.set_c(str_blur_setup, 1, 0.5f, scale_X, scale_Y);
+	RCache.set_c(str_ao_setup, ps_ssfx_il);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
@@ -417,8 +413,8 @@ void CRenderTarget::phase_ssfx_il()
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[4]);
-	RCache.set_c("blur_setup", 1, 0.75f, scale_X, scale_Y);
-	RCache.set_c("ao_setup", ps_ssfx_il);
+	RCache.set_c(str_blur_setup, 1, 0.75f, scale_X, scale_Y);
+	RCache.set_c(str_ao_setup, ps_ssfx_il);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
@@ -437,8 +433,8 @@ void CRenderTarget::phase_ssfx_il()
 
 	// Draw COLOR
 	RCache.set_Element(s_ssfx_ao->E[5]);
-	RCache.set_c("blur_setup", 1, 1.0f, scale_X, scale_Y);
-	RCache.set_c("ao_setup", ps_ssfx_il);
+	RCache.set_c(str_blur_setup, 1, 1.0f, scale_X, scale_Y);
+	RCache.set_c(str_ao_setup, ps_ssfx_il);
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 

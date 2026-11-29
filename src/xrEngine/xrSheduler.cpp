@@ -12,7 +12,7 @@ const float psShedulerReaction = 0.1f;
 //-------------------------------------------------------------------------------------
 void CSheduler::Initialize()
 {
-	m_current_step_obj = NULL;
+	m_current_step_obj.store(nullptr, std::memory_order_release);
 	m_processing_now = false;
 	m_processing_nowRT = false;
 	m_bTerminating = false;
@@ -128,11 +128,9 @@ bool CSheduler::internal_Unregister(ISheduled* O, BOOL RT, bool warn_on_not_foun
 	}
 	else
 	{
-		if (m_current_step_obj == O)
-		{
-			m_current_step_obj = NULL;
+		ISheduled* expected = O;
+		if (m_current_step_obj.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel, std::memory_order_acquire))
 			return true;
-		}
 
 		xrSRWLockGuard g(ItemsLock);
 		for (u32 i = 0; i < Items.size(); i++)
@@ -218,7 +216,7 @@ bool CSheduler::Registered(ISheduled* object) const
         }
     }
 
-    if (!count && (m_current_step_obj == object))
+    if (!count && (m_current_step_obj.load(std::memory_order_acquire) == object))
     {
         VERIFY2(m_processing_now, "trying to unregister self unregistering object while not processing now");
         count = 1;
@@ -249,11 +247,11 @@ void CSheduler::Unregister(ISheduled* A)
 #endif
 
 	// wait until done with m_current_step_obj
-	if (m_current_step_obj == A)
+	if (m_current_step_obj.load(std::memory_order_acquire) == A)
 	{
 		// Loop until the worker releases the object
         xrSpinWait w;
-		while (m_current_step_obj == A)
+		while (m_current_step_obj.load(std::memory_order_acquire) == A)
 		{
             w();
 		}
@@ -385,7 +383,7 @@ void CSheduler::ProcessStep()
 			Item& T = ItemsBatch[i];
 			if (!T.Object)
 				continue;
-			m_current_step_obj = T.Object;
+			m_current_step_obj.store(T.Object, std::memory_order_release);
 
 			// Update
 			u32 Elapsed = dwTime - T.dwTimeOfLastExecute;
@@ -407,7 +405,7 @@ void CSheduler::ProcessStep()
 			TNext.scheduled_name = T.Object->shedule_Name();
 			ItemsProcessed.push_back(std::move(TNext));
 
-			m_current_step_obj = NULL;
+			m_current_step_obj.store(nullptr, std::memory_order_release);
 		}
 	}
 

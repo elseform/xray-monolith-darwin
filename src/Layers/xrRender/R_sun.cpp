@@ -334,17 +334,17 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	PROF_EVENT("Render Cascade: Accumulate");
 	Target->phase_accumulator();
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	if (Target->use_minmax_sm_this_frame())
 	{
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 		PIX_EVENT(SE_SUN_NEAR_MINMAX_GENERATE);
 #endif
 		Target->create_minmax_SM();
 	}
 #endif
 
-#if defined(USE_DX10) || defined(USE_DX11)
+#if defined(USE_DX11)
 	PIX_EVENT(SE_SUN_NEAR);
 #endif
 
