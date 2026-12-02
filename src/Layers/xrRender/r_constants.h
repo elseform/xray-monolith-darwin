@@ -204,6 +204,9 @@ public:
 	typedef std::pair<u32, ref_cbuffer> cb_table_record;
 	typedef xr_vector<cb_table_record> cb_table;
 	cb_table m_CBTable;
+	// One bit per vertex shader t# slot that holds a StructuredBuffer. The engine binds these
+	// itself (SSS24 detail instancing reads detail_buffer at t0).
+	u32 vs_structured_slots = 0;
 #endif
 private:
 	void fatal(LPCSTR s, LPCSTR name);

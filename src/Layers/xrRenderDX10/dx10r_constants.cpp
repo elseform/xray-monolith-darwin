@@ -249,6 +249,11 @@ BOOL R_constant_table::parseResources(ID3DShaderReflection* pReflection, int Res
 		case D3D11_SIT_UAV_RWTYPED:
 			type = RC_dx11UAV;
 			break;
+		case D3D11_SIT_STRUCTURED:
+			// No texture binds it. The detail manager checks this bit and binds the buffer itself.
+			if ((destination & RC_dest_vertex) && ResDesc.BindPoint < 32)
+				vs_structured_slots |= 1u << ResDesc.BindPoint;
+			continue;
 		default:
 			continue;
 		}
@@ -382,14 +387,33 @@ BOOL R_constant_table::parse(void* _desc, u32 destination)
 			pTable = pReflection->GetConstantBufferByIndex(iBuf);
 			if (pTable)
 			{
+				// Reflection also lists a StructuredBuffer here, as a RESOURCE_BIND_INFO entry
+				// whose one variable is the '$Element' struct. It has no b# slot. Bind each real
+				// cbuffer at its own b# slot, so a skipped entry cannot shift the slots after it.
+				D3D_SHADER_BUFFER_DESC BufferDesc;
+				if (FAILED(pTable->GetDesc(&BufferDesc)) || BufferDesc.Type != D3D_CT_CBUFFER)
+					continue;
+				u16 slot = iBuf;
+				for (u32 iRes = 0; iRes < ShaderDesc.BoundResources; ++iRes)
+				{
+					D3D_SHADER_INPUT_BIND_DESC ResDesc;
+					if (SUCCEEDED(pReflection->GetResourceBindingDesc(iRes, &ResDesc)) &&
+						ResDesc.Type == D3D_SIT_CBUFFER && ResDesc.Name && BufferDesc.Name &&
+						0 == xr_strcmp(ResDesc.Name, BufferDesc.Name))
+					{
+						slot = u16(ResDesc.BindPoint);
+						break;
+					}
+				}
+
 				//	Encode buffer index into destination
 				u32 updatedDest = destination;
-				updatedDest |= iBuf << dest_to_shift_value(destination); /*((destination&RC_dest_pixel)
+				updatedDest |= slot << dest_to_shift_value(destination); /*((destination&RC_dest_pixel)
 					? RC_dest_pixel_cb_index_shift : (destination&RC_dest_vertex)
 					? RC_dest_vertex_cb_index_shift : RC_dest_geometry_cb_index_shift);*/
 
 				//	Encode bind dest (pixel/vertex buffer) and bind point index
-				u32 uiBufferIndex = iBuf;
+				u32 uiBufferIndex = slot;
 				uiBufferIndex |= dest_to_cbuf_type(destination); /*(destination&RC_dest_pixel) 
 					? CB_BufferPixelShader : (destination&RC_dest_vertex)
 					? CB_BufferVertexShader : CB_BufferGeometryShader;*/

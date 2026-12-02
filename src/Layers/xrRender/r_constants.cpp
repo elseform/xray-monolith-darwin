@@ -36,6 +36,7 @@ void R_constant_table::_copy(const R_constant_table& Other)
 	table = Other.table;
 #if defined(USE_DX11)
 	m_CBTable = Other.m_CBTable;
+	vs_structured_slots = Other.vs_structured_slots;
 #endif
 }
 
@@ -284,6 +285,7 @@ void R_constant_table::merge(R_constant_table* T)
 	m_CBTable.reserve(m_CBTable.size() + T->m_CBTable.size());
 	for (u32 i = 0; i < T->m_CBTable.size(); ++i)
 		m_CBTable.push_back(T->m_CBTable[i]);
+	vs_structured_slots |= T->vs_structured_slots;
 #endif
 }
 
@@ -295,12 +297,17 @@ void R_constant_table::clear()
 	table.clear();
 #if defined(USE_DX11)
 	m_CBTable.clear();
-#endif	//	
+	vs_structured_slots = 0;
+#endif	//
 }
 
 BOOL R_constant_table::equal(R_constant_table& C)
 {
 	if (table.size() != C.table.size()) return FALSE;
+#if defined(USE_DX11)
+	// Passes share an equal table, so a pass must not inherit another pass's buffer slots.
+	if (vs_structured_slots != C.vs_structured_slots) return FALSE;
+#endif
 	u32 size = table.size();
 	for (u32 it = 0; it < size; it++)
 	{
