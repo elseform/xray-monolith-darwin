@@ -552,11 +552,52 @@ void CBlender_ssfx_water_blur::Compile(CBlender_Compile& C)
 		C.r_End();
 		break;
 
+	case 3:	// SSS24 Water Waves: heights -> normals
+		C.r_Pass("stub_screen_space", "ssfx_water_waves_build", FALSE, FALSE, FALSE);
+
+		C.r_dx10Texture("water_waves", r2_RT_ssfx_water_waves_tmp);
+		C.r_dx10Texture("water_n0", "fx\\water_normal");
+
+		C.r_dx10Sampler("smp_linear");
+		C.r_End();
+		break;
+
 	case 5:	// Water Waves
 		C.r_Pass("stub_screen_space", "ssfx_water_waves", FALSE, FALSE, FALSE);
 
 		C.r_dx10Texture("water_waves", "fx\\water_height");
 
+		C.r_dx10Sampler("smp_linear");
+		C.r_End();
+		break;
+	}
+}
+
+CBlender_ssfx_rain_ripples::CBlender_ssfx_rain_ripples() { description.CLS = 0; }
+
+CBlender_ssfx_rain_ripples::~CBlender_ssfx_rain_ripples()
+{
+}
+
+void CBlender_ssfx_rain_ripples::Compile(CBlender_Compile& C)
+{
+	IBlender::Compile(C);
+
+	switch (C.iElement)
+	{
+	case 0: // Simulation step, reads sim0
+	case 1: // Simulation step, reads sim1
+		C.r_Pass("stub_screen_space", "ssfx_rain_ripples", FALSE, FALSE, FALSE);
+		C.r_dx10Texture("ripples_prev", C.iElement == 0 ? r2_RT_ssfx_rain_ripples_sim0 : r2_RT_ssfx_rain_ripples_sim1);
+		C.r_dx10Sampler("smp_nofilter");
+		C.r_dx10Sampler("smp_linear");
+		C.r_End();
+		break;
+
+	case 2: // Normal build, reads sim1
+	case 3: // Normal build, reads sim0
+		C.r_Pass("stub_screen_space", "ssfx_rain_ripples_build", FALSE, FALSE, FALSE);
+		C.r_dx10Texture("ripples", C.iElement == 2 ? r2_RT_ssfx_rain_ripples_sim1 : r2_RT_ssfx_rain_ripples_sim0);
 		C.r_dx10Sampler("smp_linear");
 		C.r_End();
 		break;

@@ -431,6 +431,13 @@ void CRenderTarget::phase_combine()
 			PIX_EVENT(phase_ssfx_water_waves);
 			phase_ssfx_water_waves();
 		}
+
+		// SSS24 rain ripples
+		if (RImplementation.o.ssfx_rain_ripples)
+		{
+			PIX_EVENT(phase_ssfx_rain_ripples);
+			phase_ssfx_rain_ripples();
+		}
 	}
 
 	if (!RImplementation.o.dx10_msaa)

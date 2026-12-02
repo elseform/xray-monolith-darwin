@@ -322,16 +322,28 @@ void CRender::Render()
 		render_rain();
 	}
 
+	// SSS24 screen-space shadows and AO read packed depths from s_pos_special.
+	if (RImplementation.o.ssfx_pos_special)
+	{
+		PIX_EVENT(phase_ssfx_pos_special);
+		Target->phase_ssfx_pos_special();
+	}
+
 	{
 		// Save previus and current matrices
 		{
 			static Fmatrix mm_saved_viewproj;
+			static Fmatrix mm_saved_inv_view = Fidentity;
 
 			if (!Device.m_SecondViewport.IsSVPFrame())
 			{
 				Target->Matrix_previous.mul(mm_saved_viewproj, Device.mInvView);
 				Target->Matrix_current.set(Device.mProject);
 				mm_saved_viewproj.set(Device.mFullTransform);
+				// SSS24 disocclusion: previous view space -> current view space.
+				extern Fmatrix ssfx_m_prev_to_curr;
+				ssfx_m_prev_to_curr.mul(Device.mView, mm_saved_inv_view);
+				mm_saved_inv_view.set(Device.mInvView);
 			}
 		}
 

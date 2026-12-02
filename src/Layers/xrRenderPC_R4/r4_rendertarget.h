@@ -113,6 +113,7 @@ public:
 	IBlender* b_ssfx_taa;
 	IBlender* b_ssfx_rain;
 	IBlender* b_ssfx_water_blur;
+	IBlender* b_ssfx_rain_ripples;
 	IBlender* b_ssfx_bloom_downsample;
 	IBlender* b_ssfx_bloom_upsample;
 	IBlender* b_ssfx_bloom;
@@ -366,6 +367,12 @@ public:
 	ref_rt rt_ssfx_ssr;
 	ref_rt rt_ssfx_water;
 	ref_rt rt_ssfx_water_waves;
+	ref_rt rt_ssfx_water_waves_tmp;
+	ref_rt rt_ssfx_rain_ripples;
+	ref_rt rt_ssfx_rain_ripples_sim[2];
+	u32 ssfx_rain_ripples_current = 0; // Index of the simulation target that holds the latest state
+	ref_rt rt_ssfx_pos_special;
+	ref_rt rt_ssfx_white;
 	ref_rt rt_ssfx_ao;
 	ref_rt rt_ssfx_il;
 #if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
@@ -406,6 +413,8 @@ public:
 
 	ref_shader s_ssfx_water;
 	ref_shader s_ssfx_water_blur;
+	ref_shader s_ssfx_rain_ripples;
+	ref_shader s_ssfx_pos_special;
 	ref_shader s_ssfx_water_ssr;
 	ref_shader s_ssfx_ao;
 	//ref_shader s_ssfx_hud[5]; // SSS23: DEPRECATED
@@ -673,6 +682,8 @@ public:
 	void phase_ssfx_volumetric_blur(); // Volumetric Blur
 	void phase_ssfx_water_blur(); // Water Blur
 	void phase_ssfx_water_waves(); // Water Waves
+	void phase_ssfx_rain_ripples(); // SSS24 rain ripples
+	void phase_ssfx_pos_special(); // SSS24 s_pos_special
 	void phase_ssfx_ao(); // AO
 	void phase_ssfx_il(); // IL
 	void set_viewport_size(ID3DDeviceContext* dev, float w, float h);

@@ -458,6 +458,7 @@ CRenderTarget::CRenderTarget()
 	b_ssfx_taa = xr_new<CBlender_ssfx_taa>();
 	b_ssfx_rain = xr_new<CBlender_ssfx_rain>();
 	b_ssfx_water_blur = xr_new<CBlender_ssfx_water_blur>();
+	b_ssfx_rain_ripples = xr_new<CBlender_ssfx_rain_ripples>();
 	b_ssfx_bloom = xr_new<CBlender_ssfx_bloom_build>();
 	b_ssfx_bloom_lens = xr_new<CBlender_ssfx_bloom_lens>();
 	b_ssfx_bloom_downsample = xr_new<CBlender_ssfx_bloom_downsample>();
@@ -734,6 +735,30 @@ CRenderTarget::CRenderTarget()
 		rt_ssfx_volumetric_tmp.create(r2_RT_ssfx_volumetric_tmp, w / 8.0f, h / 8.0f, D3DFMT_A16B16G16R16F); // Volumetric
 		rt_ssfx_rain.create(r2_RT_ssfx_rain, w / 8.0f, h / 8.0f, D3DFMT_A8R8G8B8); // Rain refraction buffer
 		rt_ssfx_water_waves.create(r2_RT_ssfx_water_waves, 512, 512, D3DFMT_A8R8G8B8); // Water Waves
+		// SSS24 builds normals from these heights, so they need more than 8 bits.
+		if (RImplementation.o.ssfx_water_waves_build)
+			rt_ssfx_water_waves_tmp.create(r2_RT_ssfx_water_waves_tmp, 512, 512, D3DFMT_A16B16G16R16F);
+		if (RImplementation.o.ssfx_rain_ripples)
+		{
+			// The simulation stores signed velocity and height; the build stores signed normals.
+			rt_ssfx_rain_ripples_sim[0].create(r2_RT_ssfx_rain_ripples_sim0, 512, 512, D3DFMT_G16R16F);
+			rt_ssfx_rain_ripples_sim[1].create(r2_RT_ssfx_rain_ripples_sim1, 512, 512, D3DFMT_G16R16F);
+			rt_ssfx_rain_ripples.create(r2_RT_ssfx_rain_ripples, 512, 512, D3DFMT_A16B16G16R16F);
+			ssfx_rain_ripples_current = 0;
+		}
+		if (RImplementation.o.ssfx_pos_special && !RImplementation.o.dx10_msaa)
+			rt_ssfx_pos_special.create(r2_RT_ssfx_pos_special, w, h, D3DFMT_A16B16G16R16F);
+		rt_ssfx_white.create(r2_RT_ssfx_white, 4, 4, D3DFMT_A8R8G8B8);
+		if (HW.pContext)
+		{
+			constexpr float kZero[4] = {0.f, 0.f, 0.f, 0.f};
+			constexpr float kWhite[4] = {1.f, 1.f, 1.f, 1.f};
+			for (ref_rt* rt : {&rt_ssfx_rain_ripples_sim[0], &rt_ssfx_rain_ripples_sim[1], &rt_ssfx_rain_ripples})
+				if (*rt && (*rt)->pRT)
+					HW.pContext->ClearRenderTargetView((*rt)->pRT, kZero);
+			if (rt_ssfx_white && rt_ssfx_white->pRT)
+				HW.pContext->ClearRenderTargetView(rt_ssfx_white->pRT, kWhite);
+		}
 
 		rt_ssfx_prevPos.create(r2_RT_ssfx_prevPos, w, h, D3DFMT_A16B16G16R16F, SampleCount);
 
@@ -820,6 +845,10 @@ CRenderTarget::CRenderTarget()
 	s_ssfx_water_ssr.create("ssfx_water_ssr"); // Water SSR
 	s_ssfx_water.create("ssfx_water"); // Water
 	s_ssfx_water_blur.create(b_ssfx_water_blur, "ssfx_water_blur"); // Water
+	if (RImplementation.o.ssfx_rain_ripples)
+		s_ssfx_rain_ripples.create(b_ssfx_rain_ripples, "ssfx_rain_ripples"); // SSS24 Rain Ripples
+	if (RImplementation.o.ssfx_pos_special && !RImplementation.o.dx10_msaa)
+		s_ssfx_pos_special.create("ssfx_special_pos"); // SSS24 s_pos_special
 
 	s_ssfx_ao.create(b_ssfx_ao, "ssfx_ao"); // SSR
 
@@ -1563,6 +1592,7 @@ CRenderTarget::~CRenderTarget()
 	xr_delete(b_ssfx_taa); // SSS TAA
 	xr_delete(b_ssfx_rain); // SSS Rain
 	xr_delete(b_ssfx_water_blur); // SSS Water Blur
+	xr_delete(b_ssfx_rain_ripples); // SSS24 Rain Ripples
 	xr_delete(b_ssfx_bloom); // SSS Bloom
 	xr_delete(b_ssfx_bloom_lens); // SSS Bloom Lens
 	xr_delete(b_ssfx_bloom_downsample); // SSS Bloom Blur
