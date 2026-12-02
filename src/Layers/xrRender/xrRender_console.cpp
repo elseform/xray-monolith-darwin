@@ -710,6 +710,114 @@ public:
     }
 };
 
+// SSS24's MCM upscaler page sends ssfx_upscaler* commands meant for DLSS/FSR. Neither exists
+// on macOS, so DLSS or FSR selects MetalFX Temporal with the MCM quality and sharpness.
+// "off" hands control back to F11: it turns MetalFX off only if an SSS24 command turned it on.
+// Changes go through the frame-boundary queue, because MCM applies them during level load.
+namespace ssfx_upscaler_bridge
+{
+	bool requested = false;
+	bool owns_temporal = false;
+	u32 preset = 0;
+	float sharpness = 0.5f;
+	const char* const preset_names[] = {"native", "quality", "balanced", "performance", "ultra"};
+
+	void apply()
+	{
+		char line[64];
+		if (requested)
+		{
+			if (ps_drwn_upscale_mode != 1)
+				owns_temporal = true;
+			xr_console_execute("d_upscale_mode temporal");
+			xr_sprintf(line, "d_temporal_preset %s", preset_names[preset]);
+			xr_console_execute(line);
+			xr_sprintf(line, "d_temporal_sharpness %.1f", sharpness);
+			xr_console_execute(line);
+		}
+		else if (owns_temporal)
+		{
+			owns_temporal = false;
+			xr_console_execute("d_upscale_mode off");
+		}
+	}
+}
+
+class CCC_SsfxUpscaler : public IConsole_Command
+{
+public:
+	CCC_SsfxUpscaler(LPCSTR N) : IConsole_Command(N) {}
+	void Execute(LPCSTR args) override
+	{
+		if (!_stricmp(args, "off") || !_stricmp(args, "disable") || !_stricmp(args, "0"))
+			ssfx_upscaler_bridge::requested = false;
+		else if (!_stricmp(args, "dlss") || !_stricmp(args, "fsr"))
+			ssfx_upscaler_bridge::requested = true;
+		else
+		{
+			InvalidSyntax();
+			return;
+		}
+		ssfx_upscaler_bridge::apply();
+	}
+	void Status(TStatus& S) override { xr_strcpy(S, ssfx_upscaler_bridge::requested ? "metalfx" : "off"); }
+	void Info(TInfo& I) override { xr_strcpy(I, "off, dlss or fsr (both select MetalFX Temporal)"); }
+	void Save(IWriter*) override {} // SSS24 applies its MCM value on every game start
+};
+
+class CCC_SsfxUpscalerResolution : public IConsole_Command
+{
+public:
+	CCC_SsfxUpscalerResolution(LPCSTR N) : IConsole_Command(N) {}
+	void Execute(LPCSTR args) override
+	{
+		static const struct { const char* name; u32 preset; } names[] = {
+			{"dlaa/nativeaa", 0}, {"native", 0}, {"quality", 1}, {"balanced", 2},
+			{"performance", 3}, {"ultra performance", 4}, {"ultra", 4}};
+		for (const auto& entry : names)
+			if (!_stricmp(args, entry.name))
+			{
+				ssfx_upscaler_bridge::preset = entry.preset;
+				if (ssfx_upscaler_bridge::requested)
+					ssfx_upscaler_bridge::apply();
+				return;
+			}
+		InvalidSyntax();
+	}
+	void Status(TStatus& S) override { xr_strcpy(S, ssfx_upscaler_bridge::preset_names[ssfx_upscaler_bridge::preset]); }
+	void Save(IWriter*) override {}
+};
+
+class CCC_SsfxUpscalerSharp : public IConsole_Command
+{
+public:
+	CCC_SsfxUpscalerSharp(LPCSTR N) : IConsole_Command(N) {}
+	void Execute(LPCSTR args) override
+	{
+		float value;
+		if (!xr_temporal_parse_sharpness(args, value))
+		{
+			InvalidSyntax();
+			return;
+		}
+		ssfx_upscaler_bridge::sharpness = value;
+		if (ssfx_upscaler_bridge::requested)
+			ssfx_upscaler_bridge::apply();
+	}
+	void Status(TStatus& S) override { xr_sprintf(S, "%.1f", ssfx_upscaler_bridge::sharpness); }
+	void Save(IWriter*) override {}
+};
+
+// ssfx_upscaler_automipmap and ssfx_dlss_preset have no MetalFX equivalent: the scene
+// mip bias already follows the render scale. Accept them so MCM does not log errors.
+class CCC_SsfxUpscalerIgnored : public IConsole_Command
+{
+public:
+	CCC_SsfxUpscalerIgnored(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = TRUE; }
+	void Execute(LPCSTR) override {}
+	void Save(IWriter*) override {}
+};
+
 class CCC_DarwinRestartToken : public CCC_Token
 {
 public:
@@ -1836,6 +1944,11 @@ void xrRender_initconsole()
 		Console->AddCommand(&upscale_mode);
 		Console->AddCommand(&temporal_preset);
 	}
+	CMD1(CCC_SsfxUpscaler, "ssfx_upscaler");
+	CMD1(CCC_SsfxUpscalerResolution, "ssfx_upscaler_resolution");
+	CMD1(CCC_SsfxUpscalerSharp, "ssfx_upscaler_sharp");
+	CMD1(CCC_SsfxUpscalerIgnored, "ssfx_upscaler_automipmap");
+	CMD1(CCC_SsfxUpscalerIgnored, "ssfx_dlss_preset");
 #endif
 	CMD4(CCC_Vector4, "ssfx_taa", &ps_ssfx_taa, Fvector4().set(0, 0, 0, 0), Fvector4().set(1, 1, 2, 1));
 	CMD4(CCC_Vector4, "ssfx_motionblur", &ps_ssfx_motionblur, Fvector4().set(1, 0, 0, 0), Fvector4().set(16, 2, 1, 100));
