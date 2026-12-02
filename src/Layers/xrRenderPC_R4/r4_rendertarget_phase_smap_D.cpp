@@ -4,7 +4,9 @@ void CRenderTarget::phase_smap_direct(light* L, u32 sub_phase)
 {
 	//	TODO: DX10: Check thst we will never need old SMap implementation
 	// Targets
-	if (RImplementation.o.HW_smap) u_setrt(rt_smap_surf, NULL, NULL, rt_smap_depth->pZRT);
+	// SSS24 cascades can render into their own map (see R_sun.cpp).
+	const ref_rt& depth = smap_direct_target ? smap_direct_target : rt_smap_depth;
+	if (RImplementation.o.HW_smap) u_setrt(rt_smap_surf, NULL, NULL, depth->pZRT);
 		//else								u_setrt	(rt_smap_surf, NULL, NULL, rt_smap_ZB);
 	else
 		VERIFY(!"Use HW SMap only for DX10!");
@@ -27,7 +29,7 @@ void CRenderTarget::phase_smap_direct(light* L, u32 sub_phase)
 	//	CHK_DX							(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_ZBUFFER,	0xFFFFFFFF, 1.0f, 0L));
 	//}
 
-	HW.pContext->ClearDepthStencilView(rt_smap_depth->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0L);
+	HW.pContext->ClearDepthStencilView(depth->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0L);
 
 	//	Prepare viewport for shadow map rendering
 	if (sub_phase != SE_SUN_RAIN_SMAP)
@@ -70,4 +72,75 @@ void CRenderTarget::phase_smap_direct_tsh(light* L, u32 sub_phase)
 	RImplementation.rmNormal();
 	HW.pContext->ClearRenderTargetView(RCache.get_RT(0), ColorRGBA);
 	//CHK_DX								(HW.pDevice->Clear( 0L, NULL, D3DCLEAR_TARGET,	_clr,	1.0f, 0L));
+}
+
+bool CRenderTarget::ssfx_cascades_enabled() const
+{
+	if (!RImplementation.o.HW_smap)
+		return false;
+	for (u32 i = 0; i < 3; ++i)
+		if (ps_ssfx_cascades_resolution[i] >= 1.f || ps_ssfx_cascades_delay[i] >= 1.f)
+			return true;
+	return false;
+}
+
+u32 CRenderTarget::ssfx_cascade_prepare(u32 index)
+{
+	SsfxCascadeMap& map = ssfx_cascade_maps[index];
+	const u32 base = RImplementation.o.smapsize;
+	u32 size = u32(ps_ssfx_cascades_resolution[index]);
+	if (size < 256)
+		size = base;
+	// create_minmax_sm and the sun accum shaders compile SMAP_size in. A cascade
+	// map larger than the base map gives the min-max pass partial coverage, and
+	// Atmospherics then marks lit sun-shaft samples as umbra. A smaller map is
+	// safe because each min-max tile covers more texels than it needs.
+	if (size > base)
+	{
+		static bool logged = false;
+		if (!logged)
+		{
+			Msg("! SSS24 cascade resolution %u is above the shadow map size %u. Use a larger -smapNNNN (up to -smap4096).",
+			    size, base);
+			logged = true;
+		}
+		size = base;
+	}
+	if (!map.rt || map.size != size)
+	{
+		string32 name;
+		xr_sprintf(name, "$user$smap_cascade%u", index);
+		map.rt.destroy();
+		map.rt.create(name, size, size, (D3DFORMAT)RImplementation.o.HW_smap_FORMAT);
+		map.size = size;
+		map.valid = false;
+	}
+	return size;
+}
+
+bool CRenderTarget::ssfx_cascade_reuse(u32 index, float extent, const Fvector& light_dir) const
+{
+	const SsfxCascadeMap& map = ssfx_cascade_maps[index];
+	const u32 delay = u32(clampr(ps_ssfx_cascades_delay[index], 0.f, 5.f));
+	// A delay of N renders the cascade every N + 1 frames.
+	if (!delay || !map.valid || Device.m_SecondViewport.IsSVPActive())
+		return false;
+	if (Device.dwFrame - map.frame > delay || map.extent != extent)
+		return false;
+	// Teleports, fast travel and a sun/moon switch need a fresh map.
+	if (map.camera.distance_to(Device.vCameraPosition) > extent * 0.05f || map.light_dir.dotproduct(light_dir) < 0.9999f)
+		return false;
+	return true;
+}
+
+void CRenderTarget::ssfx_cascade_store(u32 index, float extent, const Fmatrix& xform, const Fvector& light_dir)
+{
+	SsfxCascadeMap& map = ssfx_cascade_maps[index];
+	// A scope second-viewport frame renders a different view into the same map.
+	map.valid = !Device.m_SecondViewport.IsSVPFrame();
+	map.frame = Device.dwFrame;
+	map.extent = extent;
+	map.xform = xform;
+	map.camera = Device.vCameraPosition;
+	map.light_dir = light_dir;
 }

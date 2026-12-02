@@ -352,6 +352,27 @@ public:
 	// smap
 	ref_rt rt_smap_surf; // 32bit,		color
 	ref_rt rt_smap_depth; // 24(32) bit,	depth
+
+	// SSS24 per-cascade sun shadow maps. Used only while ssfx_cascades_resolution or
+	// ssfx_cascades_delay is set; otherwise every cascade shares rt_smap_depth.
+	struct SsfxCascadeMap
+	{
+		ref_rt rt;
+		u32 size = 0;
+		bool valid = false; // holds a main-view render that may be reused
+		u32 frame = 0;
+		float extent = 0.f;
+		Fmatrix xform;
+		Fvector camera;
+		Fvector light_dir;
+	};
+	SsfxCascadeMap ssfx_cascade_maps[3];
+	ref_rt smap_direct_target; // when set, phase_smap_direct renders the sun here
+
+	bool ssfx_cascades_enabled() const;
+	u32 ssfx_cascade_prepare(u32 index); // creates or resizes the map; returns its size
+	bool ssfx_cascade_reuse(u32 index, float extent, const Fvector& light_dir) const;
+	void ssfx_cascade_store(u32 index, float extent, const Fmatrix& xform, const Fvector& light_dir);
 	ref_rt rt_smap_depth_minmax; //	is used for min/max sm
 	//	TODO: DX10: CHeck if we need old-style SMAP
 	//	IDirect3DSurface9*			rt_smap_ZB;		//
