@@ -603,6 +603,9 @@ void CRenderTarget::accum_direct_cascade(u32 sub_phase, Fmatrix& xform, Fmatrix&
 		RCache.set_c(str_Ldynamic_color, L_clr.x, L_clr.y, L_clr.z, L_spec);
 		RCache.set_c(str_m_shadow, m_shadow);
 		RCache.set_c(str_m_sunmask, m_clouds_shadow);
+		// Atmospherics scales the cascade shadow bias by this index (near 0, middle 1, far 2).
+		static const shared_str str_m_cascade_id("m_cascade_id");
+		RCache.set_c(str_m_cascade_id, float(sub_phase), 0.f, 0.f, 0.f);
 
 		if (sub_phase == SE_SUN_FAR)
 		{
