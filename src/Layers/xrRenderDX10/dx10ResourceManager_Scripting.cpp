@@ -41,8 +41,12 @@ public:
 #ifdef _EDITOR
 		return "";
 #else
+		// The render target builds ssfx_water at device creation, before any level exists.
+		// CRender::level_Load builds it again once the level name is known.
+		if (!g_pGameLevel)
+			return "";
 		const shared_str level_name = g_pGameLevel->name();
-		return level_name.c_str();
+		return level_name.c_str() ? level_name.c_str() : "";
 #endif
 	}
 };
@@ -131,6 +135,16 @@ public:
 	adopt_compiler& _o_scopelense(u32 lenseType)
 	{
 		C->SH->flags.iScopeLense = lenseType;
+		return *this;
+	}
+
+	// SSS24 marks reticle and PDA passes to draw after its upscaler. With MetalFX Temporal,
+	// r_End() moves verified shaders to late composition at output resolution.
+	adopt_compiler& _o_afterupscaling(bool enabled)
+	{
+		C->SH->flags.bAfterUpscalingRequested = enabled ? TRUE : FALSE;
+		if (!enabled)
+			C->SH->flags.bAfterUpscaling = FALSE;
 		return *this;
 	}
 
@@ -415,6 +429,7 @@ void CResourceManager::LS_Load()
 		.def("aref", &adopt_compiler::_aref, return_reference_to<1>())
 
 		.def("scopelense", &adopt_compiler::_o_scopelense, return_reference_to<1>()) //  Redotix99: for 3D Shader Based Scopes
+		.def("afterupscaling", &adopt_compiler::_o_afterupscaling, return_reference_to<1>())
 
 		//	For compatibility only
 		.def("dx10color_write_enable", &adopt_compiler::_dx10color_write_enable, return_reference_to<1>())

@@ -133,16 +133,17 @@ void CRenderTarget::phase_pp(const ref_rt* image)
 	{
 		//		RCache.set_Shader	(s_postprocess	);
 #ifdef __APPLE__
-        if (image && image->_get() && (*image)->pTexture)
-        {
-            const CBackend::TextureBinding bindings[] = {
-                {rt_Color->pTexture._get(), (*image)->pTexture._get()}
-            };
-            RCache.set_Element(s_postprocess->E[bCMap ? 4 : 0], 0, bindings);
-        }
-        else
-#endif
+        // Vanilla postprocess.s reads $user$albedo. SSS24's reads $user$scene_final,
+        // which the resource manager maps to $user$generic_temp. Both mean this input.
+        CTexture* input = image && image->_get() && (*image)->pTexture ? (*image)->pTexture._get() : rt_Color->pTexture._get();
+        const CBackend::TextureBinding bindings[] = {
+            {rt_Color->pTexture._get(), input},
+            {rt_Generic_temp->pTexture._get(), input}
+        };
+        RCache.set_Element(s_postprocess->E[bCMap ? 4 : 0], 0, bindings);
+#else
         RCache.set_Element(s_postprocess->E[bCMap ? 4 : 0]);
+#endif
 	}
 	else
 	{
