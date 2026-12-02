@@ -48,7 +48,12 @@ const std::set<std::string> KNOWN_BROKEN = {
     "r3/accum_volumetric_sun_normal .ps",
     "r3/scope_color_write.ps",
     "r3/fluid_obststaticbox.ps",
-    "r3/fluid_draw_texture.ps"
+    "r3/fluid_draw_texture.ps",
+    // Non-instanced grass. SSS24 and Atmospherics read v_detail.misc, which their
+    // common_iostructs.h removes under USE_DX11. R4 draws grass with the instanced
+    // deffer_detail_s/w shaders, so the game does not load these files.
+    "r3/deffer_grass.vs",
+    "r3/deffer_grass_lod.vs"
 };
 
 const std::set<std::string> INCLUDE_ONLY = {

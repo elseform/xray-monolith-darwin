@@ -285,6 +285,36 @@ IC void CBackend::Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT T
 	constants.flush();
 	HW.pContext->Dispatch(ThreadGroupCountX,ThreadGroupCountY,ThreadGroupCountZ);
 }
+
+IC void CBackend::RenderInstanced(D3DPRIMITIVETYPE T, u32 countV, u32 PC, u32 instanceCount)
+{
+	D3D_PRIMITIVE_TOPOLOGY Topology = TranslateTopology(T);
+	const u32 iIndexCount = GetIndexCount(T, PC);
+
+	stat.calls++;
+	stat.verts += countV * instanceCount;
+	stat.polys += PC * instanceCount;
+
+	ApplyPrimitieTopology(Topology);
+	SRVSManager.Apply();
+	ApplyRTandZB();
+	ApplyVertexLayout();
+	StateManager.Apply();
+	//	State manager may alter constants
+	constants.flush();
+#if defined(__APPLE__) && !defined(_EDITOR)
+	const bool dump = xr_draw_dump::pending && xr_draw_dump::Begin({vs_name, ps_name, Topology, true,
+		iIndexCount, 0, 0, instanceCount, 0, decl, msc_vs_._get(), msc_ps_._get()});
+	// The native Metal route draws one instance, so instanced draws stay on DXMT.
+	msc_pass_.Skip(msc_vs_._get(), msc_ps_._get(), "instanced draw");
+	msc_pass_.CountDraw(false);
+#endif
+	HW.pContext->DrawIndexedInstanced(iIndexCount, instanceCount, 0, 0, 0);
+#if defined(__APPLE__) && !defined(_EDITOR)
+	if (dump)
+		xr_draw_dump::End(false);
+#endif
+}
 #endif
 
 IC void CBackend::ApplyDrawState(D3DPRIMITIVETYPE T)

@@ -532,6 +532,8 @@ public:
 
 #ifdef USE_DX11
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
+	// Draws instanceCount copies of the bound mesh. SV_InstanceID counts from 0 in each call.
+	ICF void RenderInstanced(D3DPRIMITIVETYPE T, u32 countV, u32 PC, u32 instanceCount);
 #endif
 
 	// Device create / destroy / frame signaling

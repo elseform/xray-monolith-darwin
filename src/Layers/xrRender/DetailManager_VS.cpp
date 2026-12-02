@@ -158,6 +158,11 @@ void CDetailManager::hw_Unload()
 	HW.stats_manager.decrement_stats_ib(hw_IB);
 	_RELEASE(hw_IB);
 	_RELEASE(hw_VB);
+#if defined(USE_DX11)
+	_RELEASE(hw_instance_srv);
+	_RELEASE(hw_instance_buffer);
+	hw_instanced = false;
+#endif
 }
 
 #if !defined(USE_DX10) && !defined(USE_DX11)

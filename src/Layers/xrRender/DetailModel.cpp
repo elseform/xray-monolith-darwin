@@ -2,6 +2,27 @@
 #pragma hdrstop
 #include "detailmodel.h"
 
+#if defined(USE_DX11)
+#include "../xrRenderDX10/dx10BufferUtils.h"
+
+namespace
+{
+// Matches v_detail in SSS24 common_iostructs.h when USE_DX11 is defined.
+struct InstancedVertex
+{
+	Fvector4 pos_frac;
+	Fvector2 uv;
+};
+
+D3DVERTEXELEMENT9 instanced_decl[] =
+{
+	{0, 0, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
+	{0, 16, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0},
+	D3DDECL_END()
+};
+}
+#endif
+
 CDetail::~CDetail()
 {
 }
@@ -19,6 +40,11 @@ void CDetail::Unload()
 		indices = 0;
 	}
 	shader.destroy();
+#if defined(USE_DX11)
+	hw_Geom.destroy();
+	_RELEASE(hw_VB);
+	_RELEASE(hw_IB);
+#endif
 }
 
 void CDetail::transfer(Fmatrix& mXform, fvfVertexOut* vDest, u32 C, u16* iDest, u32 iOffset)
@@ -119,6 +145,23 @@ void CDetail::Load(IReader* S)
 
 #ifndef _EDITOR
 	Optimize();
+#endif
+
+#if defined(USE_DX11)
+	// Build after Optimize, so the GPU copy has the same vertex and index order as the CPU copy.
+	{
+		const float height = bv_bb.max.y - bv_bb.min.y;
+		xr_vector<InstancedVertex> mesh(number_vertices);
+		for (u32 v = 0; v < number_vertices; v++)
+		{
+			const fvfVertexIn& in = vertices[v];
+			mesh[v].pos_frac.set(in.P.x, in.P.y, in.P.z, height > EPS ? in.P.y / height : 0.f);
+			mesh[v].uv.set(in.u, in.v);
+		}
+		R_CHK(dx10BufferUtils::CreateVertexBuffer(&hw_VB, mesh.data(), number_vertices * sizeof(InstancedVertex)));
+		R_CHK(dx10BufferUtils::CreateIndexBuffer(&hw_IB, indices, number_indices * sizeof(u16)));
+		hw_Geom.create(instanced_decl, hw_VB, hw_IB);
+	}
 #endif
 }
 

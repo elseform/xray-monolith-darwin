@@ -88,6 +88,11 @@ public:
 #if RENDER==R_R1
 		Fvector c_rgb;
 #endif
+#if defined(USE_DX11)
+		// Instanced details rebuild mRotY in the vertex shader from these angles and the scale.
+		Fvector hpb;
+		float scale_calculated;
+#endif
 	};
 
 	DEFINE_VECTOR(SlotItem*, SlotItemVec, SlotItemVecIt);
@@ -240,6 +245,15 @@ public:
 	void hw_Load_Shaders();
 	void hw_Unload();
 	void hw_Render(light* L = nullptr);
+#if defined(USE_DX11)
+	// SSS24 detail shaders read each instance from StructuredBuffer detail_buffer at VS t0 and
+	// draw one mesh copy per object with DrawIndexedInstanced. Older shaders keep the batched path.
+	bool hw_instanced = false;
+	ID3D11Buffer* hw_instance_buffer = nullptr;
+	ID3D11ShaderResourceView* hw_instance_srv = nullptr;
+	bool hw_Probe_Instancing();
+	void hw_Render_instances(CDetail& Object, xr_vector<SlotItemVec*>& vis, light* L);
+#endif
 #if defined(USE_DX10) || defined(USE_DX11)
 	void hw_Render_dump(const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, light* L = nullptr);
 #else	//	USE_DX10

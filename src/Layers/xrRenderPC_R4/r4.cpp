@@ -1981,6 +1981,13 @@ HRESULT CRender::shader_compile(
 	// Keep vendor-specific DXBC separate in both runtime and offline caches.
 	sh_name[len++] = HW.Caps.id_vendor == 0x1002 ? '1' : HW.Caps.id_vendor == 0x10de ? '2' : '0';
 #endif
+
+	// SSS24 detail shaders choose the instanced vertex layout under USE_DX11. The key character
+	// keeps DXBC built before this define out of use. xr_shader_defines.cpp does the same.
+	defines[def_it].Name = "USE_DX11";
+	defines[def_it].Definition = "1";
+	def_it++;
+	sh_name[len++] = '1';
 	sh_name[len] = 0;
 
 	// finish
