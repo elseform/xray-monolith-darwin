@@ -118,29 +118,61 @@ u32 CRenderTarget::ssfx_cascade_prepare(u32 index)
 	return size;
 }
 
-bool CRenderTarget::ssfx_cascade_reuse(u32 index, float extent, const Fvector& light_dir) const
+// Camera changes that still allow a reuse. The map is placed and culled for the view it was rendered
+// with, so a larger change would show areas that have no casters in the map.
+static constexpr float cascade_reuse_move = 0.02f; // of the cascade extent
+static constexpr float cascade_reuse_turn = 0.035f; // radians, 2 degrees
+
+static u32 cascade_delay(u32 index)
+{
+	return u32(clampr(ps_ssfx_cascades_delay[index], 0.f, 5.f));
+}
+
+float CRenderTarget::ssfx_cascade_cull_margin(u32 index, float extent) const
+{
+	// The far corner of the map is extent * sqrt(2) away, which is where a turn moves the view most.
+	return cascade_delay(index) ? extent * (cascade_reuse_move + cascade_reuse_turn * 1.5f) : 0.f;
+}
+
+bool CRenderTarget::ssfx_cascade_reuse(u32 index, const sun::cascade& cascade, const Fvector& light_dir) const
 {
 	const SsfxCascadeMap& map = ssfx_cascade_maps[index];
-	const u32 delay = u32(clampr(ps_ssfx_cascades_delay[index], 0.f, 5.f));
+	const u32 delay = cascade_delay(index);
 	// A delay of N renders the cascade every N + 1 frames.
 	if (!delay || !map.valid || Device.m_SecondViewport.IsSVPActive())
 		return false;
-	if (Device.dwFrame - map.frame > delay || map.extent != extent)
+	// When another delayed map was rendered this frame, wait one more frame. This keeps two maps
+	// with different delays from landing on the same frame again and again.
+	const u32 wait = ssfx_cascade_delayed_frame == Device.dwFrame ? 1 : 0;
+	if (Device.dwFrame - map.frame > delay + wait || map.extent != cascade.size || map.reset_chain != cascade.reset_chain)
 		return false;
 	// Teleports, fast travel and a sun/moon switch need a fresh map.
-	if (map.camera.distance_to(Device.vCameraPosition) > extent * 0.05f || map.light_dir.dotproduct(light_dir) < 0.9999f)
+	if (map.camera.distance_to(Device.vCameraPosition) > cascade.size * cascade_reuse_move ||
+		map.light_dir.dotproduct(light_dir) < 0.9999f)
 		return false;
-	return true;
+	// So do turns and zooms. A turn moves the culled volume faster when the view runs along the light.
+	Fvector across;
+	across.crossproduct(Device.vCameraDirection, light_dir);
+	const float turn = cascade_reuse_turn * across.magnitude();
+	return map.view_dir.distance_to(Device.vCameraDirection) <= turn &&
+		map.view_top.distance_to(Device.vCameraTop) <= turn &&
+		deg2rad(_abs(map.fov - Device.fFOV)) <= turn;
 }
 
-void CRenderTarget::ssfx_cascade_store(u32 index, float extent, const Fmatrix& xform, const Fvector& light_dir)
+void CRenderTarget::ssfx_cascade_store(u32 index, const sun::cascade& cascade, const Fvector& light_dir)
 {
 	SsfxCascadeMap& map = ssfx_cascade_maps[index];
 	// A scope second-viewport frame renders a different view into the same map.
 	map.valid = !Device.m_SecondViewport.IsSVPFrame();
 	map.frame = Device.dwFrame;
-	map.extent = extent;
-	map.xform = xform;
+	map.extent = cascade.size;
+	map.xform = cascade.xform;
 	map.camera = Device.vCameraPosition;
+	map.view_dir = Device.vCameraDirection;
+	map.view_top = Device.vCameraTop;
+	map.fov = Device.fFOV;
+	map.reset_chain = cascade.reset_chain;
 	map.light_dir = light_dir;
+	if (cascade_delay(index))
+		ssfx_cascade_delayed_frame = Device.dwFrame;
 }

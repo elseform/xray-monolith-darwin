@@ -216,6 +216,13 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 			Fvector lightXZshift;
 			light_cuboid.compute_caster_model_fixed(cull_planes, lightXZshift, cascade.size, cascade.reset_chain);
+#if RENDER == R_R4
+			// A map that later frames reuse also needs the casters that a small camera move brings into
+			// view. The last planes are the sides of the map, which cannot hold more than they enclose.
+			if (ssfx_cascade_map)
+				for (u32 p = 0; p + LIGHT_CUBOIDSIDEPOLYS_COUNT < cull_planes.size(); p++)
+					cull_planes[p].d -= Target->ssfx_cascade_cull_margin(cascade_ind, cascade.size);
+#endif
 			Fvector proj_view = Device.vCameraDirection;
 			proj_view.y = 0;
 			proj_view.normalize();
@@ -300,7 +307,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 #if RENDER == R_R4
 	Fvector ssfx_light_dir;
 	ssfx_light_dir.set(fuckingsun->direction).normalize();
-	const bool ssfx_reuse = ssfx_cascade_map && Target->ssfx_cascade_reuse(cascade_ind, cascade.size, ssfx_light_dir);
+	const bool ssfx_reuse = ssfx_cascade_map && Target->ssfx_cascade_reuse(cascade_ind, cascade, ssfx_light_dir);
 	if (ssfx_reuse)
 	{
 		// Keep the matrix the stored map was rendered with.
@@ -379,7 +386,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	if (ssfx_cascade_map && !ssfx_reuse)
 	{
 		Target->smap_direct_target = ref_rt();
-		Target->ssfx_cascade_store(cascade_ind, cascade.size, cascade.xform, ssfx_light_dir);
+		Target->ssfx_cascade_store(cascade_ind, cascade, ssfx_light_dir);
 	}
 #endif
 
