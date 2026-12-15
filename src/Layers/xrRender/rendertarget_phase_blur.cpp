@@ -630,7 +630,9 @@ void CRenderTarget::phase_ssfx_water_waves()
 	// SSS24 writes wave heights first and builds normals from them in a second pass.
 	// Older packs write the final texture directly.
 	const bool build = RImplementation.o.ssfx_water_waves_build && rt_ssfx_water_waves_tmp;
-	u_setrt(build ? rt_ssfx_water_waves_tmp : rt_ssfx_water_waves, 0, 0, NULL);
+	const ref_rt& waves = build ? rt_ssfx_water_waves_tmp : rt_ssfx_water_waves;
+	u_setrt(waves, 0, 0, NULL);
+	discard_rt(waves);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -652,6 +654,7 @@ void CRenderTarget::phase_ssfx_water_waves()
 	if (build)
 	{
 		u_setrt(rt_ssfx_water_waves, 0, 0, NULL);
+		discard_rt(rt_ssfx_water_waves);
 		set_viewport_size(HW.pContext, 512, 512);
 		RCache.set_Element(s_ssfx_water_blur->E[3]);
 		RCache.set_c(str_wind_setup, g_pGamePersistent->Environment().wind_anim.w, g_pGamePersistent->Environment().CurrentEnv->wind_velocity, 0, 0);
@@ -686,6 +689,7 @@ void CRenderTarget::phase_ssfx_rain_ripples()
 	const u32 read = ssfx_rain_ripples_current;
 	const u32 write = read ^ 1u;
 	u_setrt(rt_ssfx_rain_ripples_sim[write], 0, 0, NULL);
+	discard_rt(rt_ssfx_rain_ripples_sim[write]);
 	set_viewport_size(HW.pContext, 512, 512);
 	RCache.set_Element(s_ssfx_rain_ripples->E[read]);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
@@ -693,6 +697,7 @@ void CRenderTarget::phase_ssfx_rain_ripples()
 
 	// Build normals from the new state. E[2] reads sim1, E[3] reads sim0.
 	u_setrt(rt_ssfx_rain_ripples, 0, 0, NULL);
+	discard_rt(rt_ssfx_rain_ripples);
 	set_viewport_size(HW.pContext, 512, 512);
 	RCache.set_Element(s_ssfx_rain_ripples->E[write == 1 ? 2 : 3]);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
@@ -711,6 +716,7 @@ void CRenderTarget::phase_ssfx_pos_special()
 	const float h = float(get_scene_height());
 
 	u_setrt(rt_ssfx_pos_special, 0, 0, NULL);
+	discard_rt(rt_ssfx_pos_special);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 

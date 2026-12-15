@@ -393,47 +393,59 @@ void CRenderTarget::phase_combine()
 		PIX_EVENT(phase_ssfx_water);
 		FLOAT ColorRGBA[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
 		HW.pContext->ClearRenderTargetView(rt_ssfx_temp->pRT, ColorRGBA);
-		HW.pContext->ClearRenderTargetView(rt_ssfx_temp2->pRT, ColorRGBA);
-
-		if (!RImplementation.o.dx10_msaa)
-			u_setrt(rt_ssfx_temp, 0, 0, 0);
-		else
-			u_setrt(rt_ssfx_temp, 0, 0, 0);
-
-		float w = float(get_scene_width());
-		float h = float(get_scene_height());
-
-		// Render Scale
-		set_viewport_size(HW.pContext, w / ps_ssfx_water.x, h / ps_ssfx_water.x);
-
-		// Render Water SSR
-		RCache.set_xform_world(Fidentity);
-		RImplementation.GMBase.r_dsgraph_render_water_ssr();
-
-		// Restore Viewport
-		set_viewport_size(HW.pContext, w, h);
-
-		// Save Frame
-		#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
-		xr_draw_dump::CopyResource(rt_ssfx_water->pTexture->surface_get_ref().get(), rt_ssfx_temp->pTexture->surface_get_ref().get());
-		#else
-		HW.pContext->CopyResource(rt_ssfx_water->pTexture->surface_get_ref().get(), rt_ssfx_temp->pTexture->surface_get_ref().get());
-		#endif
-
-		// Water SSR Blur
+		// Without water on screen nothing samples the reflections, and the blur of a black buffer is the
+		// clear above, which the 3DSS scope mask needs.
+		const bool water_visible = !RImplementation.GMBase.RGraph.mapWater.empty();
+		if (water_visible)
 		{
-			PIX_EVENT(phase_ssfx_water_blur);
-			phase_ssfx_water_blur();
-		}
+			// The SSR pass blends with the last frame. Do not blend with one from before the water was hidden.
+			if (!ssfx_water_history)
+				HW.pContext->ClearRenderTargetView(rt_ssfx_water->pRT, ColorRGBA);
+			HW.pContext->ClearRenderTargetView(rt_ssfx_temp2->pRT, ColorRGBA);
 
-		// Water waves
+			if (!RImplementation.o.dx10_msaa)
+				u_setrt(rt_ssfx_temp, 0, 0, 0);
+			else
+				u_setrt(rt_ssfx_temp, 0, 0, 0);
+
+			float w = float(get_scene_width());
+			float h = float(get_scene_height());
+
+			// Render Scale
+			set_viewport_size(HW.pContext, w / ps_ssfx_water.x, h / ps_ssfx_water.x);
+
+			// Render Water SSR
+			RCache.set_xform_world(Fidentity);
+			RImplementation.GMBase.r_dsgraph_render_water_ssr();
+
+			// Restore Viewport
+			set_viewport_size(HW.pContext, w, h);
+
+			// Save Frame
+			#if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
+			xr_draw_dump::CopyResource(rt_ssfx_water->pTexture->surface_get_ref().get(), rt_ssfx_temp->pTexture->surface_get_ref().get());
+			#else
+			HW.pContext->CopyResource(rt_ssfx_water->pTexture->surface_get_ref().get(), rt_ssfx_temp->pTexture->surface_get_ref().get());
+			#endif
+
+			// Water SSR Blur
+			{
+				PIX_EVENT(phase_ssfx_water_blur);
+				phase_ssfx_water_blur();
+			}
+		}
+		ssfx_water_history = water_visible;
+
+		// Water waves. Glossy Puddles particles also sample them, so they always run.
 		{
 			PIX_EVENT(phase_ssfx_water_waves);
 			phase_ssfx_water_waves();
 		}
 
-		// SSS24 rain ripples
-		if (RImplementation.o.ssfx_rain_ripples)
+		// SSS24 rain ripples. Only the water samples them. The simulation keeps running in rain, so the
+		// ripples are already there when the water comes into view.
+		if (RImplementation.o.ssfx_rain_ripples &&
+			(water_visible || g_pGamePersistent->Environment().CurrentEnv->rain_density > 0.f))
 		{
 			PIX_EVENT(phase_ssfx_rain_ripples);
 			phase_ssfx_rain_ripples();
