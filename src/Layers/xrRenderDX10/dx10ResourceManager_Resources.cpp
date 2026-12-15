@@ -626,6 +626,20 @@ CTexture* CResourceManager::_CreateTexture(LPCSTR _Name)
 	xr_strcpy(Name, _Name); //. andy if (strext(Name)) *strext(Name)=0;
 	xrCriticalSectionGuard guard(creationGuard);
 	fix_texture_name(Name);
+	// SSS24 scripts name the output-size images of its own upscaler. Map them to the names
+	// that pre-SSS24 scripts used, so the existing binding swaps apply:
+	// - scene_final: the scope lens frame copy ($user$generic_temp). Late composition
+	//   swaps it for the output-size snapshot; phase_pp swaps it for its input image.
+	// - upscaled_pos/upscaled_heat: late composition swaps these for output-size copies.
+	// - scene_aa: the anti-aliased scene that distort.s read before ($user$generic0).
+	if (0 == xr_strcmp(Name, "$user$scene_final"))
+		xr_strcpy(Name, "$user$generic_temp");
+	else if (0 == xr_strcmp(Name, "$user$upscaled_pos"))
+		xr_strcpy(Name, "$user$generic2");
+	else if (0 == xr_strcmp(Name, "$user$upscaled_heat"))
+		xr_strcpy(Name, "$user$heat");
+	else if (0 == xr_strcmp(Name, "$user$scene_aa"))
+		xr_strcpy(Name, "$user$generic0");
 	// ***** first pass - search already loaded texture
 	LPSTR N = LPSTR(Name);
 	map_TextureIt I = m_textures.find(N);

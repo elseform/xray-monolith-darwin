@@ -627,7 +627,12 @@ void CRenderTarget::phase_ssfx_water_waves()
 
 	set_viewport_size(HW.pContext, 512, 512);
 
-	u_setrt(rt_ssfx_water_waves, 0, 0, NULL);
+	// SSS24 writes wave heights first and builds normals from them in a second pass.
+	// Older packs write the final texture directly.
+	const bool build = RImplementation.o.ssfx_water_waves_build && rt_ssfx_water_waves_tmp;
+	const ref_rt& waves = build ? rt_ssfx_water_waves_tmp : rt_ssfx_water_waves;
+	u_setrt(waves, 0, 0, NULL);
+	discard_rt(waves);
 	RCache.set_CullMode(CULL_NONE);
 	RCache.set_Stencil(FALSE);
 
@@ -646,8 +651,96 @@ void CRenderTarget::phase_ssfx_water_waves()
 	RCache.set_Geometry(g_combine);
 	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
 
+	if (build)
+	{
+		u_setrt(rt_ssfx_water_waves, 0, 0, NULL);
+		discard_rt(rt_ssfx_water_waves);
+		set_viewport_size(HW.pContext, 512, 512);
+		RCache.set_Element(s_ssfx_water_blur->E[3]);
+		RCache.set_c(str_wind_setup, g_pGamePersistent->Environment().wind_anim.w, g_pGamePersistent->Environment().CurrentEnv->wind_velocity, 0, 0);
+		RCache.set_Geometry(g_combine);
+		RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+	}
+
 	set_viewport_size(HW.pContext, w, h);
 };
+
+void CRenderTarget::phase_ssfx_rain_ripples()
+{
+	if (!RImplementation.o.ssfx_rain_ripples || !s_ssfx_rain_ripples || !rt_ssfx_rain_ripples)
+		return;
+
+	u32 Offset = 0;
+	const u32 C = color_rgba(0, 0, 0, 255);
+	const float w = float(get_scene_width());
+	const float h = float(get_scene_height());
+
+	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv->set(0, h, EPS_S, 1.f, C, 0.f, 1.f); pv++;
+	pv->set(0, 0, EPS_S, 1.f, C, 0.f, 0.f); pv++;
+	pv->set(w, h, EPS_S, 1.f, C, 1.f, 1.f); pv++;
+	pv->set(w, 0, EPS_S, 1.f, C, 1.f, 0.f); pv++;
+	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+	RCache.set_Geometry(g_combine);
+	RCache.set_CullMode(CULL_NONE);
+	RCache.set_Stencil(FALSE);
+
+	// Step the simulation from the current state into the other target.
+	const u32 read = ssfx_rain_ripples_current;
+	const u32 write = read ^ 1u;
+	u_setrt(rt_ssfx_rain_ripples_sim[write], 0, 0, NULL);
+	discard_rt(rt_ssfx_rain_ripples_sim[write]);
+	set_viewport_size(HW.pContext, 512, 512);
+	RCache.set_Element(s_ssfx_rain_ripples->E[read]);
+	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+	ssfx_rain_ripples_current = write;
+
+	// Build normals from the new state. E[2] reads sim1, E[3] reads sim0.
+	u_setrt(rt_ssfx_rain_ripples, 0, 0, NULL);
+	discard_rt(rt_ssfx_rain_ripples);
+	set_viewport_size(HW.pContext, 512, 512);
+	RCache.set_Element(s_ssfx_rain_ripples->E[write == 1 ? 2 : 3]);
+	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+
+	set_viewport_size(HW.pContext, w, h);
+}
+
+void CRenderTarget::phase_ssfx_pos_special()
+{
+	if (!s_ssfx_pos_special || !rt_ssfx_pos_special)
+		return;
+
+	u32 Offset = 0;
+	const u32 C = color_rgba(0, 0, 0, 255);
+	const float w = float(get_scene_width());
+	const float h = float(get_scene_height());
+
+	u_setrt(rt_ssfx_pos_special, 0, 0, NULL);
+	discard_rt(rt_ssfx_pos_special);
+	RCache.set_CullMode(CULL_NONE);
+	RCache.set_Stencil(FALSE);
+
+	FVF::TL* pv = (FVF::TL*)RCache.Vertex.Lock(4, g_combine->vb_stride, Offset);
+	pv->set(0, h, EPS_S, 1.f, C, 0.f, 1.f); pv++;
+	pv->set(0, 0, EPS_S, 1.f, C, 0.f, 0.f); pv++;
+	pv->set(w, h, EPS_S, 1.f, C, 1.f, 1.f); pv++;
+	pv->set(w, 0, EPS_S, 1.f, C, 1.f, 0.f); pv++;
+	RCache.Vertex.Unlock(4, g_combine->vb_stride);
+
+	// The script reads a depth without the HUD from $user$accum. This renderer does not
+	// keep one, so the pass reads the G-buffer depth. World rays then pass through
+	// HUD pixels, because the ray thickness test rejects the large depth gap.
+#if defined(__APPLE__)
+	const CBackend::TextureBinding bindings[] = {
+		{rt_Accumulator->pTexture._get(), rt_Position->pTexture._get()}
+	};
+	RCache.set_Element(s_ssfx_pos_special->E[0], 0, bindings);
+#else
+	RCache.set_Element(s_ssfx_pos_special->E[0]);
+#endif
+	RCache.set_Geometry(g_combine);
+	RCache.Render(D3DPT_TRIANGLELIST, Offset, 0, 4, 0, 2);
+}
 
 void CRenderTarget::phase_ssfx_sss()
 {

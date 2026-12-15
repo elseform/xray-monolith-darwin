@@ -12,6 +12,7 @@ class IGame_Level;
 #include "../xrRender/temporal_history.h"
 #endif
 class light;
+namespace sun { struct cascade; }
 
 //#define DU_SPHERE_NUMVERTEX 92
 //#define DU_SPHERE_NUMFACES	180
@@ -113,6 +114,7 @@ public:
 	IBlender* b_ssfx_taa;
 	IBlender* b_ssfx_rain;
 	IBlender* b_ssfx_water_blur;
+	IBlender* b_ssfx_rain_ripples;
 	IBlender* b_ssfx_bloom_downsample;
 	IBlender* b_ssfx_bloom_upsample;
 	IBlender* b_ssfx_bloom;
@@ -351,6 +353,33 @@ public:
 	// smap
 	ref_rt rt_smap_surf; // 32bit,		color
 	ref_rt rt_smap_depth; // 24(32) bit,	depth
+
+	// SSS24 per-cascade sun shadow maps. Used only while ssfx_cascades_resolution or
+	// ssfx_cascades_delay is set; otherwise every cascade shares rt_smap_depth.
+	struct SsfxCascadeMap
+	{
+		ref_rt rt;
+		u32 size = 0;
+		bool valid = false; // holds a main-view render that may be reused
+		u32 frame = 0;
+		float extent = 0.f;
+		Fmatrix xform;
+		Fvector camera;
+		Fvector view_dir;
+		Fvector view_top;
+		float fov = 0.f;
+		bool reset_chain = false;
+		Fvector light_dir;
+	};
+	SsfxCascadeMap ssfx_cascade_maps[3];
+	u32 ssfx_cascade_delayed_frame = 0; // last frame that rendered a map with a delay
+	ref_rt smap_direct_target; // when set, phase_smap_direct renders the sun here
+
+	bool ssfx_cascades_enabled() const;
+	u32 ssfx_cascade_prepare(u32 index); // creates or resizes the map; returns its size
+	float ssfx_cascade_cull_margin(u32 index, float extent) const; // meters, 0 without a delay
+	bool ssfx_cascade_reuse(u32 index, const sun::cascade& cascade, const Fvector& light_dir) const;
+	void ssfx_cascade_store(u32 index, const sun::cascade& cascade, const Fvector& light_dir);
 	ref_rt rt_smap_depth_minmax; //	is used for min/max sm
 	//	TODO: DX10: CHeck if we need old-style SMAP
 	//	IDirect3DSurface9*			rt_smap_ZB;		//
@@ -365,7 +394,14 @@ public:
 	//ref_rt rt_ssfx_hud; // DEPRECATED
 	ref_rt rt_ssfx_ssr;
 	ref_rt rt_ssfx_water;
+	bool ssfx_water_history = false; // rt_ssfx_water holds the last main-view frame
 	ref_rt rt_ssfx_water_waves;
+	ref_rt rt_ssfx_water_waves_tmp;
+	ref_rt rt_ssfx_rain_ripples;
+	ref_rt rt_ssfx_rain_ripples_sim[2];
+	u32 ssfx_rain_ripples_current = 0; // Index of the simulation target that holds the latest state
+	ref_rt rt_ssfx_pos_special;
+	ref_rt rt_ssfx_white;
 	ref_rt rt_ssfx_ao;
 	ref_rt rt_ssfx_il;
 #if defined(__APPLE__) && !defined(_EDITOR) && RENDER == R_R4
@@ -406,6 +442,8 @@ public:
 
 	ref_shader s_ssfx_water;
 	ref_shader s_ssfx_water_blur;
+	ref_shader s_ssfx_rain_ripples;
+	ref_shader s_ssfx_pos_special;
 	ref_shader s_ssfx_water_ssr;
 	ref_shader s_ssfx_ao;
 	//ref_shader s_ssfx_hud[5]; // SSS23: DEPRECATED
@@ -673,6 +711,8 @@ public:
 	void phase_ssfx_volumetric_blur(); // Volumetric Blur
 	void phase_ssfx_water_blur(); // Water Blur
 	void phase_ssfx_water_waves(); // Water Waves
+	void phase_ssfx_rain_ripples(); // SSS24 rain ripples
+	void phase_ssfx_pos_special(); // SSS24 s_pos_special
 	void phase_ssfx_ao(); // AO
 	void phase_ssfx_il(); // IL
 	void set_viewport_size(ID3DDeviceContext* dev, float w, float h);

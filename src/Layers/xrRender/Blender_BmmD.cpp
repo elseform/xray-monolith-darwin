@@ -210,6 +210,19 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
 //////////////////////////////////////////////////////////////////////////
 #include "uber_deffer.h"
 
+// SSS24 mid and low terrain multiply the base by s_color_texture: 2 * base * color,
+// halved when the color is white. SSS24 ships terrain\<name>_color for most levels.
+// Without the texture the shader would read black, so fall back to the white target.
+static void ssfx_bind_terrain_color(CBlender_Compile& C)
+{
+	string_path color, fn;
+	strconcat(sizeof(color), color, C.L_textures[0].c_str(), "_color");
+	if (FS.exist(fn, "$game_textures$", color, ".dds"))
+		C.r_dx10Texture("s_color_texture", color);
+	else
+		C.r_dx10Texture("s_color_texture", "$user$ssfx_white");
+}
+
 void CBlender_BmmD::Compile(CBlender_Compile& C)
 {
 	IBlender::Compile(C);
@@ -336,6 +349,7 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
 			{
 				C.r_dx10Texture("s_lod_texture", "terrain\\default_lod_textures");
 			}
+			ssfx_bind_terrain_color(C);
 		}
 #endif
 
@@ -365,6 +379,7 @@ void CBlender_BmmD::Compile(CBlender_Compile& C)
 		uber_deffer(C, false, "base", "terrain_low", false, oT2_Name[0] ? oT2_Name : 0, true, z_prepass);
 		if (z_prepass) C.RS.SetRS(D3DRS_ZFUNC, D3DCMP_EQUAL);
 
+		ssfx_bind_terrain_color(C);
 		C.r_dx10Sampler("smp_linear");
 
 		C.r_Stencil(TRUE, D3DCMP_ALWAYS, 0xff, 0x7f, D3DSTENCILOP_KEEP, D3DSTENCILOP_REPLACE, D3DSTENCILOP_KEEP);

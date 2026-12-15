@@ -68,6 +68,8 @@ public:
 
 	float fade_distance = 99999;
 	Fvector light_position;
+	// Set while grass renders into a shadow map: grass outside this volume is skipped.
+	const CFrustum* shadow_volume = nullptr;
 
 	void details_clear();
 
@@ -87,6 +89,11 @@ public:
 		float alpha_target;
 #if RENDER==R_R1
 		Fvector c_rgb;
+#endif
+#if defined(USE_DX11)
+		// Instanced details rebuild mRotY in the vertex shader from these angles and the scale.
+		Fvector hpb;
+		float scale_calculated;
 #endif
 	};
 
@@ -240,6 +247,21 @@ public:
 	void hw_Load_Shaders();
 	void hw_Unload();
 	void hw_Render(light* L = nullptr);
+#if defined(USE_DX11)
+	// SSS24 detail shaders read each instance from StructuredBuffer detail_buffer at VS t0 and
+	// draw one mesh copy per object with DrawIndexedInstanced. Older shaders keep the batched path.
+	// A level can use both: each pass picks its path from its own shader.
+	struct InstanceData;
+	ID3D11Buffer* hw_instance_buffer = nullptr; // ring, see hw_Map_instances
+	xr_vector<ID3D11ShaderResourceView*> hw_instance_views;
+	u32 hw_instance_cursor = 0;
+	bool hw_instance_append = false;
+	void hw_Create_instance_buffer();
+	void hw_Destroy_instance_buffer();
+	InstanceData* hw_Map_instances(u32 wanted);
+	ID3D11ShaderResourceView* hw_Instance_view(u32 first);
+	void hw_Render_instances(CDetail& Object, xr_vector<SlotItemVec*>& vis, light* L);
+#endif
 #if defined(USE_DX10) || defined(USE_DX11)
 	void hw_Render_dump(const Fvector4 &consts, const Fvector4 &wave, const Fvector4 &wind, const Fvector4& prev_wave, const Fvector4& prev_wind, u32 var_id, u32 lod_id, light* L = nullptr);
 #else	//	USE_DX10

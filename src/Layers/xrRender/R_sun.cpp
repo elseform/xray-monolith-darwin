@@ -5,6 +5,11 @@
 
 #include "R_sun_support.h"
 
+#if RENDER == R_R4 && defined(USE_DX11)
+// Size of the sun shadow map that the accumulate pass reads (0: rt_smap_depth).
+extern u32 ssfx_smap_res_current;
+#endif
+
 constexpr float tweak_COP_initial_offs = 1200.f;
 
 float OLES_SUN_LIMIT_27_01_07 = 100.f;
@@ -83,6 +88,15 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	PROF_EVENT("Render Cascade", PROF_CAT(Rendering));
 	light* fuckingsun = (light*)Lights.sun_adapted._get();
 	sun::cascade& cascade = m_sun_cascades[cascade_ind];
+
+#if RENDER == R_R4
+	// SSS24 ssfx_cascades_resolution/ssfx_cascades_delay give each cascade its
+	// own map size and render interval.
+	const bool ssfx_cascade_map = cascade_ind < 3 && Target->ssfx_cascades_enabled();
+	const u32 smap_dim = ssfx_cascade_map ? Target->ssfx_cascade_prepare(cascade_ind) : o.smapsize;
+#else
+	const u32 smap_dim = o.smapsize;
+#endif
 
 	CFrustum& cull_frustum = cascade.cull_frustum;
 	xr_vector<Fplane> cull_planes;
@@ -172,7 +186,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 																map_size * 0.5f, 0.1, dist + map_size);
 
 			// build viewport xform
-			float view_dim = float(o.smapsize);
+			float view_dim = float(smap_dim);
 			Fmatrix m_viewport = {
 				view_dim / 2.f, 0.0f, 0.0f, 0.0f,
 				0.0f, -view_dim / 2.f, 0.0f, 0.0f,
@@ -202,6 +216,13 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 			Fvector lightXZshift;
 			light_cuboid.compute_caster_model_fixed(cull_planes, lightXZshift, cascade.size, cascade.reset_chain);
+#if RENDER == R_R4
+			// A map that later frames reuse also needs the casters that a small camera move brings into
+			// view. The last planes are the sides of the map, which cannot hold more than they enclose.
+			if (ssfx_cascade_map)
+				for (u32 p = 0; p + LIGHT_CUBOIDSIDEPOLYS_COUNT < cull_planes.size(); p++)
+					cull_planes[p].d -= Target->ssfx_cascade_cull_margin(cascade_ind, cascade.size);
+#endif
 			Fvector proj_view = Device.vCameraDirection;
 			proj_view.y = 0;
 			proj_view.normalize();
@@ -272,7 +293,7 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
 			cascade.xform = cull_xform;
 
-			s32 limit = o.smapsize - 1;
+			s32 limit = s32(smap_dim) - 1;
 			fuckingsun->X.D.minX = 0;
 			fuckingsun->X.D.maxX = limit;
 			fuckingsun->X.D.minY = 0;
@@ -283,6 +304,28 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 		}
 	}
 
+#if RENDER == R_R4
+	Fvector ssfx_light_dir;
+	ssfx_light_dir.set(fuckingsun->direction).normalize();
+	const bool ssfx_reuse = ssfx_cascade_map && Target->ssfx_cascade_reuse(cascade_ind, cascade, ssfx_light_dir);
+	if (ssfx_reuse)
+	{
+		// Keep the matrix the stored map was rendered with.
+		cascade.xform = Target->ssfx_cascade_maps[cascade_ind].xform;
+		fuckingsun->X.D.combine = cascade.xform;
+	}
+	else if (ssfx_cascade_map)
+	{
+		// The map must not keep old depth when no caster is visible.
+		Target->smap_direct_target = Target->ssfx_cascade_maps[cascade_ind].rt;
+		HW.pContext->ClearDepthStencilView(Target->smap_direct_target->pZRT, D3D_CLEAR_DEPTH, 1.0f, 0L);
+	}
+#else
+	const bool ssfx_reuse = false;
+#endif
+
+	if (!ssfx_reuse)
+	{
 	// Begin SMAP-render
     {
         PROF_EVENT("Render Cascade: SMAP traverse", PROF_CAT(Rendering));
@@ -319,7 +362,9 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                     PIX_EVENT(SE_SUN_SMAP_GRASS);
 #endif
                     Details->fade_distance = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
+                    Details->shadow_volume = &cascade.cull_frustum;
                     Details->Render();
+                    Details->shadow_volume = nullptr;
                 }
 
                 fuckingsun->X.D.transluent = FALSE;
@@ -335,9 +380,25 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 
         // End SMAP-render
     }	
+	}
+
+#if RENDER == R_R4
+	if (ssfx_cascade_map && !ssfx_reuse)
+	{
+		Target->smap_direct_target = ref_rt();
+		Target->ssfx_cascade_store(cascade_ind, cascade, ssfx_light_dir);
+	}
+#endif
 
 	// Accumulate
 	PROF_EVENT("Render Cascade: Accumulate", PROF_CAT(Rendering));
+#if RENDER == R_R4 && defined(USE_DX11)
+	// Shaders bind rt_smap_depth by name. Point them at this cascade's map.
+	CTexture* ssfx_map_texture = ssfx_cascade_map ? Target->ssfx_cascade_maps[cascade_ind].rt->pTexture._get() : nullptr;
+	CBackend::ScopedTextureOverride ssfx_smap_override(
+	    ssfx_map_texture ? Target->rt_smap_depth->pTexture._get() : nullptr, ssfx_map_texture);
+	ssfx_smap_res_current = smap_dim;
+#endif
 	Target->phase_accumulator();
 
 #if defined(USE_DX11)
@@ -363,6 +424,10 @@ void CRender::render_sun_cascade(u32 cascade_ind)
 	else
 		Target->accum_direct_cascade(SE_SUN_FAR, cascade.xform,
 		                             m_sun_cascades[cascade_ind - 1].xform, cascade.bias);
+
+#if RENDER == R_R4 && defined(USE_DX11)
+	ssfx_smap_res_current = 0;
+#endif
 
 	// Restore XForms
 	RCache.set_xform_world(Fidentity);

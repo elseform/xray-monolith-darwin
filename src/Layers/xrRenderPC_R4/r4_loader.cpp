@@ -53,6 +53,14 @@ void CRender::level_Load(IReader* fs)
 		chunk->close();
 	}
 
+	// SSS24's ssfx_water.s binds the water\<level>_flowmap texture through getLevel(). The render
+	// target first builds the shader at device creation, with no level loaded.
+	if (o.ssfx_water && Target)
+	{
+		Target->s_ssfx_water.destroy();
+		Target->s_ssfx_water.create("ssfx_water");
+	}
+
 	// Components
 	Wallmarks = xr_new<CWallmarksEngine>();
 	Details = xr_new<CDetailManager>();

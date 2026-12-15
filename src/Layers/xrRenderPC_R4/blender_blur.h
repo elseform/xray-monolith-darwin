@@ -106,6 +106,21 @@ public:
 	virtual ~CBlender_ssfx_water_blur();
 };
 
+// SSS24 rain ripples. E[0]/E[1] step the simulation from one target into the other,
+// E[2]/E[3] turn the newest state into the normals that ssfx_water samples.
+class CBlender_ssfx_rain_ripples : public IBlender
+{
+public:
+	virtual LPCSTR getComment() { return "ssfx_rain_ripples"; }
+	virtual BOOL canBeDetailed() { return FALSE; }
+	virtual BOOL canBeLMAPped() { return FALSE; }
+
+	virtual void Compile(CBlender_Compile& C);
+
+	CBlender_ssfx_rain_ripples();
+	virtual ~CBlender_ssfx_rain_ripples();
+};
+
 class CBlender_ssfx_motion_blur : public IBlender
 {
 public:

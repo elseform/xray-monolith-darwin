@@ -294,6 +294,9 @@ RDEVICE.Statistic->TEST0.End		();
 				Item.mRotY.mulB_43(CurrMatrix);
 			}
 
+#if defined(USE_DX11)
+			Item.mRotY.getHPB(Item.hpb);
+#endif
 			Item.mRotY.translate_over(Item_P);
 			mScale.scale(Item.scale, Item.scale, Item.scale);
 			mXform.mul_43(Item.mRotY, mScale);

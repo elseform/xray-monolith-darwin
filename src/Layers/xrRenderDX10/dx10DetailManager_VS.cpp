@@ -36,6 +36,40 @@ short QC(float v);
 //	return short(t&0xffff);
 //}
 
+#if defined(USE_DX11)
+// One element of detail_buffer in the SSS24 detail vertex shaders. Keep it in step with
+// struct InstanceData in deffer_detail_s_flat.vs and deffer_detail_w_flat.vs.
+struct CDetailManager::InstanceData
+{
+	Fvector hpb;
+	float scale;
+	Fvector pos;
+	float hemi; // the sign carries the sun term: the shader uses sign(hemi) * 0.25 + 0.25
+	Fvector4 exdata; // terrain normal, grass alpha
+};
+static_assert(sizeof(CDetailManager::InstanceData) == 48, "detail_buffer element is 48 bytes");
+
+static constexpr u32 instance_capacity = 65536; // 3 MB
+static constexpr u32 instance_view_step = 128; // each draw starts on a multiple of this
+static_assert(instance_capacity % instance_view_step == 0, "views cover the whole buffer");
+
+static bool reads_instance_buffer(const SPass& pass)
+{
+	const R_constant_table* T = pass.constants._get();
+	return T && (T->vs_structured_slots & 1u);
+}
+#endif
+
+// False when the item is outside the shadow volume. The extra half meter covers wind and benders.
+static bool casts_into(const CFrustum* volume, const CDetail& object, const CDetailManager::SlotItem& item)
+{
+	if (!volume)
+		return true;
+	Fvector position = item.mRotY.c;
+	return volume->testSphere_dirty(position,
+		(object.bv_sphere.P.magnitude() + object.bv_sphere.R) * item.scale + 0.5f);
+}
+
 float GoToValue(float& current, float go_to)
 {
 	float diff = abs(current - go_to);
@@ -65,7 +99,170 @@ void CDetailManager::hw_Load_Shaders()
 	hwc_s_consts = T1.get("consts");
 	hwc_s_xform = T1.get("xform");
 	hwc_s_array = T1.get("array");
+
+#if defined(USE_DX11)
+	u32 instanced = 0, batched = 0;
+	for (CDetail* object : objects)
+	{
+		Shader* S = object->shader._get();
+		if (!S)
+			continue;
+		for (u32 lod_id = 0; lod_id < 2; ++lod_id)
+			if (ShaderElement* E = S->E[lod_id]._get())
+				for (const auto& pass : E->passes)
+					++(reads_instance_buffer(*pass) ? instanced : batched);
+	}
+	if (!instanced)
+		return;
+	Msg("* [DETAILS] %u passes instanced, %u batched", instanced, batched);
+	hw_Create_instance_buffer();
+#endif
 }
+
+#if defined(USE_DX11)
+void CDetailManager::hw_Create_instance_buffer()
+{
+	D3D11_BUFFER_DESC desc = {};
+	desc.ByteWidth = instance_capacity * sizeof(InstanceData);
+	desc.Usage = D3D11_USAGE_DYNAMIC;
+	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+	desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+	desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
+	desc.StructureByteStride = sizeof(InstanceData);
+	if (FAILED(HW.pDevice->CreateBuffer(&desc, nullptr, &hw_instance_buffer)))
+	{
+		Msg("! [DETAILS] cannot create the instance buffer, instanced details are not drawn");
+		hw_instance_buffer = nullptr;
+		return;
+	}
+	D3D11_FEATURE_DATA_D3D11_OPTIONS options = {};
+	hw_instance_append = SUCCEEDED(HW.pDevice->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS, &options, sizeof(options))) &&
+		options.MapNoOverwriteOnDynamicBufferSRV;
+	hw_instance_views.assign(instance_capacity / instance_view_step, nullptr);
+	hw_instance_cursor = instance_capacity; // the first map discards
+}
+
+void CDetailManager::hw_Destroy_instance_buffer()
+{
+	for (ID3D11ShaderResourceView*& view : hw_instance_views)
+		_RELEASE(view);
+	hw_instance_views.clear();
+	_RELEASE(hw_instance_buffer);
+}
+
+// Returns room for 'wanted' instances at hw_instance_cursor. Draws append to the buffer, and only a
+// full buffer is discarded, so a draw with a few blades does not take a whole new allocation.
+CDetailManager::InstanceData* CDetailManager::hw_Map_instances(u32 wanted)
+{
+	const bool append = hw_instance_append && hw_instance_cursor + wanted <= instance_capacity;
+	if (!append)
+		hw_instance_cursor = 0;
+	D3D11_MAPPED_SUBRESOURCE mapped;
+	if (FAILED(HW.pContext->Map(hw_instance_buffer, 0, append ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+		return nullptr;
+	return static_cast<InstanceData*>(mapped.pData) + hw_instance_cursor;
+}
+
+// SV_InstanceID does not include StartInstanceLocation, so each draw reads through a view that
+// starts at its first instance. Views are created on first use and kept.
+ID3D11ShaderResourceView* CDetailManager::hw_Instance_view(u32 first)
+{
+	ID3D11ShaderResourceView*& cached = hw_instance_views[first / instance_view_step];
+	if (!cached)
+	{
+		D3D11_SHADER_RESOURCE_VIEW_DESC desc = {};
+		desc.Format = DXGI_FORMAT_UNKNOWN;
+		desc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+		desc.Buffer.FirstElement = first;
+		desc.Buffer.NumElements = instance_capacity - first;
+		if (FAILED(HW.pDevice->CreateShaderResourceView(hw_instance_buffer, &desc, &cached)))
+			cached = nullptr;
+	}
+	return cached;
+}
+
+void CDetailManager::hw_Render_instances(CDetail& Object, xr_vector<SlotItemVec*>& vis, light* L)
+{
+	if (!hw_instance_buffer || !Object.hw_Geom._get())
+		return;
+	if (!RImplementation.GMBase.is_sector_visible(RImplementation.pOutdoorSector))
+		return;
+	const bool smap = RImplementation.phase == CRender::PHASE_SMAP && L;
+	if (smap && !L->GMLight.is_sector_visible(RImplementation.pOutdoorSector))
+		return;
+
+	u32 remaining = 0;
+	for (const SlotItemVec* items : vis)
+		remaining += u32(items->size());
+
+	RCache.set_Geometry(Object.hw_Geom);
+
+	InstanceData* out = nullptr;
+	u32 count = 0, limit = 0;
+	const auto flush = [&]
+	{
+		if (out)
+		{
+			HW.pContext->Unmap(hw_instance_buffer, 0);
+			out = nullptr;
+		}
+		if (!count)
+			return;
+		if (ID3D11ShaderResourceView* view = hw_Instance_view(hw_instance_cursor))
+		{
+			// set_Element applied the pass textures, so bind the buffer after it.
+			RCache.set_VSBuffer(0, view);
+			Device.Statistic->RenderDUMP_DT_Count += count;
+			RCache.RenderInstanced(D3DPT_TRIANGLELIST, Object.number_vertices, Object.number_indices / 3, count);
+			RCache.stat.r.s_details.add(count * Object.number_vertices);
+		}
+		hw_instance_cursor += (count + instance_view_step - 1) / instance_view_step * instance_view_step;
+		count = 0;
+	};
+
+	for (SlotItemVec* items : vis)
+	{
+		for (SlotItem* item : *items)
+		{
+			SlotItem& Instance = *item;
+			const u32 left = remaining--;
+			if (smap && L->position.distance_to_sqr(Instance.position) >= _sqr(L->range))
+				continue;
+			if (!casts_into(shadow_volume, Object, Instance))
+				continue;
+
+			// Same alpha step and fade as the batched path. A faded item skips only itself;
+			// the batched path stops the rest of its slot list there.
+			Instance.alpha += GoToValue(Instance.alpha, Instance.alpha_target);
+			float fade = 1.f;
+			if (fade_distance <= -1)
+				fade *= 1.0f - Instance.position.distance_to_xz_sqr(light_position) * 0.005f;
+			else if (Instance.distance > fade_distance)
+				fade *= 1.0f - abs(Instance.distance - fade_distance) * 0.005f;
+			if (fade <= 0 || Instance.alpha <= 0)
+				continue;
+
+			if (!out)
+			{
+				limit = _min(left, instance_capacity);
+				out = hw_Map_instances(limit);
+				if (!out)
+					return;
+			}
+			InstanceData& data = out[count++];
+			data.hpb = Instance.hpb;
+			data.scale = Instance.scale_calculated * fade;
+			data.pos = Instance.mRotY.c;
+			data.hemi = (Instance.c_hemi + EPS) * (Instance.c_sun > 0.07f ? 1.f : -1.f);
+			data.exdata.set(Instance.normal.x, Instance.normal.y, Instance.normal.z, Instance.alpha);
+			if (count == limit)
+				flush();
+		}
+	}
+	flush();
+	RCache.set_VSBuffer(0, nullptr);
+}
+#endif
 
 void CDetailManager::hw_Render(light* L)
 {
@@ -255,6 +452,15 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 					}
 				}
 
+#if defined(USE_DX11)
+				if (reads_instance_buffer(*Object.shader->E[lod_id]->passes[iPass]))
+				{
+					hw_Render_instances(Object, vis, L);
+					continue;
+				}
+				RCache.set_Geometry(hw_Geom); // an instanced object may have set its own
+#endif
+
 				Fvector4* c_ExData = 0;
 				{
 					void* pExtraData;
@@ -278,6 +484,8 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 					c_storage = (Fvector4*)pVData;
 				}
 				VERIFY(c_storage);
+				if (!c_storage)
+					continue; // the shader has no 'array' constant, so this path cannot feed it
 
 				u32 dwBatch = 0;
 
@@ -303,6 +511,8 @@ void CDetailManager::hw_Render_dump(const Fvector4& consts, const Fvector4& wave
 							if (L->position.distance_to_sqr(Instance.position) >= _sqr(L->range))
 								continue;
 						}
+						if (!casts_into(shadow_volume, Object, Instance))
+							continue;
 
 						u32 base = dwBatch * 4;
 

@@ -537,6 +537,10 @@ void CRender::create()
 	o.ssfx_motionblur = FS.exist(fn, "$game_shaders$", "r3\\ssfx_motion_blur", ".ps") ? 1 : 0;
 	o.ssfx_motionvectors = FS.exist(fn, "$game_shaders$", "r3\\screenspace_mvectors", ".h") ? 1 : 0;
 	o.ssfx_glass = FS.exist(fn, "$game_shaders$", "r3\\ssfx_glass", ".ps") ? 1 : 0; 
+	o.ssfx_water_waves_build = FS.exist(fn, "$game_shaders$", "r3\\ssfx_water_waves_build", ".ps") ? 1 : 0;
+	o.ssfx_rain_ripples = FS.exist(fn, "$game_shaders$", "r3\\ssfx_rain_ripples", ".ps") &&
+		FS.exist(fn, "$game_shaders$", "r3\\ssfx_rain_ripples_build", ".ps") ? 1 : 0;
+	o.ssfx_pos_special = FS.exist(fn, "$game_shaders$", "r3\\ssfx_special_pos", ".s") ? 1 : 0;
 
 	Msg("- Supports SSS UPDATE 23");
 	Msg("- SSS CORE INSTALLED %i", o.ssfx_core);
@@ -557,6 +561,7 @@ void CRender::create()
 	Msg("- SSS GLASS SHADER INSTALLED %i", o.ssfx_glass);
 	Msg("- SSS MOTION BLUR SHADER INSTALLED %i", o.ssfx_motionblur);
 	Msg("- SSS TAA SHADER INSTALLED %i", o.ssfx_taa);
+	Msg("- SSS24 WATER WAVES BUILD %i, RAIN RIPPLES %i, SPECIAL POSITION %i", o.ssfx_water_waves_build, o.ssfx_rain_ripples, o.ssfx_pos_special);
 
 	// constants
 	CResourceManager* RM = dxRenderDeviceRender::Instance().Resources;
@@ -1981,6 +1986,13 @@ HRESULT CRender::shader_compile(
 	// Keep vendor-specific DXBC separate in both runtime and offline caches.
 	sh_name[len++] = HW.Caps.id_vendor == 0x1002 ? '1' : HW.Caps.id_vendor == 0x10de ? '2' : '0';
 #endif
+
+	// SSS24 detail shaders choose the instanced vertex layout under USE_DX11. The key character
+	// keeps DXBC built before this define out of use. xr_shader_defines.cpp does the same.
+	defines[def_it].Name = "USE_DX11";
+	defines[def_it].Definition = "1";
+	def_it++;
+	sh_name[len++] = '1';
 	sh_name[len] = 0;
 
 	// finish

@@ -1209,6 +1209,92 @@ static class ssfx_jitter : public R_constant_setup
 	}
 }    ssfx_jitter;
 
+// SSS24: previous view space -> current view space, refreshed once per main frame.
+Fmatrix ssfx_m_prev_to_curr = Fidentity;
+Fvector4 ps_ssfx_flowmap_setup = { 0.f, 0.f, 0.f, 0.f };
+
+static class ssfx_prev_to_curr : public R_constant_setup
+{
+	virtual void setup(R_constant* C)
+	{
+		RCache.set_c(C, ssfx_m_prev_to_curr);
+	}
+}    ssfx_prev_to_curr;
+
+// SSS24 flowmap scale (xy) and offset (zw). ssfx_underground_check.script sets it per level.
+static class ssfx_flowmap_setup : public R_constant_setup
+{
+	virtual void setup(R_constant* C)
+	{
+		RCache.set_c(C, ps_ssfx_flowmap_setup);
+	}
+}    ssfx_flowmap_setup;
+
+// SSS24: x = upscaler (0 none, 1 FSR, 2 DLSS), y = quality, z = SSS TAA, w unused.
+// Shaders switch to per-frame noise when x + z > 0. MetalFX Temporal reports as 2.
+static class ssfx_upscaling_setup : public R_constant_setup
+{
+	virtual void setup(R_constant* C)
+	{
+		float upscaler = 0.f, quality = 0.f, taa = 0.f;
+#if defined(USE_DX11) && !defined(_EDITOR)
+#ifdef __APPLE__
+		const bool temporal = ps_drwn_upscale_mode == 1 && !RImplementation.o.dx10_msaa;
+		if (temporal)
+		{
+			upscaler = 2.f;
+			quality = float(ps_drwn_temporal_preset);
+		}
+#else
+		const bool temporal = false;
+#endif
+		if (!temporal && RImplementation.o.ssfx_taa && ps_ssfx_taa.x > 0)
+			taa = ps_ssfx_taa.x;
+#endif
+		RCache.set_c(C, upscaler, quality, taa, 0.f);
+	}
+}    ssfx_upscaling_setup;
+
+#if defined(USE_DX11) && !defined(_EDITOR)
+// Set by R_sun.cpp while a SSS24 per-cascade sun map is bound (0: none).
+u32 ssfx_smap_res_current = 0;
+#endif
+
+static class ssfx_ice_setup : public R_constant_setup
+{
+	virtual void setup(R_constant* C) { RCache.set_c(C, ps_ssfx_ice); }
+}    ssfx_ice_setup;
+
+static class ssfx_ice_color_close_setup : public R_constant_setup
+{
+	virtual void setup(R_constant* C)
+	{
+		RCache.set_c(C, ps_ssfx_ice_color_close.x, ps_ssfx_ice_color_close.y, ps_ssfx_ice_color_close.z, 0.f);
+	}
+}    ssfx_ice_color_close_setup;
+
+static class ssfx_ice_color_far_setup : public R_constant_setup
+{
+	virtual void setup(R_constant* C)
+	{
+		RCache.set_c(C, ps_ssfx_ice_color_far.x, ps_ssfx_ice_color_far.y, ps_ssfx_ice_color_far.z, 0.f);
+	}
+}    ssfx_ice_color_far_setup;
+
+// m_SMAP_res: size of the bound shadow map, (res, 1/res, 0, 0).
+static class cl_smap_res : public R_constant_setup
+{
+	virtual void setup(R_constant* C)
+	{
+#if defined(USE_DX11) && !defined(_EDITOR)
+		const u32 res = ssfx_smap_res_current ? ssfx_smap_res_current : RImplementation.o.smapsize;
+		RCache.set_c(C, float(res), 1.f / float(res), 0.f, 0.f);
+#else
+		RCache.set_c(C, 0.f, 0.f, 0.f, 0.f);
+#endif
+	}
+}    binder_smap_res;
+
 static class ssfx_fTimeDelta : public R_constant_setup
 {
 	virtual void setup(R_constant* C)
@@ -1589,6 +1675,13 @@ void CBlender_Compile::SetMapping()
 	r_Constant("ssfx_water", &ssfx_water);
 	r_Constant("ssfx_water_setup1", &ssfx_water_setup1);
 	r_Constant("ssfx_water_setup2", &ssfx_water_setup2);
+	r_Constant("ssfx_flowmap_setup", &ssfx_flowmap_setup);
+	r_Constant("m_prev_to_curr", &ssfx_prev_to_curr);
+	r_Constant("ssfx_upscaling_setup", &ssfx_upscaling_setup);
+	r_Constant("m_SMAP_res", &binder_smap_res);
+	r_Constant("ssfx_ice", &ssfx_ice_setup);
+	r_Constant("ssfx_ice_color_close", &ssfx_ice_color_close_setup);
+	r_Constant("ssfx_ice_color_far", &ssfx_ice_color_far_setup);
 
 	r_Constant("ssfx_volumetric", &ssfx_volumetric);
 	r_Constant("ssfx_ssr_2", &ssfx_ssr_2);

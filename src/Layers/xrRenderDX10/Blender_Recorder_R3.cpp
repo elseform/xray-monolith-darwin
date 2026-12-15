@@ -325,6 +325,22 @@ void CBlender_Compile::r_End()
 		}
 	}
 #endif
+#if RENDER == R_R4
+	// SSS24 light, AO and SSS shaders declare s_pos_special, but no blender or script binds
+	// it; its engine supplied it. Bind the target that phase_ssfx_pos_special fills.
+	if (R_constant* pos_special = ctable.get("s_pos_special"))
+	{
+		if (pos_special->type == RC_dx10texture)
+		{
+			const u32 stage = pos_special->samp.index;
+			bool bound = false;
+			for (const auto& texture : passTextures)
+				bound |= texture.first == stage;
+			if (!bound)
+				passTextures.push_back(mk_pair(stage, ref_texture(DEV->_CreateTexture("$user$ssfx_pos_special"))));
+		}
+	}
+#endif
 	dest.T = DEV->_CreateTextureList(passTextures);
 	dest.C = 0;
 	ref_matrix_list temp(0);

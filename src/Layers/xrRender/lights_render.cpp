@@ -184,7 +184,9 @@ void CRender::render_lights(light_Package& LP)
 						{
 							Details->fade_distance = -1; // Use light position to calc "fade"
 							Details->light_position.set(L->position);
+							Details->shadow_volume = &L->X.S.frustum;
 							Details->hw_Render(L);
+							Details->shadow_volume = nullptr;
 						}
 					
 						L->X.S.transluent = FALSE;

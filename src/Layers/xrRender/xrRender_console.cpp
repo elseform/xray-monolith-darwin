@@ -484,7 +484,7 @@ int ps_ssfx_ao_quality = 4; // AO Samples
 Fvector4 ps_ssfx_ao = { 1.0f, 5.0f, 1.0f, 2.5f }; // Res, AO int, Blur, Radius
 Fvector4 ps_ssfx_ao_setup1 = { 150.0, 1.0, 1.0, 0.0 }; // Distance, HUD, Flora, Max OCC
 
-Fvector4 ps_ssfx_water = { 1.0f, 0.8f, 1.0f, 0.0f }; // Res, Blur, Blur Perlin, -
+Fvector4 ps_ssfx_water = { 1.0f, 0.8f, 1.0f, 1.0f }; // Res, Blur, Blur Perlin, Scale (SSS24)
 Fvector3 ps_ssfx_water_quality = { 1.0, 2.0, 0.0 }; // SSR Quality, Parallax Quality, -
 Fvector4 ps_ssfx_water_setup1 = { 0.6f, 3.0f, 0.3f, 0.05f }; // Distortion, Turbidity, Softborder, Parallax Height
 Fvector4 ps_ssfx_water_setup2 = { 0.8f, 6.0f, 0.3f, 0.5f }; // Reflection, Specular, Caustics, Ripples
@@ -529,6 +529,17 @@ Fvector4 ps_ssfx_rain_3 = { 0.5f, 1.0f, 0.0f, 0.0f }; // Alpha, Refraction ( Spl
 Fvector4 ps_ssfx_rain_drops_setup = { 2500, 15, 0.0f, 0.0f };
 
 Fvector3 ps_ssfx_shadow_cascades = { 20, 40, 160 };
+// SSS24: per-cascade sun shadow map size (0 = shared -smap size) and frames to skip
+// between cascade updates. Its MCM sends both on every game start.
+Fvector3 ps_ssfx_cascades_resolution = { 0, 0, 0 };
+Fvector3 ps_ssfx_cascades_delay = { 0, 0, 0 };
+// SSS24 ice. RC6 ships no ice shader; the values reach shaders as constants.
+Fvector4 ps_ssfx_ice = { 0.1f, 0.35f, 0.4f, 2.5f };
+Fvector3 ps_ssfx_ice_color_close = { 0.6f, 0.9f, 1.0f };
+Fvector3 ps_ssfx_ice_color_far = { 1.0f, 1.0f, 1.0f };
+// NVIDIA Reflex is Windows-only. The command keeps the saved value.
+u32 ps_ssfx_reflex = 0;
+xr_token qssfx_reflex_token[] = { { "off", 0 }, { "on", 1 }, { "boost", 2 }, { nullptr, 0 } };
 Fvector4 ps_ssfx_grass_shadows = { .0f, .35f, 30.0f, .0f };
 
 Fvector4 ps_ssfx_grass_interactive = { .0f, .0f, 2000.0f, 1.0f };
@@ -699,6 +710,130 @@ public:
     }
 };
 
+// SSS24's MCM upscaler page sends ssfx_upscaler* commands meant for DLSS/FSR. Neither exists
+// on macOS, so DLSS or FSR selects MetalFX Temporal with the MCM quality and sharpness.
+// "off" hands control back to F11: it turns MetalFX off only if an SSS24 command turned it on.
+// The page sends upscaler, quality and sharpness one after the other. They are applied together at
+// the next frame boundary, so one page causes at most one device reset.
+namespace ssfx_upscaler_bridge
+{
+	bool requested = false;
+	bool queued = false;
+	int owns_temporal = 0; // saved, because d_upscale_mode is saved too
+	u32 preset = 0;
+	float sharpness = 0.5f;
+
+	void apply()
+	{
+		if (!queued)
+			xr_console_execute("ssfx_upscaler_apply");
+		queued = true;
+	}
+
+	void commit()
+	{
+		queued = false;
+		const u32 mode = requested ? 1 : owns_temporal ? 0 : ps_drwn_upscale_mode;
+		const u32 quality = requested ? preset : ps_drwn_temporal_preset;
+		if (requested)
+			g_xr_scene_scaler.temporal_sharpness = sharpness;
+		if (mode != ps_drwn_upscale_mode)
+			owns_temporal = requested;
+		else if (!requested)
+			owns_temporal = 0;
+		if (mode == ps_drwn_upscale_mode && quality == ps_drwn_temporal_preset)
+			return;
+		ps_drwn_upscale_mode = mode;
+		ps_drwn_temporal_preset = quality;
+		g_temporal_force_output = false;
+		if (HW.pDevice)
+			Console->Execute("vid_restart");
+	}
+}
+
+class CCC_SsfxUpscalerApply : public IConsole_Command
+{
+public:
+	CCC_SsfxUpscalerApply(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = TRUE; }
+	void Execute(LPCSTR) override { ssfx_upscaler_bridge::commit(); }
+	void Save(IWriter*) override {}
+};
+
+class CCC_SsfxUpscaler : public IConsole_Command
+{
+public:
+	CCC_SsfxUpscaler(LPCSTR N) : IConsole_Command(N) {}
+	void Execute(LPCSTR args) override
+	{
+		if (!_stricmp(args, "off") || !_stricmp(args, "disable") || !_stricmp(args, "0"))
+			ssfx_upscaler_bridge::requested = false;
+		else if (!_stricmp(args, "dlss") || !_stricmp(args, "fsr"))
+			ssfx_upscaler_bridge::requested = true;
+		else
+		{
+			InvalidSyntax();
+			return;
+		}
+		ssfx_upscaler_bridge::apply();
+	}
+	void Status(TStatus& S) override { xr_strcpy(S, ssfx_upscaler_bridge::requested ? "metalfx" : "off"); }
+	void Info(TInfo& I) override { xr_strcpy(I, "off, dlss or fsr (both select MetalFX Temporal)"); }
+	void Save(IWriter*) override {} // SSS24 applies its MCM value on every game start
+};
+
+class CCC_SsfxUpscalerResolution : public IConsole_Command
+{
+public:
+	CCC_SsfxUpscalerResolution(LPCSTR N) : IConsole_Command(N) {}
+	void Execute(LPCSTR args) override
+	{
+		static const struct { const char* name; u32 preset; } names[] = {
+			{"dlaa/nativeaa", 0}, {"native", 0}, {"quality", 1}, {"balanced", 2},
+			{"performance", 3}, {"ultra performance", 4}, {"ultra", 4}};
+		for (const auto& entry : names)
+			if (!_stricmp(args, entry.name))
+			{
+				ssfx_upscaler_bridge::preset = entry.preset;
+				if (ssfx_upscaler_bridge::requested)
+					ssfx_upscaler_bridge::apply();
+				return;
+			}
+		InvalidSyntax();
+	}
+	void Status(TStatus& S) override { xr_strcpy(S, drwn_temporal_preset_token[ssfx_upscaler_bridge::preset].name); }
+	void Save(IWriter*) override {}
+};
+
+class CCC_SsfxUpscalerSharp : public IConsole_Command
+{
+public:
+	CCC_SsfxUpscalerSharp(LPCSTR N) : IConsole_Command(N) {}
+	void Execute(LPCSTR args) override
+	{
+		float value;
+		if (!xr_temporal_parse_sharpness(args, value))
+		{
+			InvalidSyntax();
+			return;
+		}
+		ssfx_upscaler_bridge::sharpness = value;
+		if (ssfx_upscaler_bridge::requested)
+			ssfx_upscaler_bridge::apply();
+	}
+	void Status(TStatus& S) override { xr_sprintf(S, "%.1f", ssfx_upscaler_bridge::sharpness); }
+	void Save(IWriter*) override {}
+};
+
+// ssfx_upscaler_automipmap and ssfx_dlss_preset have no MetalFX equivalent: the scene
+// mip bias already follows the render scale. Accept them so MCM does not log errors.
+class CCC_SsfxUpscalerIgnored : public IConsole_Command
+{
+public:
+	CCC_SsfxUpscalerIgnored(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = TRUE; }
+	void Execute(LPCSTR) override {}
+	void Save(IWriter*) override {}
+};
+
 class CCC_DarwinRestartToken : public CCC_Token
 {
 public:
@@ -711,7 +846,12 @@ public:
             return;
         g_temporal_force_output = false;
         if (HW.pDevice)
+        {
+            // The player chose the mode, so "off" on the SSS24 page must leave it alone.
+            if (value == &ps_drwn_upscale_mode)
+                ssfx_upscaler_bridge::owns_temporal = 0;
             Console->Execute("vid_restart");
+        }
     }
 };
 #endif
@@ -1825,6 +1965,13 @@ void xrRender_initconsole()
 		Console->AddCommand(&upscale_mode);
 		Console->AddCommand(&temporal_preset);
 	}
+	CMD1(CCC_SsfxUpscaler, "ssfx_upscaler");
+	CMD1(CCC_SsfxUpscalerApply, "ssfx_upscaler_apply");
+	CMD4(CCC_Integer, "ssfx_upscaler_owns_metalfx", &ssfx_upscaler_bridge::owns_temporal, 0, 1);
+	CMD1(CCC_SsfxUpscalerResolution, "ssfx_upscaler_resolution");
+	CMD1(CCC_SsfxUpscalerSharp, "ssfx_upscaler_sharp");
+	CMD1(CCC_SsfxUpscalerIgnored, "ssfx_upscaler_automipmap");
+	CMD1(CCC_SsfxUpscalerIgnored, "ssfx_dlss_preset");
 #endif
 	CMD4(CCC_Vector4, "ssfx_taa", &ps_ssfx_taa, Fvector4().set(0, 0, 0, 0), Fvector4().set(1, 1, 2, 1));
 	CMD4(CCC_Vector4, "ssfx_motionblur", &ps_ssfx_motionblur, Fvector4().set(1, 0, 0, 0), Fvector4().set(16, 2, 1, 100));
@@ -1855,9 +2002,15 @@ void xrRender_initconsole()
 	CMD4(CCC_Vector4, "ssfx_ao", &ps_ssfx_ao, Fvector4().set(0, 0, 0, 0), Fvector4().set(8, 10, 1, 10));
 	CMD4(CCC_Vector4, "ssfx_ao_setup1", &ps_ssfx_ao_setup1, Fvector4().set(0, 0, 0, 0), Fvector4().set(300, 1, 1, 1));
 
-	CMD4(CCC_Vector4, "ssfx_water", &ps_ssfx_water, Fvector4().set(1, 0, 0, 0), Fvector4().set(8, 1, 1, 0));
+	// SSS24 uses w as the water texture scale (MCM 0.1 to 5) and divides by it.
+	CMD4(CCC_Vector4, "ssfx_water", &ps_ssfx_water, Fvector4().set(1, 0, 0, 0), Fvector4().set(8, 1, 1, 5));
 	CMD4(CCC_Vector3, "ssfx_water_quality", &ps_ssfx_water_quality, Fvector3().set(0, 0, 0), Fvector3().set(4, 3, 0));
-	CMD4(CCC_Vector4, "ssfx_water_setup1", &ps_ssfx_water_setup1, Fvector4().set(0, 0, 0, 0), Fvector4().set(2, 10, 1, 0.1));
+	// SSS24 uses z as the flow speed (MCM 0.1 to 3).
+	CMD4(CCC_Vector4, "ssfx_water_setup1", &ps_ssfx_water_setup1, Fvector4().set(0, 0, 0, 0), Fvector4().set(2, 10, 3, 0.1));
+	{
+		extern Fvector4 ps_ssfx_flowmap_setup;
+		CMD4(CCC_Vector4, "ssfx_flowmap_setup", &ps_ssfx_flowmap_setup, Fvector4().set(-1, -1, -1, -1), Fvector4().set(1, 1, 1, 1));
+	}
 	CMD4(CCC_Vector4, "ssfx_water_setup2", &ps_ssfx_water_setup2, Fvector4().set(0, 0, 0, 0), Fvector4().set(1, 10, 1, 1));
 
 	CMD4(CCC_Integer, "ssfx_ssr_quality", &ps_ssfx_ssr_quality, 0, 5);
@@ -1868,7 +2021,8 @@ void xrRender_initconsole()
 	CMD4(CCC_Vector4, "ssfx_terrain_offset", &ps_ssfx_terrain_offset, Fvector4().set(-1, -1, -1, -1), Fvector4().set(1, 1, 1, 1));
 
 	CMD4(CCC_Vector3, "ssfx_shadows", &ps_ssfx_shadows, Fvector3().set(128, 1536, 0), Fvector3().set(1536, 4096, 0));
-	CMD4(CCC_Vector4, "ssfx_volumetric", &ps_ssfx_volumetric, Fvector4().set(0, 0, 1.0, 1.0), Fvector4().set(1.0, 5.0, 5.0, 16.0));
+	// SSS24 uses w as the volumetric brightness cap (MCM 0 to 1).
+	CMD4(CCC_Vector4, "ssfx_volumetric", &ps_ssfx_volumetric, Fvector4().set(0, 0, 1.0, 0.0), Fvector4().set(1.0, 5.0, 5.0, 16.0));
 
 	CMD4(CCC_Vector3, "ssfx_shadow_bias", &ps_ssfx_shadow_bias, Fvector3().set(0, 0, 0), Fvector3().set(1.0, 1.0, 1.0));
 
@@ -1902,6 +2056,12 @@ void xrRender_initconsole()
 
 	CMD4(CCC_Vector4, "ssfx_grass_shadows", &ps_ssfx_grass_shadows, Fvector4().set(0, 0, 0, 0), Fvector4().set(3, 1, 100, 100));
 	CMD4(CCC_ssfx_cascades, "ssfx_shadow_cascades", &ps_ssfx_shadow_cascades, Fvector3().set(1.0f, 1.0f, 1.0f), Fvector3().set(300, 300, 300));
+	CMD4(CCC_Vector4, "ssfx_ice", &ps_ssfx_ice, Fvector4().set(0, 0, 0, 0), Fvector4().set(10, 10, 10, 10));
+	CMD4(CCC_Vector3, "ssfx_ice_color_close", &ps_ssfx_ice_color_close, Fvector3().set(0, 0, 0), Fvector3().set(1, 1, 1));
+	CMD4(CCC_Vector3, "ssfx_ice_color_far", &ps_ssfx_ice_color_far, Fvector3().set(0, 0, 0), Fvector3().set(1, 1, 1));
+	CMD3(CCC_Token, "ssfx_reflex", &ps_ssfx_reflex, qssfx_reflex_token);
+	CMD4(CCC_Vector3, "ssfx_cascades_resolution", &ps_ssfx_cascades_resolution, Fvector3().set(0, 0, 0), Fvector3().set(4096, 4096, 4096));
+	CMD4(CCC_Vector3, "ssfx_cascades_delay", &ps_ssfx_cascades_delay, Fvector3().set(0, 0, 0), Fvector3().set(5, 5, 5));
 
 	CMD4(CCC_Vector4, "ssfx_grass_interactive", &ps_ssfx_grass_interactive, Fvector4().set(0, 0, 0, 0), Fvector4().set(1, 15, 5000, 1));
 	CMD4(CCC_Vector4, "ssfx_int_grass_params_1", &ps_ssfx_int_grass_params_1, Fvector4().set(0, 0, 0, 0), Fvector4().set(5, 5, 5, 60));

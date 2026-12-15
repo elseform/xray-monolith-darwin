@@ -345,6 +345,9 @@ std::string compute_cache_key(const RenderSettings& s, SkinningMode skin) {
     // Runtime vendor macros change DXBC, even when every saved setting is equal.
     std::strcat(sh_name, s.vendor_id == 0x1002 ? "1" : s.vendor_id == 0x10de ? "2" : "0");
 
+    // USE_DX11, always on. Matches the key character in r4.cpp.
+    std::strcat(sh_name, "1");
+
     return sh_name;
 }
 
@@ -470,6 +473,9 @@ std::vector<ShaderMacro> build_defines(const RenderSettings& s, SkinningMode ski
 
     std::snprintf(buf, sizeof(buf), "%d", s.shader_bus_version);
     add("SHADER_BUS", buf);
+
+    // SSS24 detail shaders choose the instanced vertex layout under USE_DX11 (see r4.cpp).
+    add("USE_DX11", "1");
 
     return defs;
 }

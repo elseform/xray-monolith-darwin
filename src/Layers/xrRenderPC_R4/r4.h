@@ -59,6 +59,9 @@ public:
 		u32 ssfx_taa : 1;
 		u32 ssfx_motionvectors : 1;
 		u32 ssfx_glass : 1;
+		u32 ssfx_water_waves_build : 1; // SSS24: wave heights -> normal build pass
+		u32 ssfx_rain_ripples : 1; // SSS24: simulated rain ripples for water
+		u32 ssfx_pos_special : 1; // SSS24: packed depth + material buffer (s_pos_special)
 
 		u32 bug : 1;
 

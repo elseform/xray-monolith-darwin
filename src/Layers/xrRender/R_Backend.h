@@ -334,6 +334,9 @@ public:
 	CTexture* resolve_texture_override(CTexture* texture) const;
 	// Clear cached shader bindings before reusing or replacing a texture surface.
 	void invalidate_texture_bindings(const CTexture* texture);
+	// Bind a buffer view that no CTexture owns. The slot's cached texture is forgotten, so the
+	// next set_Textures binds its own texture there again.
+	void set_VSBuffer(u32 slot, ID3DShaderResourceView* view);
 #endif
 
 #ifdef _EDITOR
@@ -532,6 +535,8 @@ public:
 
 #ifdef USE_DX11
 	ICF void Compute(UINT ThreadGroupCountX, UINT ThreadGroupCountY, UINT ThreadGroupCountZ);
+	// Draws instanceCount copies of the bound mesh. SV_InstanceID counts from 0 in each call.
+	ICF void RenderInstanced(D3DPRIMITIVETYPE T, u32 countV, u32 PC, u32 instanceCount);
 #endif
 
 	// Device create / destroy / frame signaling

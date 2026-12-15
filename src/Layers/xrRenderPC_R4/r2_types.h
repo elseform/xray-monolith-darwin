@@ -93,6 +93,12 @@
 #define		r2_RT_ssfx_ssr			"$user$ssfx_ssr" // SSR Acc
 #define		r2_RT_ssfx_water		"$user$ssfx_water" // Water Acc
 #define		r2_RT_ssfx_water_waves	"$user$ssfx_water_waves"
+#define		r2_RT_ssfx_water_waves_tmp	"$user$ssfx_water_waves_tmp" // SSS24 wave heights before the normal build
+#define		r2_RT_ssfx_rain_ripples	"$user$ssfx_rain_ripples" // SSS24 ripple normals sampled by water
+#define		r2_RT_ssfx_rain_ripples_sim0	"$user$ssfx_rain_ripples_sim0" // SSS24 ripple simulation, ping
+#define		r2_RT_ssfx_rain_ripples_sim1	"$user$ssfx_rain_ripples_sim1" // SSS24 ripple simulation, pong
+#define		r2_RT_ssfx_pos_special	"$user$ssfx_pos_special" // SSS24 packed normal, depths and material id
+#define		r2_RT_ssfx_white		"$user$ssfx_white" // Opaque white, for terrain without a _color texture
 #define		r2_RT_ssfx_ao			"$user$ssfx_ao" // AO Acc
 #define		r2_RT_ssfx_il			"$user$ssfx_il" // IL Acc
 

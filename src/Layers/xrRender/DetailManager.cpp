@@ -402,6 +402,9 @@ void CDetailManager::UpdateVisibleM()
 							float scale = psDeviceFlags2.test(rsNoScale)
 								              ? (Item.scale)
 								              : (Item.scale * alpha_i);
+#if defined(USE_DX11)
+							Item.scale_calculated = scale;
+#endif
 							float ssa = psDeviceFlags2.test(rsNoScale) ? scale : scale * scale * Rq_drcp;
 							if (ssa < r_ssaDISCARD)
 							{
