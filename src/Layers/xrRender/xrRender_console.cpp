@@ -713,35 +713,51 @@ public:
 // SSS24's MCM upscaler page sends ssfx_upscaler* commands meant for DLSS/FSR. Neither exists
 // on macOS, so DLSS or FSR selects MetalFX Temporal with the MCM quality and sharpness.
 // "off" hands control back to F11: it turns MetalFX off only if an SSS24 command turned it on.
-// Changes go through the frame-boundary queue, because MCM applies them during level load.
+// The page sends upscaler, quality and sharpness one after the other. They are applied together at
+// the next frame boundary, so one page causes at most one device reset.
 namespace ssfx_upscaler_bridge
 {
 	bool requested = false;
-	bool owns_temporal = false;
+	bool queued = false;
+	int owns_temporal = 0; // saved, because d_upscale_mode is saved too
 	u32 preset = 0;
 	float sharpness = 0.5f;
-	const char* const preset_names[] = {"native", "quality", "balanced", "performance", "ultra"};
 
 	void apply()
 	{
-		char line[64];
+		if (!queued)
+			xr_console_execute("ssfx_upscaler_apply");
+		queued = true;
+	}
+
+	void commit()
+	{
+		queued = false;
+		const u32 mode = requested ? 1 : owns_temporal ? 0 : ps_drwn_upscale_mode;
+		const u32 quality = requested ? preset : ps_drwn_temporal_preset;
 		if (requested)
-		{
-			if (ps_drwn_upscale_mode != 1)
-				owns_temporal = true;
-			xr_console_execute("d_upscale_mode temporal");
-			xr_sprintf(line, "d_temporal_preset %s", preset_names[preset]);
-			xr_console_execute(line);
-			xr_sprintf(line, "d_temporal_sharpness %.1f", sharpness);
-			xr_console_execute(line);
-		}
-		else if (owns_temporal)
-		{
-			owns_temporal = false;
-			xr_console_execute("d_upscale_mode off");
-		}
+			g_xr_scene_scaler.temporal_sharpness = sharpness;
+		if (mode != ps_drwn_upscale_mode)
+			owns_temporal = requested;
+		else if (!requested)
+			owns_temporal = 0;
+		if (mode == ps_drwn_upscale_mode && quality == ps_drwn_temporal_preset)
+			return;
+		ps_drwn_upscale_mode = mode;
+		ps_drwn_temporal_preset = quality;
+		g_temporal_force_output = false;
+		if (HW.pDevice)
+			Console->Execute("vid_restart");
 	}
 }
+
+class CCC_SsfxUpscalerApply : public IConsole_Command
+{
+public:
+	CCC_SsfxUpscalerApply(LPCSTR N) : IConsole_Command(N) { bEmptyArgsHandled = TRUE; }
+	void Execute(LPCSTR) override { ssfx_upscaler_bridge::commit(); }
+	void Save(IWriter*) override {}
+};
 
 class CCC_SsfxUpscaler : public IConsole_Command
 {
@@ -784,7 +800,7 @@ public:
 			}
 		InvalidSyntax();
 	}
-	void Status(TStatus& S) override { xr_strcpy(S, ssfx_upscaler_bridge::preset_names[ssfx_upscaler_bridge::preset]); }
+	void Status(TStatus& S) override { xr_strcpy(S, drwn_temporal_preset_token[ssfx_upscaler_bridge::preset].name); }
 	void Save(IWriter*) override {}
 };
 
@@ -830,7 +846,12 @@ public:
             return;
         g_temporal_force_output = false;
         if (HW.pDevice)
+        {
+            // The player chose the mode, so "off" on the SSS24 page must leave it alone.
+            if (value == &ps_drwn_upscale_mode)
+                ssfx_upscaler_bridge::owns_temporal = 0;
             Console->Execute("vid_restart");
+        }
     }
 };
 #endif
@@ -1945,6 +1966,8 @@ void xrRender_initconsole()
 		Console->AddCommand(&temporal_preset);
 	}
 	CMD1(CCC_SsfxUpscaler, "ssfx_upscaler");
+	CMD1(CCC_SsfxUpscalerApply, "ssfx_upscaler_apply");
+	CMD4(CCC_Integer, "ssfx_upscaler_owns_metalfx", &ssfx_upscaler_bridge::owns_temporal, 0, 1);
 	CMD1(CCC_SsfxUpscalerResolution, "ssfx_upscaler_resolution");
 	CMD1(CCC_SsfxUpscalerSharp, "ssfx_upscaler_sharp");
 	CMD1(CCC_SsfxUpscalerIgnored, "ssfx_upscaler_automipmap");
