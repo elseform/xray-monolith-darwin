@@ -355,7 +355,9 @@ void CRender::render_sun_cascade(u32 cascade_ind)
                     PIX_EVENT(SE_SUN_SMAP_GRASS);
 #endif
                     Details->fade_distance = dm_fade * dm_fade * ps_ssfx_grass_shadows.y;
+                    Details->shadow_volume = &cascade.cull_frustum;
                     Details->Render();
+                    Details->shadow_volume = nullptr;
                 }
 
                 fuckingsun->X.D.transluent = FALSE;

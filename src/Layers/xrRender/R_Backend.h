@@ -334,6 +334,9 @@ public:
 	CTexture* resolve_texture_override(CTexture* texture) const;
 	// Clear cached shader bindings before reusing or replacing a texture surface.
 	void invalidate_texture_bindings(const CTexture* texture);
+	// Bind a buffer view that no CTexture owns. The slot's cached texture is forgotten, so the
+	// next set_Textures binds its own texture there again.
+	void set_VSBuffer(u32 slot, ID3DShaderResourceView* view);
 #endif
 
 #ifdef _EDITOR

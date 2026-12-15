@@ -159,9 +159,7 @@ void CDetailManager::hw_Unload()
 	_RELEASE(hw_IB);
 	_RELEASE(hw_VB);
 #if defined(USE_DX11)
-	_RELEASE(hw_instance_srv);
-	_RELEASE(hw_instance_buffer);
-	hw_instanced = false;
+	hw_Destroy_instance_buffer();
 #endif
 }
 

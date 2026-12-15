@@ -516,6 +516,12 @@ void CBackend::invalidate_texture_bindings(const CTexture* texture)
     // A pass can reuse the same texture list after a surface changes.
     T = nullptr;
 }
+
+void CBackend::set_VSBuffer(u32 slot, ID3DShaderResourceView* view)
+{
+    textures_vs[slot] = nullptr;
+    SRVSManager.SetVSResource(slot, view);
+}
 #endif
 
 #else
@@ -529,6 +535,7 @@ CTexture* CBackend::resolve_texture_override(CTexture* texture) const { return t
 CBackend::ScopedTextureOverride::ScopedTextureOverride(const CTexture*, CTexture*) {}
 CBackend::ScopedTextureOverride::~ScopedTextureOverride() {}
 void CBackend::invalidate_texture_bindings(const CTexture*) {}
+void CBackend::set_VSBuffer(u32, ID3DShaderResourceView*) {}
 #endif
 
 #endif
